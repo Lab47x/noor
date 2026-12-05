@@ -60,12 +60,12 @@ npm run dist:linux   # AppImage, for testing
 
 Installers go to `release/`. The **Desktop app** workflow on GitHub Actions runs the tests on Linux and Windows, builds the macOS and Windows installers, smoke-tests each packaged app, and keeps the installers as run artifacts for 14 days.
 
-These builds are not signed yet, so the first launch shows a warning:
+Without signing credentials the builds are not trusted by the system yet, so the first launch shows a warning:
 
-- **macOS:** open Noor once, then go to System Settings, Privacy and Security, and choose Open Anyway.
+- **macOS** (the app is ad-hoc signed): open Noor once and choose Done, then go to System Settings, Privacy and Security, and choose Open Anyway. Use `Noor-<version>-mac-arm64.dmg` on Apple silicon and `-mac-x64.dmg` on Intel. If macOS ever says Noor "is damaged", the signature is broken: delete that copy and install a new build (CI checks the signature of each .dmg with `codesign --verify --deep --strict`).
 - **Windows:** choose More info, then Run anyway.
 
-Signed builds need an Apple Developer account (signing and notarization) and a Windows code signing certificate or signing service.
+To remove the macOS warning, add an Apple Developer ID to the repository secrets (`MAC_CERTIFICATE`, `MAC_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`; see `.github/workflows/desktop.yml`). The workflow then signs with the hardened runtime and notarizes. Windows needs a code signing certificate or signing service.
 
 ## Accounts and keys
 
