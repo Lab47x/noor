@@ -71,11 +71,15 @@ jobs:
       - name: Package
         shell: bash
         run: |
-          if [ "$RUNNER_OS" = macOS ] && [ -n "$CSC_LINK" ]; then
+          # An empty CSC_LINK reads as a file path to electron-builder, so drop the variables that are not set.
+          for v in CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do
+            [ -n "${!v:-}" ] || unset "$v"
+          done
+          if [ "$RUNNER_OS" = macOS ] && [ -n "${CSC_LINK:-}" ]; then
             echo "Signing with the Developer ID certificate, then notarizing"
             npx electron-builder --mac --publish never
           else
-            CSC_LINK= CSC_KEY_PASSWORD= CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder ${{ matrix.target }} --publish never
+            CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder ${{ matrix.target }} --publish never
           fi
         env:
           # electron-builder skips signing in pull request builds unless told otherwise. This job has no secrets
