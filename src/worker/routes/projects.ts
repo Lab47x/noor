@@ -213,7 +213,7 @@ projects.get('/projects/:id/messages', async c => {
                      JOIN threads t ON t.project_id = m.project_id AND (${p.key}::text || '-' || t.number) = r.ref
                      LEFT JOIN agent_definitions a ON a.id = t.agent_id), '[]') AS threads
     FROM coordinator_messages m LEFT JOIN users u ON u.id = m.author_user_id
-    WHERE m.project_id = ${p.id} ORDER BY m.id`);
+    WHERE m.project_id = ${p.id} ORDER BY m.created_at, m.id`);
 });
 
 projects.post('/projects/:id/messages', async c => {

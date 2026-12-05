@@ -41,7 +41,7 @@ export class MemoryBucket implements MediaBucket {
   async get(key: string) {
     const o = this.store.get(key);
     if (!o) return null;
-    return { body: new Response(o.data).body!, httpMetadata: { contentType: o.type }, size: o.data.byteLength };
+    return { body: new Response(o.data.slice()).body!, httpMetadata: { contentType: o.type }, size: o.data.byteLength };
   }
 }
 

@@ -31,7 +31,7 @@ workspaces.get('/workspaces/:ws', async c => {
   const projects = await sql`
     SELECT p.id, p.key, p.name, p.color, p.mode,
            EXISTS (SELECT 1 FROM threads t WHERE t.project_id = p.id AND t.status = 'working') AS live
-    FROM projects p WHERE p.workspace_id = ${ws.id} AND p.archived_at IS NULL ORDER BY p.created_at`;
+    FROM projects p WHERE p.workspace_id = ${ws.id} AND p.archived_at IS NULL ORDER BY p.created_at, p.key`;
   const [counts] = await sql`
     SELECT count(*) FILTER (WHERE t.status = 'working')::int AS working,
            count(*) FILTER (WHERE t.status IN ('waiting_on_you','ready_for_review','failed')
@@ -56,7 +56,7 @@ workspaces.get('/workspaces/:ws/projects', async c => {
     JOIN rule_presets rp ON rp.id = p.rule_preset_id
     LEFT JOIN users u ON u.id = p.lead_user_id
     WHERE p.workspace_id = ${ws.id} AND p.archived_at IS NULL
-    ORDER BY p.created_at`;
+    ORDER BY p.created_at, p.key`;
   return c.json(rows);
 });
 

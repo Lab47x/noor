@@ -1,0 +1,12 @@
+/* Additions for the real app on top of the demo's app.css (which stays a verbatim copy). */
+#root { display: contents; }
+.art > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.tile:disabled { cursor: default; opacity: 1; }
+.shot { text-align: left; }
+.btn:disabled, .chip:disabled, .seg button:disabled { opacity: .5; cursor: not-allowed; }
+fieldset:disabled .seg button, fieldset:disabled .chip, fieldset:disabled select { opacity: .7; }
+.aud audio { min-width: 0; }
+/* Script lines. (.nr is the design system's root class, so lines use .ln.) */
+.script .ln { margin: 0 0 4px; padding-left: 14px; border-left: 2px solid var(--line); color: var(--ink-1); }
+.script .rc .btn { font-family: var(--font-ui); }
+.pdot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }

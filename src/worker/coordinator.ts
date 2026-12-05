@@ -80,6 +80,7 @@ export async function reply(sql: Sql, projectId: string, userId: string, text: s
 
   const notes: string[] = [];
   const created: { id: string; ref: string }[] = [];
+  const routed: string[] = [];
   for (const { type, clause } of picks) {
     if (type === 'music' && rules.music !== 'generated') {
       notes.push(rules.music === 'none'
@@ -90,6 +91,24 @@ export async function reply(sql: Sql, projectId: string, userId: string, text: s
     if (type === 'research' && !rules.source_review.enabled) {
       notes.push('Source review is off for this project, so I did not start a research thread.');
       continue;
+    }
+    // A follow-up goes to the open thread already on that work (same kind of work, same scene), not a new one.
+    const scene = /\bscenes?\s+(\d+)/i.exec(clause)?.[1];
+    if (scene) {
+      const [open] = await sql<{ id: string; number: number; status: string }[]>`
+        SELECT id, number, status FROM threads
+        WHERE project_id = ${projectId} AND type = ${type} AND status NOT IN ('resolved', 'failed')
+          AND title ~* ${`\\mscenes?\\s+(\\d+\\s+(to|and|-|–)\\s+)?${scene}\\M`}
+        ORDER BY updated_at DESC LIMIT 1`;
+      if (open) {
+        await sql`
+          INSERT INTO thread_events (thread_id, kind, author_kind, author_user_id, body, data)
+          VALUES (${open.id}, 'handoff', 'user', ${userId}, ${text}, ${sql.json({ from: 'project_chat' } as never)})`;
+        if (['ready_for_review', 'idle'].includes(open.status)) await sql`UPDATE threads SET status = 'queued', wait_reason = '' WHERE id = ${open.id}`;
+        await sql`UPDATE threads SET updated_at = now() WHERE id = ${open.id}`;
+        routed.push(`${project.key}-${open.number}`);
+        continue;
+      }
     }
     const [agent] = await sql<{ id: string; model: string; default_budget_usd: number }[]>`
       SELECT id, model, default_budget_usd::float8 AS default_budget_usd FROM agent_definitions
@@ -109,5 +128,8 @@ export async function reply(sql: Sql, projectId: string, userId: string, text: s
     ? `Started ${created.length === 1 ? 'a thread' : `${created.length} threads`}. ${created.length > 1 ? 'They run in parallel and ' : 'It '}read${created.length > 1 ? '' : 's'} the project memory first.`
     : '';
   const music = picks.some(p => p.type === 'sound') ? ` Music for this project: ${MUSIC_LABEL[rules.music].toLowerCase()}.` : '';
-  return { body: [started + music, ...notes].filter(Boolean).join(' '), refs: created.map(c => c.ref), created };
+  const passed = routed.length
+    ? `${routed.join(' and ')} ${routed.length === 1 ? 'is' : 'are'} already on that, so I passed your message to ${routed.length === 1 ? 'it' : 'them'}.`
+    : '';
+  return { body: [passed, started + music, ...notes].filter(Boolean).join(' '), refs: [...routed, ...created.map(c => c.ref)], created };
 }

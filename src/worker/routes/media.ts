@@ -67,6 +67,33 @@ media.post('/lines/:id/recording', async c => {
   return c.json({ id: assetId, license }, 201);
 });
 
+/** Import a music track the person has the right to use (for example a vocal-only nasheed). Never generated here. */
+media.post('/projects/:id/music', async c => {
+  const p = await projectAccess(c, c.req.param('id'), 'editor');
+  const sql = c.get('sql'), user = c.get('user');
+  const form = await c.req.formData().catch(() => null);
+  if (!form) fail(400, 'Send multipart form data with a file');
+  const file = form!.get('file');
+  const credit = String(form!.get('credit') || '').trim();
+  const durationMs = Number(form!.get('duration_ms') || 0) || null;
+  if (!(file instanceof File) || file.size === 0) fail(422, 'Attach an audio file');
+  const f = file as File;
+  if (f.size > MAX_RECORDING_BYTES) fail(422, 'Tracks are limited to 50 MB');
+  if (!AUDIO_TYPES.test(f.type)) fail(422, `Unsupported audio type ${f.type || '(none)'}`);
+  if (!credit) fail(422, 'Imported music needs a credit line (artist and licence).');
+  const [{ music }] = await sql<{ music: string }[]>`SELECT rules->>'music' AS music FROM project_effective_rules WHERE project_id = ${p.id}`;
+  if (music === 'none') fail(409, 'Music is set to None for this project. Change the music setting first.', 'music_not_enabled');
+  const assetId = crypto.randomUUID();
+  const ext = (f.type.split('/')[1] || 'mp3').split(';')[0].replace('x-', '').replace('mpeg', 'mp3');
+  const key = `ws/${p.workspace_id}/${p.id}/audio_music/${assetId}.${ext}`;
+  await c.env.MEDIA.put(key, await f.arrayBuffer(), { httpMetadata: { contentType: f.type } });
+  await sql`
+    INSERT INTO assets (id, workspace_id, project_id, kind, role, r2_key, mime_type, bytes, duration_ms, status, provenance, license, license_credit, created_by)
+    VALUES (${assetId}, ${p.workspace_id}, ${p.id}, 'audio_music', 'music', ${key}, ${f.type}, ${f.size}, ${durationMs}, 'selected',
+            ${sql.json({ source: 'imported', file_name: f.name || null } as never)}, 'licensed_import', ${credit}, ${user.id})`;
+  return c.json({ id: assetId }, 201);
+});
+
 /** Stream a stored asset after checking workspace membership. */
 media.get('/assets/:id/file', async c => {
   const id = c.req.param('id');

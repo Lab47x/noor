@@ -87,3 +87,9 @@ export function parseThreadRef(ref: string): { key: string; number: number } | n
 }
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export const THREAD_TYPE_LABEL: Record<ThreadType, string> = {
+  research: 'Research and sources', script: 'Script', cast_style: 'Cast and style', voice: 'Voice', storyboard: 'Storyboard',
+  continuity: 'Continuity review', motion: 'Motion', animation: 'Animation', sound: 'Sound design', music: 'Music',
+  localization: 'Localization', edit: 'Edit and render', revision: 'Revision', general: 'General',
+};

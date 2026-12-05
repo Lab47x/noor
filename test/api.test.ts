@@ -182,6 +182,29 @@ describe('recordings and render readiness', () => {
   });
 });
 
+describe('imported music', () => {
+  const track = (credit?: string) => { const f = new FormData(); f.append('file', new Blob([new Uint8Array(300)], { type: 'audio/mpeg' }), 'nasheed.mp3'); if (credit) f.append('credit', credit); return f; };
+  it('is refused while the project music setting is None', async () => {
+    const r = await api(env, 'POST', `/api/projects/${cave.id}/music`, track('Vocal-only nasheed, licensed'));
+    expect(r.status).toBe(409);
+    expect(r.data.code).toBe('music_not_enabled');
+  });
+  it('needs a credit, then shows up in the project once music is imported-only', async () => {
+    const set = await api(env, 'PATCH', `/api/projects/${cave.id}`, { rule_overrides: { music: 'imported' } });
+    expect(set.status).toBe(200);
+    expect((await api(env, 'POST', `/api/projects/${cave.id}/music`, track())).status).toBe(422);
+    const ok = await api(env, 'POST', `/api/projects/${cave.id}/music`, track('Vocal-only nasheed, licensed'));
+    expect(ok.status).toBe(201);
+    const p = await api(env, 'GET', `/api/projects/${cave.id}`);
+    expect(p.data.rules.music).toBe('imported');
+    expect(p.data.imported_music.map((m: any) => m.license_credit)).toEqual(['Vocal-only nasheed, licensed']);
+    // Importing a track never opens the door to generated music.
+    const gen = await api(env, 'POST', '/api/jobs', { project_id: cave.id, capability: 'music', request: { prompt: 'soft strings', durationMs: 4000 } });
+    expect(gen.status).toBe(422);
+    await api(env, 'PATCH', `/api/projects/${cave.id}`, { rule_overrides: {} });
+  });
+});
+
 describe('coordinator (offline mode)', () => {
   it('splits an ask into parallel threads by type', async () => {
     const r = await api(env, 'POST', `/api/projects/${lhk.id}/messages`, { body: 'Keyframes for scene 1, a soundscape for the storm, and translate the subtitles into Spanish' });
@@ -201,6 +224,16 @@ describe('coordinator (offline mode)', () => {
     const r = await api(env, 'POST', `/api/projects/${cave.id}/messages`, { body: 'Add a music score under scene 1' });
     expect(r.data.created).toHaveLength(0);
     expect(r.data.reply).toMatch(/Music is off/);
+  });
+
+  it('routes a follow-up to the open thread already on that scene', async () => {
+    const r = await api(env, 'POST', `/api/projects/${cave.id}/messages`, { body: 'Keyframes for scene 3 should keep the sun on the right' });
+    expect(r.data.created).toHaveLength(0);
+    expect(r.data.reply).toMatch(/CAVE-15 is already on that/);
+    const [e] = await sql`SELECT e.kind, e.body FROM thread_events e JOIN threads t ON t.id = e.thread_id
+                          WHERE t.project_id = ${cave.id} AND t.number = 15 ORDER BY e.id DESC LIMIT 1`;
+    expect(e.kind).toBe('handoff');
+    expect(e.body).toMatch(/sun on the right/);
   });
 
   it('answers what needs me', async () => {

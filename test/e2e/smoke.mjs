@@ -1,0 +1,185 @@
+// Browser smoke test against a running dev server (npm run dev) on a freshly reset local database (npm run db:reset).
+// Usage: node test/e2e/smoke.mjs [baseUrl]. Screenshots go to test-output/ (gitignored).
+import fs from 'node:fs';
+import { chromium } from 'playwright';
+
+const BASE = process.argv[2] || 'http://127.0.0.1:5173';
+const OUT = 'test-output';
+fs.mkdirSync(OUT, { recursive: true });
+const exe = process.env.CHROME_PATH || (fs.existsSync('/usr/bin/google-chrome') ? '/usr/bin/google-chrome' : undefined);
+const browser = await chromium.launch({ executablePath: exe, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
+const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['microphone'] });
+const page = await ctx.newPage();
+const problems = [];
+page.on('pageerror', e => problems.push(`pageerror: ${e.message}`));
+page.on('console', m => { if (m.type() === 'error' && !/favicon|Failed to load resource.*404/.test(m.text())) problems.push(`console: ${m.text()}`); });
+page.on('response', r => { if (r.url().includes('/api/') && r.status() >= 500) problems.push(`HTTP ${r.status()} ${r.url()}`); });
+
+let n = 0;
+const step = async (name, fn) => {
+  n++;
+  try { await fn(); console.log(`ok ${n} ${name}`); }
+  catch (e) { problems.push(`step ${n} ${name}: ${e.message.split('\n')[0]}`); console.log(`FAIL ${n} ${name}: ${e.message.split('\n')[0]}`); await page.screenshot({ path: `${OUT}/fail-${n}.png` }); }
+};
+const shot = name => page.screenshot({ path: `${OUT}/${name}.png` });
+const toast = re => page.locator('.toast', { hasText: re }).first().waitFor({ timeout: 8000 });
+
+await step('home redirects to the inbox', async () => {
+  await page.goto(BASE + '/');
+  await page.waitForURL(/\/w\/al-noor-studio\/inbox$/);
+  await page.locator('.nrow', { hasText: 'Recitation recordings for scene 6' }).waitFor();
+  await page.locator('.nrow', { hasText: 'Source check for narration v3' }).click();
+  await page.locator('.nr-ask', { hasText: 'Shot 1.3 frames a countable group' }).waitFor();
+  await shot('01-inbox');
+});
+
+await step('a person answers a decision from the inbox', async () => {
+  await page.locator('.nr-ask', { hasText: 'Shot 1.3' }).locator('button', { hasText: 'Recrop so the group runs off frame' }).click();
+  await toast(/Answer recorded/);
+});
+
+await step('project overview with the coordinator chat', async () => {
+  await page.goto(BASE + '/w/al-noor-studio/p/CAVE');
+  await page.locator('.pj-head h1', { hasText: 'The Sleepers of the Cave' }).waitFor();
+  await page.locator('.chat .msg').first().waitFor();
+  await page.locator('.recneed .recrow').nth(1).waitFor();
+  await page.locator('.hdr .warnbtn', { hasText: 'Render blocked' }).waitFor();
+  await shot('02-project');
+});
+
+const say = async text => {
+  const before = await page.locator('.chat .msg').count();
+  await page.fill('#chat-in', text);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(n => document.querySelectorAll('.chat .msg').length >= n + 2 && !document.querySelector('.chat .typing'), before, { timeout: 15000 });
+  return page.locator('.chat .msg').last();
+};
+
+await step('the coordinator refuses to generate recitation', async () => {
+  const last = await say('Generate the recitation for 18:25 with a nice voice');
+  await last.locator('.tx', { hasText: /never generates Quran recitation/ }).waitFor();
+});
+
+await step('the coordinator routes a follow-up to the thread already on scene 3', async () => {
+  const last = await say('Make keyframes for scene 3, and keep the sun on the right');
+  await last.locator('.tx', { hasText: /CAVE-15 is already on that/ }).waitFor();
+  await last.locator('.tref', { hasText: 'CAVE-15' }).waitFor();
+  await shot('03-chat');
+});
+
+await step('the coordinator opens a new thread for new work', async () => {
+  const last = await say('Draft narration for scene 2');
+  await last.locator('.tref', { hasText: /narration for scene 2/i }).waitFor();
+});
+
+await step('run a thread with stub providers and see candidates', async () => {
+  await page.goto(BASE + '/w/al-noor-studio/t/CAVE-15');
+  await page.locator('.feed .ev', { hasText: 'keep the sun on the right' }).waitFor();
+  await page.locator('.hdr button', { hasText: 'Run' }).click();
+  await toast(/ran one pass/);
+  await page.locator('.feed .imgs .tile img').first().waitFor({ timeout: 10000 });
+  await page.locator('.approve', { hasText: 'Ready for review' }).waitFor();
+  await shot('04-thread');
+});
+
+await step('pick a keyframe on the storyboard', async () => {
+  await page.goto(BASE + '/w/al-noor-studio/p/CAVE/storyboard');
+  const s = page.locator('.shot', { has: page.locator('.l1 .mono', { hasText: '3.2' }) });
+  await s.locator('.nr-pill', { hasText: 'Pick a keyframe' }).waitFor();
+  await s.click();
+  await page.locator('.modal .imgs .tile').nth(2).click();
+  await toast(/Keyframe picked/);
+  await page.keyboard.press('Escape');
+  await s.locator('.nr-pill', { hasText: 'Approved' }).waitFor();
+  await shot('05-storyboard');
+});
+
+await step('record one recitation line with the microphone', async () => {
+  await page.goto(BASE + '/w/al-noor-studio/p/CAVE/script');
+  await page.locator('.rc', { hasText: '18:25' }).locator('button', { hasText: 'Record' }).click();
+  await page.locator('.modal .recbtn').click();
+  await page.waitForTimeout(1500);
+  await page.locator('.modal .recbtn').click();
+  await page.locator('.modal audio').waitFor();
+  await page.locator('.modal button', { hasText: 'Save recording' }).click();
+  await toast(/Recording saved for 18:25/);
+  await page.locator('.rc', { hasText: '18:25' }).locator('.nr-pill', { hasText: 'Recorded in Noor' }).waitFor();
+});
+
+await step('upload the other line with a credit', async () => {
+  const wav = Buffer.alloc(44 + 8000); wav.write('RIFF', 0); wav.writeUInt32LE(36 + 8000, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(8000, 28); wav.writeUInt16LE(1, 32); wav.writeUInt16LE(8, 34); wav.write('data', 36); wav.writeUInt32LE(8000, 40);
+  await page.locator('.rc', { hasText: '18:26' }).locator('button', { hasText: 'Upload' }).click();
+  await page.setInputFiles('#rec-file', { name: '18-26.wav', mimeType: 'audio/wav', buffer: wav });
+  await page.fill('#rec-credit', 'Example reciter, licensed for this film');
+  await page.locator('.modal input[type=checkbox]').check();
+  await page.locator('.modal button', { hasText: 'Save recording' }).click();
+  await toast(/Recording saved for 18:26/);
+  await page.locator('.hdr button', { hasText: 'Render' }).waitFor();
+  await shot('06-script');
+});
+
+await step('rules: override music, then return to the preset', async () => {
+  await page.goto(BASE + '/w/al-noor-studio/p/CAVE/rules');
+  await page.locator('.setrow.fixed', { hasText: 'Platform rule' }).waitFor();
+  await page.locator('[aria-label="Music setting"] button', { hasText: 'Imported tracks only' }).click();
+  await page.locator('.setrow', { hasText: 'Music' }).locator('.ovr').waitFor();
+  await page.locator('button', { hasText: 'Import a track' }).waitFor();
+  await shot('07-rules');
+  await page.locator('[aria-label="Music setting"] button', { hasText: 'None' }).click();
+  await page.locator('.setrow', { hasText: 'Music' }).locator('.ovr').waitFor({ state: 'detached' });
+});
+
+await step('memory shows the recorded decision', async () => {
+  await page.goto(BASE + '/w/al-noor-studio/p/CAVE/memory');
+  await page.locator('.mfile', { hasText: 'decisions.md' }).click();
+  await page.locator('.md', { hasText: 'Recrop so the group runs off frame' }).waitFor();
+  await shot('08-memory');
+});
+
+await step('workspace pages render', async () => {
+  for (const [path, text] of [['running', 'Working'], ['projects', 'The Sleepers of the Cave'], ['scripts', 'Narration v3'], ['characters', 'The youths of the cave'], ['agents', 'Storyboard artist'], ['rules', 'Platform rule'], ['media/images', 'Image generation'], ['media/audio', 'Audio']]) {
+    await page.goto(`${BASE}/w/al-noor-studio/${path}`);
+    await page.locator('#main', { hasText: text }).waitFor();
+    await shot('09-' + path.replace('/', '-'));
+  }
+});
+
+await step('command menu and keyboard', async () => {
+  await page.goto(BASE + '/w/al-noor-studio/inbox');
+  await page.locator('.nrow').first().waitFor();
+  await page.keyboard.press('Control+k');
+  await page.locator('.cmdk input').fill('Two Gardens');
+  await page.keyboard.press('Enter');
+  await page.waitForURL(/\/p\/GRDN$/);
+  await page.locator('body').click({ position: { x: 700, y: 400 } }).catch(() => {});
+  await page.keyboard.press('c');
+  await page.locator('.modal', { hasText: 'New thread' }).waitFor();
+  await page.fill('#nt-title', 'Ambience for the storm');
+  await page.selectOption('#nt-type', 'sound');
+  await page.keyboard.press('Control+Enter');
+  await page.waitForURL(/\/t\/GRDN-\d+$/);
+  await page.locator('h1', { hasText: 'Ambience for the storm' }).waitFor();
+});
+
+await step('a viewer cannot answer or run', async () => {
+  await page.evaluate(() => localStorage.setItem('noor-dev-user', 'maryam@example.com'));
+  await page.goto(BASE + '/w/tidewater/t/LHK-3');
+  const card = page.locator('.nr-ask', { hasText: 'Lock script draft v2' });
+  await card.waitFor();
+  if (!(await card.locator('button').first().isDisabled())) throw new Error('a viewer can answer a decision');
+  if (await page.locator('#thr-in').count()) throw new Error('a viewer sees the composer');
+  if (await page.locator('.hdr button', { hasText: 'Run' }).count()) throw new Error('a viewer sees Run');
+  await page.evaluate(() => localStorage.removeItem('noor-dev-user'));
+});
+
+await step('light theme', async () => {
+  await page.goto(BASE + '/w/al-noor-studio/p/CAVE');
+  await page.locator('button[aria-label="Switch theme"]').click();
+  await page.locator('.pj-head').waitFor();
+  await shot('10-light');
+  await page.locator('button[aria-label="Switch theme"]').click();
+});
+
+await browser.close();
+if (problems.length) { console.log(`\n${problems.length} problem(s):\n` + problems.map(p => ' - ' + p).join('\n')); process.exit(1); }
+console.log(`\nAll ${n} steps passed. Screenshots in ${OUT}/`);
