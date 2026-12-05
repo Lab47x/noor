@@ -1,7 +1,9 @@
 // Noor API. The desktop app's backend (src/server) serves it under /api next to the React app.
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
+import { AccountError } from './accounts';
 import { dbRuleError, withDb, withUser, type AppEnv } from './context';
+import { accounts } from './routes/accounts';
 import { media } from './routes/media';
 import { projects } from './routes/projects';
 import { threads } from './routes/threads';
@@ -16,10 +18,12 @@ app.route('/', workspaces);
 app.route('/', projects);
 app.route('/', threads);
 app.route('/', media);
+app.route('/', accounts);
 
 app.notFound(c => c.json({ error: 'Not found' }, 404));
 
 app.onError((err, c) => {
+  if (err instanceof AccountError) return c.json({ error: err.message, code: err.code }, err.status);
   if (err instanceof HTTPException) {
     return c.json({ error: err.message, code: typeof err.cause === 'string' ? err.cause : undefined }, err.status);
   }

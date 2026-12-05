@@ -25,6 +25,7 @@ export const get = <T = any>(p: string) => request<T>('GET', p);
 export const post = <T = any>(p: string, b?: unknown) => request<T>('POST', p, b ?? {});
 export const patch = <T = any>(p: string, b: unknown) => request<T>('PATCH', p, b);
 export const put = <T = any>(p: string, b: unknown) => request<T>('PUT', p, b);
+export const del = <T = any>(p: string) => request<T>('DELETE', p);
 
 // ---- cache + revalidation
 

@@ -23,8 +23,9 @@
     "db:migrate": "node scripts/db.mjs migrate",
     "db:split": "node scripts/split-sql.mjs"
   },
-  "dependencies": {},
   "devDependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.337",
+    "@anthropic-ai/sdk": "^1.17.0",
     "@electric-sql/pglite": "^0.6.1",
     "@electric-sql/pglite-socket": "^0.3.1",
     "@hono/node-server": "^2.1.11",
@@ -36,6 +37,7 @@
     "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
     "hono": "^4.13.23",
+    "jose": "^6.3.0",
     "playwright": "^1.65.2",
     "postgres": "^3.4.10",
     "react": "^19.3.1",

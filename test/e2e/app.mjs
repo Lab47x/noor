@@ -1,5 +1,5 @@
 // Desktop app smoke test: launches the Electron app with throwaway data folders, then checks the window, the launch
-// secret, a microphone recording saved to the library folder, and a clean quit.
+// secret, a microphone recording saved to the library folder, Settings, Accounts, and a clean quit.
 // Usage: npm run build, then node test/e2e/app.mjs (on Linux without a display: xvfb-run -a node test/e2e/app.mjs).
 // To test a packaged app instead, set NOOR_APP_EXECUTABLE to its executable, e.g. release/win-unpacked/Noor.exe.
 import fs from 'node:fs';
@@ -26,7 +26,8 @@ const step = async (name, fn) => {
 
 const page = await app.firstWindow();
 page.on('pageerror', e => problems.push(`pageerror: ${e.message}`));
-page.on('console', m => { if (m.type() === 'error' && !/favicon/.test(m.text())) problems.push(`console: ${m.text()}`); });
+// A 422 is the app refusing input on purpose (step 4); anything else logged as an error is a problem.
+page.on('console', m => { if (m.type() === 'error' && !/favicon|status of 422/.test(m.text())) problems.push(`console: ${m.text()}`); });
 let origin = '';
 
 await step('the window opens on the inbox with the sample workspaces', async () => {
@@ -54,6 +55,22 @@ await step('a recitation recording from the microphone is saved to the library f
   const files = fs.readdirSync(library, { recursive: true }).map(String).filter(f => f.includes('audio_recitation'));
   if (!files.some(f => /\.(webm|ogg|wav|m4a|mp4)$/.test(f))) throw new Error(`no recording in ${library}: ${files.join(', ')}`);
   await page.screenshot({ path: `${OUT}/app-02-script.png` });
+});
+
+await step('Settings, Accounts lists the four connections and seals keys with the keychain key', async () => {
+  await page.goto(origin + '/w/al-noor-studio/settings');
+  for (const id of ['claude_code', 'anthropic_key', 'chatgpt', 'openai_key']) await page.locator(`[data-connection="${id}"]`).waitFor();
+  await page.locator('.acct-inuse', { hasText: /No model connected|use/ }).waitFor();
+  await page.locator('[data-connection="chatgpt"] button', { hasText: 'Continue with ChatGPT' }).waitFor();
+  // The backend asked the main process for the key, which keeps it sealed by the system keychain.
+  const keyFile = path.join(tmp, 'user-data', 'secret-key.bin');
+  if (!fs.existsSync(keyFile)) throw new Error('no secret-key.bin in the user data folder');
+  if (process.platform !== 'linux' && fs.readFileSync(keyFile).subarray(0, 6).toString() === 'plain:') throw new Error('the key was not sealed by the keychain');
+  // A key that does not look right is refused before anything leaves the computer.
+  await page.locator('#key-openai_key').fill('pk-not-an-openai-key');
+  await page.locator('[data-connection="openai_key"] button', { hasText: 'Save key' }).click();
+  await page.locator('.toast', { hasText: /start with sk-/ }).first().waitFor({ timeout: 8000 });
+  await page.screenshot({ path: `${OUT}/app-03-accounts.png` });
 });
 
 await step('links to other sites never open inside the window', async () => {

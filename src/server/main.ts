@@ -8,11 +8,19 @@
 //   NOOR_LAUNCH_SECRET   required unless AUTH_MODE=dev
 //   NOOR_PORT            0 (default) picks a free port
 //   AUTH_MODE            "local" (default) or "dev"
+//   NOOR_STATE_DIR       accounts.json and secrets.json (default: the folder above NOOR_DATA_DIR)
+// The key that seals API keys and sign-in tokens comes from the Electron main process (system keychain)
+// as the first message on parentPort. Without Electron (npm run dev) a development key file is used.
+import { randomBytes } from 'node:crypto';
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
 import { serve } from '@hono/node-server';
 import type { Env } from '../api/context';
+import { LocalAccounts } from './accounts';
 import { openDatabase } from './database';
 import { FileBucket } from './files';
 import { createHttpApp } from './http';
+import { FileSecretStore, writeFileAtomic } from './store';
 
 type ParentPort = { postMessage(m: unknown): void; on(e: 'message', f: (m: { data: unknown }) => void): void };
 const parentPort = (process as unknown as { parentPort?: ParentPort }).parentPort;
@@ -21,6 +29,25 @@ function need(name: string): string {
   const v = process.env[name];
   if (!v) throw new Error(`${name} is not set`);
   return v;
+}
+
+/** The secret store key: asked from the main process when there is one, else a development key file. */
+function secretKey(stateDir: string): Promise<Buffer> {
+  if (parentPort) {
+    return new Promise(resolve => {
+      parentPort.on('message', m => {
+        const d = m.data as { type?: string; key?: string };
+        if (d?.type === 'secret-key' && d.key) resolve(Buffer.from(d.key, 'base64'));
+      });
+      parentPort.postMessage({ type: 'need-secret-key' });
+    });
+  }
+  const file = path.join(stateDir, 'dev-secret.key');
+  return fs.readFile(file).then(b => Buffer.from(b.toString('utf8').trim(), 'base64'), async () => {
+    const key = randomBytes(32);
+    await writeFileAtomic(file, key.toString('base64'));
+    return key;
+  });
 }
 
 async function main() {
@@ -33,12 +60,14 @@ async function main() {
     migrationsDir: need('NOOR_MIGRATIONS_DIR'),
     seedFile: process.env.NOOR_SEED_FILE || undefined,
   });
+  const stateDir = process.env.NOOR_STATE_DIR || path.dirname(path.resolve(need('NOOR_DATA_DIR')));
+  const secrets = new FileSecretStore(path.join(stateDir, 'secrets.json'), secretKey(stateDir));
   const env: Env = {
     SQL: db.sql,
+    ACCOUNTS: new LocalAccounts({ stateDir, secrets }),
     MEDIA: new FileBucket(need('NOOR_MEDIA_DIR')),
     AUTH_MODE: authMode,
     DEV_USER_EMAIL: process.env.DEV_USER_EMAIL || undefined,
-    ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY || undefined,
   };
   const app = createHttpApp({ env, staticDir: process.env.NOOR_STATIC_DIR || undefined, launchSecret });
 

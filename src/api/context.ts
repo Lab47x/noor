@@ -1,5 +1,6 @@
 import type { Context, MiddlewareHandler } from 'hono';
 import { HTTPException } from 'hono/http-exception';
+import type { AccountsService } from './accounts';
 import postgres from 'postgres';
 import { roleRank, type Role, UUID_RE } from '../shared/domain';
 
@@ -24,7 +25,8 @@ export interface Env {
    */
   AUTH_MODE?: string;
   DEV_USER_EMAIL?: string;
-  ANTHROPIC_API_KEY?: string;
+  /** Model connections (Settings, Accounts). Only the desktop backend sets it; without it the coordinator runs offline. */
+  ACCOUNTS?: AccountsService;
 }
 
 export interface CurrentUser {

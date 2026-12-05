@@ -1,6 +1,25 @@
 // API tests: the Hono app with the test Postgres and an in-memory media bucket.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { AccountsService } from '../src/api/accounts';
+import { parseModelAnswer } from '../src/api/coordinator';
+import type { LlmRequest, Provider } from '../src/api/providers/types';
 import { api, db, makeEnv, resetDb } from './helpers';
+
+/** A connected model that answers from a script, for the coordinator and runner tests. */
+function withModel(answer: (req: LlmRequest) => string | Error) {
+  const calls: LlmRequest[] = [];
+  const llm: Provider<'llm'> = {
+    id: 'anthropic', capability: 'llm', model: 'claude-opus-5-5', estimate: () => 0.01,
+    async run(req) {
+      calls.push(req);
+      const a = answer(req);
+      if (a instanceof Error) return { status: 'failed', error: a.message };
+      return { status: 'succeeded', costUsd: 0.02, outputs: [{ kind: 'subtitle', role: 'text', mime: 'text/plain', ext: 'txt', body: a }] };
+    },
+  };
+  const ACCOUNTS = { activeLlm: () => llm } as unknown as AccountsService;
+  return { env: makeEnv({ ACCOUNTS }), calls };
+}
 
 const env = makeEnv();
 const sql = db();
@@ -239,6 +258,70 @@ describe('coordinator (offline mode)', () => {
   it('answers what needs me', async () => {
     const r = await api(env, 'POST', `/api/projects/${cave.id}/messages`, { body: 'What needs me?' });
     expect(r.data.reply).toMatch(/CAVE-17/);
+  });
+});
+
+describe('coordinator with a connected model', () => {
+  it('reads the JSON answer even inside a code fence, and rejects anything else', () => {
+    expect(parseModelAnswer('```json\n{"reply": "On it.", "start": [{"type": "script", "title": "Draft scene 2"}]}\n```'))
+      .toEqual({ reply: 'On it.', start: [{ type: 'script', title: 'Draft scene 2' }] });
+    expect(parseModelAnswer('{"reply": "Hi"}')).toEqual({ reply: 'Hi', start: [] });
+    expect(parseModelAnswer('{"reply": "x", "start": [{"type": "teleport", "title": "y"}]}')).toBeNull();
+    expect(parseModelAnswer('Sure, I will do that.')).toBeNull();
+  });
+
+  it('answers with the model, starts the threads it picks, and still applies the project rules', async () => {
+    const m = withModel(() => JSON.stringify({
+      reply: 'I will draft the scene 4 narration, make style frames for the epilogue, and score it.',
+      start: [{ type: 'script', title: 'Draft narration for scene 4' }, { type: 'cast_style', title: 'Style frames for the epilogue' }, { type: 'music', title: 'Score the epilogue' }],
+    }));
+    const r = await api(m.env, 'POST', `/api/projects/${cave.id}/messages`, { body: 'Write the narration for scene 4, style frames for the epilogue, and add some music' });
+    expect(r.status).toBe(201);
+    expect(r.data.mode).toBe('model');
+    expect(r.data.reply).toMatch(/^I will draft the scene 4 narration/);
+    // Scene 4 already has an open script thread, music is off, so only the style frames start.
+    expect(r.data.reply).toMatch(/CAVE-14 is already on that/);
+    expect(r.data.reply).toMatch(/Music is off for this project/);
+    expect(r.data.created).toHaveLength(1);
+    const [t] = await sql`SELECT type, title, status FROM threads WHERE id = ${r.data.created[0].id}`;
+    expect(t).toMatchObject({ type: 'cast_style', title: 'Style frames for the epilogue', status: 'queued' });
+    // The model is told the fixed rule and the project's rules, and sees the open threads.
+    expect(m.calls[0].system).toMatch(/never generates Quran recitation/);
+    expect(m.calls[0].system).toMatch(/music is off/i);
+    expect(m.calls[0].system).toMatch(/CAVE-14 Narration for scenes 4 to 6/);
+    const [job] = await sql`SELECT provider, status, cost_usd::float8 AS cost FROM jobs WHERE project_id = ${cave.id} AND request->>'purpose' = 'coordinator'`;
+    expect(job).toMatchObject({ provider: 'anthropic', status: 'succeeded', cost: 0.02 });
+  });
+
+  it('never asks the model about recitation: that answer is fixed', async () => {
+    const m = withModel(() => '{"reply": "Sure"}');
+    const r = await api(m.env, 'POST', `/api/projects/${cave.id}/messages`, { body: 'Generate the recitation for 18:26' });
+    expect(r.data.reply).toMatch(/never generates Quran recitation/);
+    expect(m.calls).toHaveLength(0);
+  });
+
+  it('falls back to keyword routing when the model fails, and says so', async () => {
+    const m = withModel(() => new Error('Claude Code is not signed in. Sign in again in Settings, Accounts.'));
+    const r = await api(m.env, 'POST', `/api/projects/${lhk.id}/messages`, { body: 'A soundscape for the harbour at night' });
+    expect(r.data.mode).toBe('offline');
+    expect(r.data.created).toHaveLength(1);
+    expect(r.data.reply).toMatch(/could not reach the language model \(Claude Code is not signed in/);
+  });
+
+  it('runs a text thread through the model and posts the draft for review', async () => {
+    const m = withModel(req => `Scene 4 narration draft. (${req.prompt.split('\n')[0]})`);
+    const created = await api(m.env, 'POST', `/api/projects/${lhk.id}/threads`, { title: 'Rewrite the lighthouse opening', type: 'script' });
+    const run = await api(m.env, 'POST', `/api/threads/${created.data.id}/run`);
+    expect(run.data.status).toBe('ready_for_review');
+    const [e] = await sql`SELECT body, data FROM thread_events WHERE thread_id = ${created.data.id} AND kind = 'message' ORDER BY id DESC LIMIT 1`;
+    expect(e.body).toBe('Scene 4 narration draft. (Rewrite the lighthouse opening)');
+    expect(m.calls[0].system).toMatch(/never generates Quran recitation/);
+    const failing = withModel(() => new Error('OpenAI did not accept this API key.'));
+    const t2 = await api(failing.env, 'POST', `/api/projects/${lhk.id}/threads`, { title: 'Tighten scene 2', type: 'script' });
+    const r2 = await api(failing.env, 'POST', `/api/threads/${t2.data.id}/run`);
+    expect(r2.data.status).toBe('failed');
+    const [row] = await sql`SELECT status, wait_reason FROM threads WHERE id = ${t2.data.id}`;
+    expect(row).toMatchObject({ status: 'failed', wait_reason: 'OpenAI did not accept this API key.' });
   });
 });
 

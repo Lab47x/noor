@@ -1,8 +1,9 @@
 // Electron main process: starts the backend (src/server/main.ts) as a utility process, then opens the window.
 // The window talks only to that backend, on 127.0.0.1, with a secret made fresh at every launch.
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
-import { app, BrowserWindow, dialog, session, shell, systemPreferences, utilityProcess, type UtilityProcess } from 'electron';
+import { app, BrowserWindow, dialog, safeStorage, session, shell, systemPreferences, utilityProcess, type UtilityProcess } from 'electron';
 
 const isMac = process.platform === 'darwin';
 const BACKGROUND = '#12100e'; // --bg-chrome, so the window never flashes white
@@ -22,6 +23,32 @@ if (!app.requestSingleInstanceLock()) app.quit();
 function appFiles(): string {
   const root = app.getAppPath();
   return app.isPackaged ? root.replace(/app\.asar$/, 'app.asar.unpacked') : root;
+}
+
+/**
+ * The key that seals API keys and sign-in tokens (src/server/store.ts). It is kept encrypted by the
+ * system keychain (safeStorage: Keychain on macOS, DPAPI on Windows) and handed to the backend over
+ * its private message port, never through the environment, so programs the backend starts never see it.
+ */
+function secretKey(): string {
+  const file = path.join(app.getPath('userData'), 'secret-key.bin');
+  if (fs.existsSync(file)) {
+    const raw = fs.readFileSync(file);
+    const plain = raw.subarray(0, 6).toString() === 'plain:';
+    try {
+      return plain ? raw.subarray(6).toString() : safeStorage.decryptString(raw);
+    } catch (e) {
+      // Keep the file: the keychain may answer next time. Saved sign-ins read as signed out until then.
+      console.error('Could not unlock the saved key from the system keychain:', (e as Error).message);
+      return crypto.randomBytes(32).toString('base64');
+    }
+  }
+  const key = crypto.randomBytes(32).toString('base64');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  // Linux without a keyring has no keychain; the key then sits in an owner-only file.
+  const sealed = safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(key) : Buffer.from(`plain:${key}`);
+  fs.writeFileSync(file, sealed, { mode: 0o600 });
+  return key;
 }
 
 function startBackend(): Promise<number> {
@@ -47,6 +74,7 @@ function startBackend(): Promise<number> {
   child.stderr?.on('data', d => process.stderr.write(`[backend] ${d}`));
   return new Promise((resolve, reject) => {
     child.on('message', (m: { type?: string; port?: number; message?: string }) => {
+      if (m?.type === 'need-secret-key') child.postMessage({ type: 'secret-key', key: secretKey() });
       if (m?.type === 'ready' && m.port) resolve(m.port);
       if (m?.type === 'error') reject(new Error(m.message));
     });

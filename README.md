@@ -2,7 +2,7 @@
 
 A desktop app for making stories, for macOS and Windows. A workspace holds shared characters, styles, voices, agents and rule presets. Each project (one film or episode) has its own coordinator, memory and threads, where agents write scripts, draw keyframes, voice narration, design sound and assemble the edit. Output is images with sound, or animation.
 
-Everything a creator makes stays on their computer: the database lives in the app's data folder and media files live in a library folder. Only calls to model and media providers leave the computer.
+Everything a creator makes stays on their computer: the database lives in the app's data folder and media files live in a library folder. Only calls to the model and media providers the creator connects leave the computer.
 
 ## What works now
 
@@ -12,9 +12,10 @@ Everything a creator makes stays on their computer: the database lives in the ap
 - **Rules as settings.** Depiction (per character), music (none, imported only, generated), source review with named approvers, approval gates, narration only and lip sync. Presets live in the workspace and projects override them.
 - **One fixed rule.** AI never generates Quran recitation. Recitation lines take only a recording a person makes in the app or imports with a credit. The coordinator refuses such requests, the job layer refuses speech and music jobs on recitation lines, the database rejects generated recitation assets, and a render is blocked while any recitation line has no recording.
 - **Job layer.** Every provider call goes through a policy check, then budget checks for the thread and the project, then the provider. Outputs are stored as files in the library folder and as assets with provenance (provider, model, prompt, cost, thread).
-- **Stub providers.** Until keys are added, image, video, speech, sound, music, language model and render providers return placeholders, so the full loop runs end to end. Press **Run** in a thread to do one pass.
+- **Accounts (Settings, Accounts).** Connect the model the coordinator and agents write with: Claude Code on this computer, an Anthropic API key, Continue with ChatGPT, or an OpenAI API key. With one connected, the coordinator answers in the project chat and starts the threads it picks (the project rules still decide what may start), and text threads (script, research, revisions) produce a real draft. Without one it runs offline, routing by keyword.
+- **Stub providers.** Until their keys are added, image, video, speech, sound, music and render providers return placeholders, so the full loop runs end to end. Press **Run** in a thread to do one pass.
 
-On first launch the database starts with the sample workspaces from the first build. Not built yet: creating your own workspace, model sign-in (Claude and OpenAI accounts), real agents and media providers, the timeline player, renders to MP4, code signing and auto-update.
+On first launch the database starts with the sample workspaces from the first build. Not built yet: creating your own workspace, real multi-step agents and media providers, the timeline player, renders to MP4, code signing and auto-update.
 
 ## How the app is put together
 
@@ -66,16 +67,25 @@ These builds are not signed yet, so the first launch shows a warning:
 
 Signed builds need an Apple Developer account (signing and notarization) and a Windows code signing certificate or signing service.
 
-## Keys
+## Accounts and keys
 
-Without keys the stub providers are used. `ANTHROPIC_API_KEY` in the environment reaches the coordinator (not connected yet; it runs in an offline keyword mode). Image, video and voice providers each sit behind `src/api/providers/types.ts`; add a real one in `registry.ts`. Accounts for Claude and OpenAI come in the next step.
+Settings, Accounts (`src/server/accounts`) has four connections. The first one connected is used, unless the person picks one.
+
+- **Claude Code on this computer.** Noor finds the person's own `claude` (PATH, the usual install folders, or a path they set), reads `claude auth status --json`, and for signing in opens a terminal that runs Claude Code's own `claude auth login`. Prompts run through the Claude Agent SDK with `pathToClaudeCodeExecutable`, no tools, no settings files and no saved session. Noor never reads or stores Claude Code's tokens, and it is only used after the person turns it on. Before Noor goes to other creators, Anthropic's written OK is needed for using Claude plans this way.
+- **Anthropic API key.** Checked by listing models, then used with `claude-opus-5-5`, explicit effort, and server-side fallback (`fallbacks: "default"`).
+- **Continue with ChatGPT.** OpenAI's Sign in with ChatGPT for open-source, locally run apps, with ChatGPT plan usage: dynamic client registration, PKCE, a loopback callback on `127.0.0.1`, the ID token checked against OpenAI's keys and our nonce, rotating refresh, and revocation on sign-out. Calls use the Responses API with `store: false` and `stream: true`. Text only (no image generation or audio), for Plus and Pro plans.
+- **OpenAI API key.** Checked by listing models, then used with the same Responses call.
+
+Keys and sign-in tokens are sealed (AES-256-GCM) in `secrets.json` in the app's user data folder. The sealing key is kept by the system keychain through Electron's `safeStorage` (Keychain on macOS, DPAPI on Windows) and reaches the backend over its private message port, never the environment, so programs the backend starts (such as Claude Code) never see it. `npm run dev` uses a development key file in `.noor-dev/` instead.
+
+Image, video and voice providers each sit behind `src/api/providers/types.ts`; add a real one in `registry.ts`.
 
 ## Layout
 
 ```
 electron/             Electron main process
-src/server/           desktop backend: database, media files, HTTP and launch secret
-src/api/              Hono API, job layer, offline coordinator, stub thread runner, providers
+src/server/           desktop backend: database, media files, HTTP and launch secret, accounts and secrets
+src/api/              Hono API, job layer, coordinator, thread runner, providers
 src/shared/           domain constants, rules and the job policy (used by the API and the app)
 src/client/           React app: shell, views, design system
 db/migrations/        schema, triggers and guards
