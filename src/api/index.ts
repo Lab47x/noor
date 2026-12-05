@@ -1,8 +1,7 @@
-// Noor API Worker. Static assets (the React app) are served by Workers Static Assets;
-// /api/* runs here first (see wrangler.jsonc).
+// Noor API. The desktop app's backend (src/server) serves it under /api next to the React app.
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
-import { dbRuleError, withDb, withUser, type AppEnv, type Env } from './context';
+import { dbRuleError, withDb, withUser, type AppEnv } from './context';
 import { media } from './routes/media';
 import { projects } from './routes/projects';
 import { threads } from './routes/threads';
@@ -29,9 +28,3 @@ app.onError((err, c) => {
   console.error(err);
   return c.json({ error: 'Something went wrong on our side.' }, 500);
 });
-
-export default {
-  fetch(req: Request, env: Env, ctx: ExecutionContext) {
-    return app.fetch(req, env, ctx);
-  },
-} satisfies ExportedHandler<Env>;

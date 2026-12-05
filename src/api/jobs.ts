@@ -2,9 +2,9 @@
 //   1. load the project's effective rules and the target line
 //   2. check policy (fixed recitation rule, music setting, speech targets)  -> refused jobs are recorded, never run
 //   3. estimate cost and check the thread and project budgets
-//   4. record the job, call the provider, store outputs in R2 as assets with provenance
-// Today providers answer synchronously (stubs). Async providers will move steps 4+ into a Cloudflare
-// Workflow (submit, waitForEvent on the webhook, copy to R2) without changing this contract.
+//   4. record the job, call the provider, store outputs as media files and assets with provenance
+// Today providers answer synchronously (stubs). Async providers will move steps 4+ into a background
+// job queue in the desktop backend (submit, poll or wait, copy the file to the library) without changing this contract.
 import type { Capability, LineKind } from '../shared/domain';
 import { checkJobPolicy, RuleSetSchema, type RuleSet } from '../shared/rules';
 import type { Env, Sql } from './context';

@@ -1,86 +1,86 @@
 # Noor
 
-A story creation platform for creators. A workspace holds shared characters, styles, voices, agents and rule presets. Each project (one film or episode) has its own coordinator, memory and threads, where agents write scripts, draw keyframes, voice narration, design sound and assemble the edit. Output is images with sound, or animation.
+A desktop app for making stories, for macOS and Windows. A workspace holds shared characters, styles, voices, agents and rule presets. Each project (one film or episode) has its own coordinator, memory and threads, where agents write scripts, draw keyframes, voice narration, design sound and assemble the edit. Output is images with sound, or animation.
 
-This is the first build: the data model, the API, the job layer with stub providers, and the web app.
+Everything a creator makes stays on their computer: the database lives in the app's data folder and media files live in a library folder. Only calls to model and media providers leave the computer.
 
 ## What works now
 
 - **Workspaces and projects.** Projects pick a rule preset and can override it. Each project has a coordinator chat, threads, a script, a storyboard, memory files and rules.
 - **Threads.** Status, checklist, event feed, outputs, decision cards, dependencies, review (approve or ask for changes), pause and resume. Follow-ups in the project chat go to the open thread already on that work.
-- **Decisions.** Only a signed-in person can answer. A script-lock approval locks the script, and every answer is written to the project's `decisions.md`.
+- **Decisions.** A script-lock approval locks the script, and every answer is written to the project's `decisions.md`.
 - **Rules as settings.** Depiction (per character), music (none, imported only, generated), source review with named approvers, approval gates, narration only and lip sync. Presets live in the workspace and projects override them.
-- **One fixed rule.** AI never generates Quran recitation. Recitation lines take only a recording a person makes in the browser or uploads with a credit. The coordinator refuses such requests, the job layer refuses speech and music jobs on recitation lines, the database rejects generated recitation assets, and a render is blocked while any recitation line has no recording.
-- **Job layer.** Every provider call goes through a policy check, then budget checks for the thread and the project, then the provider. Outputs are stored in R2 as assets with provenance (provider, model, prompt, cost, thread).
+- **One fixed rule.** AI never generates Quran recitation. Recitation lines take only a recording a person makes in the app or imports with a credit. The coordinator refuses such requests, the job layer refuses speech and music jobs on recitation lines, the database rejects generated recitation assets, and a render is blocked while any recitation line has no recording.
+- **Job layer.** Every provider call goes through a policy check, then budget checks for the thread and the project, then the provider. Outputs are stored as files in the library folder and as assets with provenance (provider, model, prompt, cost, thread).
 - **Stub providers.** Until keys are added, image, video, speech, sound, music, language model and render providers return placeholders, so the full loop runs end to end. Press **Run** in a thread to do one pass.
 
-Not built yet: real agents (Claude via the Agents SDK), real media providers, Neon Auth sign-in, the timeline player, renders to MP4.
+On first launch the database starts with the sample workspaces from the first build. Not built yet: creating your own workspace, model sign-in (Claude and OpenAI accounts), real agents and media providers, the timeline player, renders to MP4, code signing and auto-update.
 
-## Stack
+## How the app is put together
 
-- React 19 and Vite, served by a Cloudflare Worker (static assets, with `/api/*` going to the Worker)
-- Hono for the API, Postgres.js over Hyperdrive to Neon Postgres
-- R2 for media
-- Design system: `src/client/styles/tokens.css`, `noor.css`, `app.css` and `src/client/lib/noor-ds.js` (icons are Lucide, ISC, see `LICENSE-lucide.txt`)
+- **Electron** (`electron/main.ts`) opens the window and starts the backend as a utility process. It makes a new secret at every launch; the window opens `/__launch?k=<secret>`, which sets an HttpOnly cookie, and the backend refuses any request without it. The window only grants microphone access, and only to Noor's own pages. Links to other sites open in the default browser.
+- **Backend** (`src/server`) runs the Hono API (`src/api`) and serves the built React app on `127.0.0.1`.
+- **Database:** PGlite, Postgres compiled to WebAssembly, in the app's data folder (`database/` under Electron's user data folder). Migrations in `db/migrations` run at start and are recorded in `schema_migrations`. The API reaches it with postgres.js over a private socket (an owner-only Unix socket on macOS, a named pipe on Windows), never a network port.
+- **Media:** files under `Documents/Noor/media`, at the same path as their storage key (`ws/<workspace>/<project>/<kind>/<asset>.<ext>`). The `assets.r2_key` column holds that key.
+- **Build:** `scripts/build.mjs` writes `dist/` (React app), `dist-server/` (the backend as one ES module plus PGlite's WebAssembly files) and `dist-electron/` (the main process). The packaged app needs no `node_modules`, so every package is a dev dependency.
 
-## Run it locally
+## Develop
 
-You need Node 22+ and a local Postgres.
+You need Node 22 or later. No database install is needed.
 
 ```sh
 npm install
-cp .dev.vars.example .dev.vars          # AUTH_MODE=dev signs you in as the seed user
-createuser -s noor && createdb -O noor noor && createdb -O noor noor_test   # once
-psql -c "ALTER USER noor PASSWORD 'noor'"                                    # once
-npm run db:reset                         # schema and seed data (local only)
-npm run dev                              # http://127.0.0.1:5173
+npm run dev          # backend on 127.0.0.1:8787 and the app on http://127.0.0.1:5173
+npm run dev:reset    # the same, starting again from the sample data
+npm run app          # build, then open the desktop app
 ```
 
-The local Worker reaches Postgres through Hyperdrive's `localConnectionString` in `wrangler.jsonc` (`postgres://noor:noor@localhost:5432/noor`).
-
-In dev mode you can act as another seed user by setting `localStorage['noor-dev-user']` to another seed email: `maryam@example.com` is an editor in Al Noor Studio and a viewer in Tidewater Tales; `yusuf@example.com` and `hana@example.com` are editors.
+Development data lives in `.noor-dev/`. In development (`AUTH_MODE=dev`) you can act as another seed user by setting `localStorage['noor-dev-user']` to a seed email: `maryam@example.com` is an editor in Al Noor Studio and a viewer in Tidewater Tales; `yusuf@example.com` and `hana@example.com` are editors. The desktop app (`AUTH_MODE=local`) ignores that and always acts as the workspace owner on this computer.
 
 ## Tests
 
 ```sh
 npm run typecheck
-npm test                 # rules, database guards and API (uses the local noor_test database)
-npm run db:reset && npm run dev   # then, in another shell:
-npm run test:e2e         # browser smoke test with Playwright; screenshots in test-output/
+npm test             # rules, database guards, API and the desktop backend, on an in-memory PGlite
+npm run dev:reset    # then, in another shell:
+npm run test:e2e     # browser smoke test with Playwright; screenshots in test-output/
+npm run build && npm run test:app   # the desktop app itself (on Linux without a display: xvfb-run -a node test/e2e/app.mjs)
 ```
 
-## Database
+Set `TEST_DATABASE_URL` to run `npm test` against another local Postgres instead.
 
-Migrations are plain SQL in `db/migrations`. The seed in `db/seed/dev_seed.sql` is for local development only.
-
-The Neon project is **Noor** (`autumn-lake-24760912`, AWS Frankfurt, Postgres 18). The `main` branch has the schema and no data. A `dev` branch exists for trying things. To apply a new migration to Neon:
+## Build installers
 
 ```sh
-DATABASE_URL='postgres://…neon.tech/noor?sslmode=require' npm run db:migrate
+npm run dist:mac     # .dmg for Apple silicon and Intel (on a Mac)
+npm run dist:win     # Windows installer (.exe)
+npm run dist:linux   # AppImage, for testing
 ```
 
-## Deploy
+Installers go to `release/`. The **Desktop app** workflow on GitHub Actions runs the tests on Linux and Windows, builds the macOS and Windows installers, smoke-tests each packaged app, and keeps the installers as run artifacts for 14 days.
 
-1. Create the R2 bucket `noor-media`.
-2. Create a Hyperdrive config for the Neon connection string and put its id in `wrangler.jsonc` (it is a placeholder now).
-3. `npm run deploy`.
+These builds are not signed yet, so the first launch shows a warning:
 
-**Sign-in is not wired yet.** A deployed Worker returns 501 for every API call, because `AUTH_MODE` defaults to `neon` and Neon Auth is the next step. Never set `AUTH_MODE=dev` on a deployed Worker: dev mode trusts a request header for identity.
+- **macOS:** open Noor once, then go to System Settings, Privacy and Security, and choose Open Anyway.
+- **Windows:** choose More info, then Run anyway.
+
+Signed builds need an Apple Developer account (signing and notarization) and a Windows code signing certificate or signing service.
 
 ## Keys
 
-Add these as Worker secrets (`wrangler secret put …`) or to `.dev.vars` locally. Without them the stubs are used.
-
-- `ANTHROPIC_API_KEY`: coordinator and agents (not connected yet; the coordinator runs in an offline keyword mode)
-- Image, video and voice provider keys: each provider sits behind `src/worker/providers/types.ts`; add a real one in `registry.ts`.
+Without keys the stub providers are used. `ANTHROPIC_API_KEY` in the environment reaches the coordinator (not connected yet; it runs in an offline keyword mode). Image, video and voice providers each sit behind `src/api/providers/types.ts`; add a real one in `registry.ts`. Accounts for Claude and OpenAI come in the next step.
 
 ## Layout
 
 ```
-db/migrations/        schema, triggers and guards
-db/seed/              local seed data (three example projects across two workspaces)
-src/shared/           domain constants, rules and the job policy (used by the Worker and the app)
-src/worker/           Hono API, job layer, offline coordinator, stub thread runner, providers
+electron/             Electron main process
+src/server/           desktop backend: database, media files, HTTP and launch secret
+src/api/              Hono API, job layer, offline coordinator, stub thread runner, providers
+src/shared/           domain constants, rules and the job policy (used by the API and the app)
 src/client/           React app: shell, views, design system
-test/                 vitest API and database tests, e2e smoke test
+db/migrations/        schema, triggers and guards
+db/seed/              sample data (three example projects across two workspaces)
+build/                app icon and macOS entitlements
+scripts/              build, dev server, SQL helpers
+test/                 vitest tests, browser and desktop smoke tests
 ```

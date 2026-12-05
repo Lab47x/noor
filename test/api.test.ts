@@ -1,4 +1,4 @@
-// API tests: the Hono app with a local Postgres and an in-memory R2 bucket.
+// API tests: the Hono app with the test Postgres and an in-memory media bucket.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { api, db, makeEnv, resetDb } from './helpers';
 
@@ -19,7 +19,7 @@ const recitationLine = async (ref: string) =>
              WHERE cs.project_id = ${cave.id} AND l.kind = 'recitation' AND l.source_ref = ${ref}`)[0].id as string;
 
 describe('auth and access', () => {
-  it('serves nothing unless AUTH_MODE=dev is set explicitly', async () => {
+  it('serves nothing unless AUTH_MODE is set explicitly', async () => {
     const r = await api(makeEnv({ AUTH_MODE: undefined }), 'GET', '/api/me');
     expect(r.status).toBe(501);
     const h = await api(makeEnv({ AUTH_MODE: undefined }), 'GET', '/api/health');

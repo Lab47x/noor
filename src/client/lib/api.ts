@@ -1,4 +1,4 @@
-// Tiny data layer: fetch JSON from the Worker, cache per path, refetch after mutations and on a slow poll.
+// Tiny data layer: fetch JSON from the API, cache per path, refetch after mutations and on a slow poll.
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
 export class ApiError extends Error {

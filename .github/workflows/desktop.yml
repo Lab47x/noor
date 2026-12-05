@@ -1,0 +1,81 @@
+# Tests on Linux and Windows, then builds the desktop app for macOS and Windows, smoke-tests the packaged app,
+# and keeps the installers as run artifacts for 14 days. Builds are unsigned (ad-hoc on macOS) until signing is set up.
+name: Desktop app
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  build:
+    name: Build (${{ matrix.name }})
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            os: macos-latest
+            target: --mac -c.mac.identity=- -c.mac.hardenedRuntime=false
+            app: release/mac-arm64/Noor.app/Contents/MacOS/Noor
+            installers: release/*.dmg
+          - name: Windows
+            os: windows-latest
+            target: --win
+            app: release/win-unpacked/Noor.exe
+            installers: release/*.exe
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Package
+        run: npx electron-builder ${{ matrix.target }} --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+      - name: Smoke-test the packaged app
+        run: node test/e2e/app.mjs
+        env:
+          NOOR_APP_EXECUTABLE: ${{ github.workspace }}/${{ matrix.app }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Noor-${{ matrix.name }}
+          path: ${{ matrix.installers }}
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: screenshots-${{ matrix.name }}
+          path: test-output/
+          if-no-files-found: ignore

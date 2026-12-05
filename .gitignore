@@ -1,7 +1,5 @@
 node_modules/
 dist/
-.wrangler/
-.dev.vars
 .env
 .env.*
 !.env.example
@@ -10,3 +8,7 @@ test-results/
 playwright-report/
 .DS_Store
 test-output/
+dist-server/
+dist-electron/
+release/
+.noor-dev/
