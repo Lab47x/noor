@@ -3,10 +3,12 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { app, BrowserWindow, dialog, safeStorage, session, shell, systemPreferences, utilityProcess, type UtilityProcess } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, safeStorage, session, shell, systemPreferences, utilityProcess, type MenuItemConstructorOptions, type UtilityProcess } from 'electron';
 
 const isMac = process.platform === 'darwin';
-const BACKGROUND = '#12100e'; // --bg-chrome, so the window never flashes white
+// --bg-chrome of each theme (src/client/styles/tokens.css), so the window never flashes another colour.
+const BACKGROUND = { dark: '#12100e', light: '#f4f2ef' } as const;
+type Theme = keyof typeof BACKGROUND;
 
 let backend: UtilityProcess | null = null;
 let origin = '';
@@ -98,6 +100,56 @@ function stopBackend(): Promise<void> {
 
 const fromApp = (url: string | undefined) => !!url && (url === origin || url.startsWith(origin + '/'));
 
+/**
+ * The theme the app shows (the page reports it through the preload). The system title bar, window controls and
+ * menus follow it, as does the colour the window opens with next time, so a dark Noor never sits under a light
+ * title bar, or the other way round.
+ */
+const themeFile = () => path.join(app.getPath('userData'), 'theme.json');
+function savedTheme(): Theme {
+  try { return JSON.parse(fs.readFileSync(themeFile(), 'utf8')).theme === 'light' ? 'light' : 'dark'; } catch { return 'dark'; }
+}
+function applyTheme(theme: Theme, save: boolean) {
+  nativeTheme.themeSource = theme;
+  win?.setBackgroundColor(BACKGROUND[theme]);
+  if (save && theme !== savedTheme()) {
+    try { fs.writeFileSync(themeFile(), JSON.stringify({ theme })); } catch { /* the next launch opens dark */ }
+  }
+}
+
+/** Sends an app menu command to the page (src/client/App.tsx handles it). */
+const command = (name: string) => () => win?.webContents.send('noor:command', name);
+
+/**
+ * The menu bar. On macOS it is the app's menu with the usual Edit and Window menus (so copy, paste and
+ * Command-Q work) plus Noor's own commands. On Windows the window has no menu bar: everything is in the app and
+ * its keyboard shortcuts, as in other modern Windows apps.
+ */
+function installMenu() {
+  if (!isMac) { Menu.setApplicationMenu(null); return; }
+  const template: MenuItemConstructorOptions[] = [
+    { label: app.name, submenu: [
+      { role: 'about' }, { type: 'separator' },
+      { label: 'Settings…', accelerator: 'Cmd+,', click: command('settings') }, { type: 'separator' },
+      { role: 'services' }, { type: 'separator' },
+      { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' },
+      { role: 'quit' },
+    ] },
+    { label: 'File', submenu: [{ label: 'New Thread', click: command('new-thread') }, { type: 'separator' }, { role: 'close' }] },
+    { role: 'editMenu' },
+    { label: 'View', submenu: [
+      { label: 'Command Menu', accelerator: 'Cmd+K', click: command('command-menu') },
+      { label: 'Toggle Sidebar', accelerator: 'Cmd+\\', click: command('toggle-sidebar') },
+      { type: 'separator' },
+      { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' },
+      { role: 'togglefullscreen' },
+    ] },
+    { role: 'windowMenu' },
+    { role: 'help', submenu: [{ label: 'Keyboard Shortcuts', accelerator: 'Cmd+/', click: command('shortcuts') }] },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
 function installGuards() {
   const s = session.defaultSession;
   // The microphone is for recording narration and recitation. Nothing else is granted, and only to Noor's own pages.
@@ -116,6 +168,8 @@ function installGuards() {
 }
 
 function createWindow() {
+  const theme = savedTheme();
+  nativeTheme.themeSource = theme;
   win = new BrowserWindow({
     width: 1440,
     height: 900,
@@ -123,8 +177,8 @@ function createWindow() {
     minHeight: 600,
     title: 'Noor',
     show: false,
-    backgroundColor: BACKGROUND,
-    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
+    backgroundColor: BACKGROUND[theme],
+    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: path.join(__dirname, 'preload.cjs') },
   });
   win.once('ready-to-show', () => win?.show());
   // Links to other sites open in the person's browser; the window never leaves Noor.
@@ -158,6 +212,11 @@ app.whenReady().then(async () => {
     return;
   }
   installGuards();
+  installMenu();
+  ipcMain.on('noor:theme', (e, theme: unknown) => {
+    if (!fromApp(e.senderFrame?.url)) return;
+    applyTheme(theme === 'light' ? 'light' : 'dark', true);
+  });
   createWindow();
   app.on('activate', () => { if (!win) createWindow(); });
 });

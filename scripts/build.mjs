@@ -30,6 +30,17 @@ export async function buildServer(outdir = path.join(root, 'dist-server')) {
 }
 
 export async function buildElectron() {
+  // The preload runs sandboxed, so it must be one CommonJS file too.
+  await esbuild({
+    entryPoints: [path.join(root, 'electron/preload.ts')],
+    outfile: path.join(root, 'dist-electron/preload.cjs'),
+    bundle: true,
+    platform: 'node',
+    format: 'cjs',
+    target: 'node22',
+    external: ['electron'],
+    logLevel: 'warning',
+  });
   await esbuild({
     entryPoints: [path.join(root, 'electron/main.ts')],
     outfile: path.join(root, 'dist-electron/main.cjs'),

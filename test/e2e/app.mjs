@@ -74,6 +74,21 @@ await step('window chrome: dark and light themes, sidebar shown and hidden', asy
   await set('dark', false);
 });
 
+await step('the title bar follows the app theme, and the menu bar fits the system', async () => {
+  const source = () => app.evaluate(({ nativeTheme }) => nativeTheme.themeSource);
+  const until = async want => { for (let i = 0; i < 40 && await source() !== want; i++) await page.waitForTimeout(100); if (await source() !== want) throw new Error(`title bar theme is ${await source()}, expected ${want}`); };
+  await page.goto(origin + '/w/al-noor-studio/inbox');
+  await until('dark');
+  await page.locator('.sb [data-tip="Switch to light theme"]').click();
+  await until('light');
+  const saved = JSON.parse(fs.readFileSync(path.join(tmp, 'user-data', 'theme.json'), 'utf8'));
+  if (saved.theme !== 'light') throw new Error(`theme.json says ${saved.theme}`);
+  await page.locator('.sb [data-tip="Switch to dark theme"]').click();
+  await until('dark');
+  const menu = await app.evaluate(({ Menu }) => Menu.getApplicationMenu()?.items.map(i => i.label) ?? null);
+  if (process.platform === 'darwin' ? !menu?.includes('View') : menu !== null) throw new Error(`unexpected menu: ${JSON.stringify(menu)}`);
+});
+
 await step('the API refuses a request without the launch secret', async () => {
   const r = await fetch(`${origin}/api/me`);
   if (r.status !== 403) throw new Error(`expected 403, got ${r.status}`);
@@ -85,7 +100,7 @@ await step('a recitation recording from the microphone is saved to the library f
   await page.locator('.modal .recbtn').click();
   await page.waitForTimeout(1500);
   await page.locator('.modal .recbtn').click();
-  await page.locator('.modal audio').waitFor();
+  await page.locator('.modal .aplayer').waitFor();
   await page.locator('.modal button', { hasText: 'Save recording' }).click();
   await page.locator('.toast', { hasText: /Recording saved for 18:25/ }).first().waitFor({ timeout: 8000 });
   const files = fs.readdirSync(library, { recursive: true }).map(String).filter(f => f.includes('audio_recitation'));
