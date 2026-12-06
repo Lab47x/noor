@@ -1,4 +1,4 @@
-// Shared domain constants and types for the Worker API and the client.
+// Shared domain constants and types for the API and the client.
 // Mirrors db/migrations (CHECK constraints) and project memory (domain model v1).
 
 export const THREAD_STATUSES = ['queued', 'working', 'waiting_on_you', 'ready_for_review', 'idle', 'resolved', 'failed'] as const;

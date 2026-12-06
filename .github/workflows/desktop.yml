@@ -1,0 +1,129 @@
+# Tests on Linux and Windows, then builds the desktop app for macOS and Windows, smoke-tests the packaged app,
+# and keeps the installers as run artifacts for 14 days.
+#
+# macOS signing. Without Apple credentials the app is ad-hoc signed: macOS then asks once, in System Settings,
+# Privacy and Security, Open Anyway. (An app with no valid signature at all is reported as "damaged".)
+# With these repository secrets the app is signed with a Developer ID, uses the hardened runtime and is notarized,
+# so it opens with no warning:
+#   MAC_CERTIFICATE           base64 of the "Developer ID Application" certificate exported as .p12
+#   MAC_CERTIFICATE_PASSWORD  the .p12 password
+#   APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID   for notarization (an app-specific password from appleid.apple.com)
+name: Desktop app
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  build:
+    name: Build (${{ matrix.name }})
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            os: macos-latest
+            # Ad-hoc signature when there is no Developer ID (see the Package step).
+            target: --mac -c.mac.identity=- -c.mac.hardenedRuntime=false
+            app: release/mac-arm64/Noor.app/Contents/MacOS/Noor
+            installers: release/*.dmg
+          - name: Windows
+            os: windows-latest
+            target: --win
+            app: release/win-unpacked/Noor.exe
+            installers: release/*.exe
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Package
+        shell: bash
+        run: |
+          # An empty CSC_LINK reads as a file path to electron-builder, so drop the variables that are not set.
+          for v in CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do
+            [ -n "${!v:-}" ] || unset "$v"
+          done
+          if [ "$RUNNER_OS" = macOS ] && [ -n "${CSC_LINK:-}" ]; then
+            echo "Signing with the Developer ID certificate, then notarizing"
+            npx electron-builder --mac --publish never
+          else
+            CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder ${{ matrix.target }} --publish never
+          fi
+        env:
+          # electron-builder skips signing in pull request builds unless told otherwise. This job has no secrets
+          # unless the repository adds the Apple ones, and GitHub never passes secrets to builds from forks.
+          CSC_FOR_PULL_REQUEST: true
+          CSC_LINK: ${{ matrix.name == 'macOS' && secrets.MAC_CERTIFICATE || '' }}
+          CSC_KEY_PASSWORD: ${{ matrix.name == 'macOS' && secrets.MAC_CERTIFICATE_PASSWORD || '' }}
+          APPLE_ID: ${{ matrix.name == 'macOS' && secrets.APPLE_ID || '' }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ matrix.name == 'macOS' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ matrix.name == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
+      - name: Check the macOS signature, as installed from each .dmg
+        if: matrix.name == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for dmg in release/*.dmg; do
+            mnt=$(mktemp -d)
+            hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "$dmg" > /dev/null
+            echo "== $dmg"
+            # A broken or missing signature is what macOS reports as "damaged and can't be opened".
+            codesign --verify --deep --strict --verbose=2 "$mnt/Noor.app"
+            codesign -dv "$mnt/Noor.app" 2>&1 | grep -E '^(Identifier|Format|Signature|TeamIdentifier|Runtime)' || true
+            if [ -n "${CSC_LINK:-}" ]; then
+              spctl --assess --type execute --verbose=2 "$mnt/Noor.app"
+            else
+              spctl --assess --type execute --verbose=2 "$mnt/Noor.app" || echo "(expected: ad-hoc builds are not notarized)"
+            fi
+            hdiutil detach "$mnt" > /dev/null
+          done
+        env:
+          CSC_LINK: ${{ secrets.MAC_CERTIFICATE }}
+      - name: Smoke-test the packaged app
+        run: node test/e2e/app.mjs
+        env:
+          NOOR_APP_EXECUTABLE: ${{ github.workspace }}/${{ matrix.app }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Noor-${{ matrix.name }}
+          path: ${{ matrix.installers }}
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: screenshots-${{ matrix.name }}
+          path: test-output/
+          if-no-files-found: ignore

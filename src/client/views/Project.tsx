@@ -145,10 +145,14 @@ interface ChatMsg {
   threads: { ref: string; id: string; title: string; status: ThreadStatus; agent_abbrev: string | null; agent_color: string | null; agent_name: string | null }[];
 }
 
+const LLM_LABEL: Record<string, string> = { claude_code: 'Claude Code', anthropic: 'Claude', chatgpt: 'ChatGPT', openai: 'OpenAI' };
+
 function ChatPanel({ p }: { p: ProjectDetail }) {
   const { ws } = useWs();
   const toast = useToast();
   const { data } = useApi<ChatMsg[]>(`/api/projects/${p.id}/messages`);
+  const providers = useApi<{ providers: { capability: string; provider: string; model: string; stub: boolean }[] }>('/api/providers');
+  const llm = providers.data?.providers.find(x => x.capability === 'llm');
   const [text, setText] = useState('');
   const [sending, setSending] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -170,8 +174,12 @@ function ChatPanel({ p }: { p: ProjectDetail }) {
   const coord = <AgentAvatar abbrev="Co" color="#e5a03c" name="Coordinator" />;
   return (
     <aside className="chat" aria-label="Coordinator chat">
-      <div className="chat-h">{coord}<span>Coordinator</span><span className="dimmer" style={{ fontWeight: 400, fontSize: 12 }}>Offline mode</span><span className="grow" />
-        <span className="chip" title="Without a Claude API key the coordinator routes requests by keyword and opens threads. Add ANTHROPIC_API_KEY to use Opus 5.5."><Icon name="brain" sm />Memory</span></div>
+      <div className="chat-h">{coord}<span>Coordinator</span>
+        {llm && !llm.stub
+          ? <span className="dimmer" style={{ fontWeight: 400, fontSize: 12 }} title={`Writes with ${llm.model}`}>{LLM_LABEL[llm.provider] ?? llm.provider}</span>
+          : <Link className="dimmer" style={{ fontWeight: 400, fontSize: 12 }} to={href.page(ws.slug, 'settings')} title="No model is connected, so the coordinator routes your asks by keyword. Connect one in Settings, Accounts.">Offline mode</Link>}
+        <span className="grow" />
+        <span className="chip" title="The coordinator reads the project memory and the project rules before it answers."><Icon name="brain" sm />Memory</span></div>
       <div className="chat-b" ref={box}>
         {(data || []).map(m => (
           <div className="msg" key={m.id}>

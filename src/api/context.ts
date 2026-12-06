@@ -1,24 +1,32 @@
 import type { Context, MiddlewareHandler } from 'hono';
 import { HTTPException } from 'hono/http-exception';
+import type { AccountsService } from './accounts';
 import postgres from 'postgres';
 import { roleRank, type Role, UUID_RE } from '../shared/domain';
 
 export type Sql = postgres.Sql<Record<string, unknown>>;
 
-/** The subset of R2 the app uses, so tests can pass an in-memory bucket. */
+/** Where media files live. The desktop app stores them on disk (src/server/files.ts); tests use memory. */
 export interface MediaBucket {
   put(key: string, value: ArrayBuffer | Uint8Array | string | ReadableStream, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
   get(key: string): Promise<{ body: ReadableStream; httpMetadata?: { contentType?: string }; size: number } | null>;
 }
 
 export interface Env {
-  HYPERDRIVE: { connectionString: string };
+  /** A shared connection pool (the desktop app). When absent, each request opens one from DATABASE_URL (tests). */
+  SQL?: Sql;
+  DATABASE_URL?: string;
   MEDIA: MediaBucket;
-  ASSETS?: { fetch: (req: Request) => Promise<Response> };
-  /** "dev" trusts the x-noor-user header (local development only). "neon" will verify Neon Auth sessions. */
+  /**
+   * "local": the desktop app. The person at this computer owns the data; the server only accepts requests
+   * that carry the app's launch secret (src/server/http.ts), so no sign-in is needed.
+   * "dev": trusts the x-noor-user header, for development and tests only.
+   * Anything else serves nothing.
+   */
   AUTH_MODE?: string;
   DEV_USER_EMAIL?: string;
-  ANTHROPIC_API_KEY?: string;
+  /** Model connections (Settings, Accounts). Only the desktop backend sets it; without it the coordinator runs offline. */
+  ACCOUNTS?: AccountsService;
 }
 
 export interface CurrentUser {
@@ -36,34 +44,40 @@ export const fail = (status: 400 | 401 | 403 | 404 | 409 | 422 | 501, message: s
   throw new HTTPException(status, { message, cause: code });
 };
 
+/** Connection options shared by the desktop pool and per-request connections. */
+export const sqlOptions = {
+  prepare: true,
+  onnotice: () => {},
+  types: { bigint: postgres.BigInt },
+  transform: { undefined: null },
+} as const;
+
 export const withDb: MiddlewareHandler<AppEnv> = async (c, next) => {
+  if (c.env.SQL) {
+    c.set('sql', c.env.SQL);
+    return next();
+  }
+  if (!c.env.DATABASE_URL) fail(501, 'No database is configured.', 'no_database');
   // fetch_types stays on: the schema uses array columns (uuid[], text[]).
-  const sql = postgres(c.env.HYPERDRIVE.connectionString, {
-    max: 5,
-    prepare: true,
-    onnotice: () => {},
-    types: { bigint: postgres.BigInt },
-    transform: { undefined: null },
-  }) as unknown as Sql;
+  const sql = postgres(c.env.DATABASE_URL!, { max: 5, ...sqlOptions }) as unknown as Sql;
   c.set('sql', sql);
   try {
     await next();
   } finally {
-    const end = sql.end({ timeout: 5 });
-    try { c.executionCtx.waitUntil(end); } catch { await end; }
+    await sql.end({ timeout: 5 });
   }
 };
 
 /**
- * Who is calling. Production will verify a Neon Managed Better Auth session (AUTH_MODE "neon").
- * Until that lands, only AUTH_MODE "dev" is accepted, which trusts a header and is for local use.
+ * Who is calling. In the desktop app ("local") it is the workspace owner on this computer.
+ * "dev" also lets a request act as another user with the x-noor-user header, for tests and development.
  */
 export const withUser: MiddlewareHandler<AppEnv> = async (c, next) => {
-  // Safe default: without an explicit AUTH_MODE=dev (set in .dev.vars, never in wrangler.jsonc) nothing is served.
-  const mode = c.env.AUTH_MODE || 'neon';
-  if (mode !== 'dev') fail(501, 'Sign-in is not set up yet. Set AUTH_MODE=dev in .dev.vars for local development.', 'auth_not_configured');
+  // Safe default: without an explicit AUTH_MODE nothing is served.
+  const mode = c.env.AUTH_MODE || '';
+  if (mode !== 'dev' && mode !== 'local') fail(501, 'This server has no AUTH_MODE set.', 'auth_not_configured');
   const sql = c.get('sql');
-  const email = c.req.header('x-noor-user') || c.env.DEV_USER_EMAIL || '';
+  const email = (mode === 'dev' && c.req.header('x-noor-user')) || c.env.DEV_USER_EMAIL || '';
   const rows = email
     ? await sql<CurrentUser[]>`SELECT id, email, display_name, initials, color FROM users WHERE lower(email) = lower(${email})`
     : await sql<CurrentUser[]>`

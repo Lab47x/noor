@@ -14,7 +14,7 @@ export const usePath = () => useSyncExternalStore(subscribe, () => location.path
 
 export type Route =
   | { name: 'home' }
-  | { name: 'inbox' | 'running' | 'projects' | 'characters' | 'scripts' | 'agents' | 'rules'; ws: string }
+  | { name: 'inbox' | 'running' | 'projects' | 'characters' | 'scripts' | 'agents' | 'rules' | 'settings'; ws: string }
   | { name: 'media'; ws: string; kind: 'images' | 'video' | 'audio' }
   | { name: 'project'; ws: string; key: string; tab: 'overview' | 'threads' | 'script' | 'storyboard' | 'memory' | 'rules' }
   | { name: 'thread'; ws: string; ref: string }
@@ -29,7 +29,7 @@ export function parse(path: string): Route {
   const ws = p[1];
   const [a, b, c] = p.slice(2);
   if (!a) return { name: 'inbox', ws };
-  if (['inbox', 'running', 'projects', 'characters', 'scripts', 'agents', 'rules'].includes(a) && !b) return { name: a as 'inbox', ws };
+  if (['inbox', 'running', 'projects', 'characters', 'scripts', 'agents', 'rules', 'settings'].includes(a) && !b) return { name: a as 'inbox', ws };
   if (a === 'media' && (b === 'images' || b === 'video' || b === 'audio')) return { name: 'media', ws, kind: b };
   if (a === 'p' && b) {
     if (!c) return { name: 'project', ws, key: b, tab: 'overview' };

@@ -1,4 +1,4 @@
-// Browser smoke test against a running dev server (npm run dev) on a freshly reset local database (npm run db:reset).
+// Browser smoke test against a running dev server started fresh with `npm run dev:reset`.
 // Usage: node test/e2e/smoke.mjs [baseUrl]. Screenshots go to test-output/ (gitignored).
 import fs from 'node:fs';
 import { chromium } from 'playwright';

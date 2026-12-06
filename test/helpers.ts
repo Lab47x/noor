@@ -3,9 +3,10 @@ import path from 'node:path';
 import postgres from 'postgres';
 // @ts-expect-error plain ESM helper without types
 import { splitSql } from '../scripts/split-sql.mjs';
-import { app } from '../src/worker/index';
-import type { Env, MediaBucket } from '../src/worker/context';
+import { app } from '../src/api/index';
+import type { Env, MediaBucket } from '../src/api/context';
 
+// test/global-setup.ts starts an in-memory PGlite for the run unless TEST_DATABASE_URL names another Postgres.
 export const TEST_DB = process.env.TEST_DATABASE_URL || 'postgres://noor:noor@localhost:5432/noor_test';
 const root = path.resolve(__dirname, '..');
 
@@ -46,16 +47,14 @@ export class MemoryBucket implements MediaBucket {
 }
 
 export function makeEnv(over: Partial<Env> = {}): Env {
-  return { HYPERDRIVE: { connectionString: TEST_DB }, MEDIA: new MemoryBucket(), AUTH_MODE: 'dev', ...over };
+  return { DATABASE_URL: TEST_DB, MEDIA: new MemoryBucket(), AUTH_MODE: 'dev', ...over };
 }
-
-const ctx = { waitUntil: (p: Promise<unknown>) => { void p; }, passThroughOnException: () => {}, props: {} } as unknown as ExecutionContext;
 
 export async function api(env: Env, method: string, url: string, body?: unknown, user = 'abu@example.com') {
   const init: RequestInit = { method, headers: { 'x-noor-user': user } };
   if (body instanceof FormData) init.body = body;
   else if (body !== undefined) { init.body = JSON.stringify(body); (init.headers as Record<string, string>)['content-type'] = 'application/json'; }
-  const res = await app.request(url, init, env, ctx);
+  const res = await app.request(url, init, env);
   const text = await res.text();
   let data: any = text;
   try { data = JSON.parse(text); } catch { /* not json */ }
