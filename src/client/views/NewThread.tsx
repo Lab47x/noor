@@ -4,6 +4,7 @@ import { Icon, Modal, useToast, type ThreadRowData } from '../components/ui';
 import { ApiError, invalidate, post, useApi } from '../lib/api';
 import { href, navigate } from '../lib/router';
 import { THREAD_TYPES, THREAD_TYPE_LABEL, type ThreadType } from '../../shared/domain';
+import { keyName } from '../lib/platform';
 
 /** Start a thread by hand. Most threads come from the coordinator; this is for when you know exactly what you want. */
 export function NewThreadModal({ onClose, defaultProjectId }: { onClose: () => void; defaultProjectId?: string }) {
@@ -33,7 +34,7 @@ export function NewThreadModal({ onClose, defaultProjectId }: { onClose: () => v
   if (!ws.projects.length) return <Modal title="New thread" onClose={onClose}><p className="dim">Create a project first. Threads live inside projects.</p></Modal>;
   return (
     <Modal title="New thread" onClose={onClose} wide
-      footer={<><span className="dimmer" style={{ fontSize: 12, marginRight: 'auto' }}>It starts queued. Press Run in the thread to do a pass.</span><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn pri" disabled={!title.trim() || busy} onClick={submit}>Start thread <span className="kbd">Ctrl ↵</span></button></>}>
+      footer={<><span className="dimmer" style={{ fontSize: 12, marginRight: 'auto' }}>It starts queued. Press Run in the thread to do a pass.</span><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn pri" disabled={!title.trim() || busy} onClick={submit}>Start thread <span className="kbd">{keyName('Mod')} ↵</span></button></>}>
       <div onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submit(); } }} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
           <div className="field"><label htmlFor="nt-proj">Project</label>

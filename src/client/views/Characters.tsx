@@ -19,8 +19,7 @@ function Swatch({ c }: { c: Character }) {
   const [a, b] = [c.palette[0] || '#3a3a46', c.palette[1] || '#8a8a9a'];
   return (
     <div className="art" style={{ background: `linear-gradient(135deg, ${a}, ${b})`, display: 'grid', placeItems: 'center', color: 'rgba(255,255,255,.75)' }}>
-      <span style={{ transform: 'scale(2.2)', display: 'inline-flex' }}><Icon name={DEP_ICON[c.depiction]} /></span>
-      <div className="badge"><span>{DEPICTION_LABEL[c.depiction]}</span></div>
+      <span style={{ transform: 'scale(2.2)', display: 'inline-flex' }} aria-hidden="true"><Icon name={DEP_ICON[c.depiction]} /></span>
     </div>
   );
 }

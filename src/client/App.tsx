@@ -1,8 +1,11 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { ErrorBox, Icon, Loading, Modal, ProjectMark, ToastProvider } from './components/ui';
+import { ErrorBox, Icon, Loading, Modal, ProjectMark, ToastProvider, Tooltips, tip } from './components/ui';
 import { get, useApi } from './lib/api';
 import { usd } from './lib/format';
+import { desktop, keyName } from './lib/platform';
 import { Link, href, navigate, parse, usePath, type Route } from './lib/router';
+import { toggleSidebar, useSidebarHidden } from './lib/sidebar';
+import { toggleTheme, useTheme } from './lib/theme';
 import { AgentsView } from './views/Agents';
 import { CharactersView } from './views/Characters';
 import { InboxView } from './views/Inbox';
@@ -59,13 +62,21 @@ function Frame({ route }: { route: Route }) {
   const [cmdk, setCmdk] = useState(false);
   const [newThread, setNewThread] = useState(false);
   const [keys, setKeys] = useState(false);
-  const [nosb, setNosb] = useState(() => localStorage.getItem('noor-nosb') === '1');
+  const nosb = useSidebarHidden();
   UI.newThread = () => setNewThread(true);
   UI.cmdk = () => setCmdk(true);
   const projectKey = route.name === 'project' ? route.key : route.name === 'thread' ? route.ref.split('-')[0] : null;
   const project = ws.projects.find(p => p.key === projectKey) || null;
 
-  useKeyboard({ openCmdk: () => setCmdk(true), newThread: () => setNewThread(true), keys: () => setKeys(true), toggleSb: () => setNosb(v => { localStorage.setItem('noor-nosb', v ? '0' : '1'); return !v; }), project });
+  useKeyboard({ openCmdk: () => setCmdk(true), newThread: () => setNewThread(true), keys: () => setKeys(true), project });
+  // Commands from the desktop app menu (macOS).
+  useEffect(() => desktop?.onCommand(c => {
+    if (c === 'toggle-sidebar') { if (!document.querySelector('.scrim')) toggleSidebar(); }
+    else if (c === 'command-menu') setCmdk(true);
+    else if (c === 'new-thread') setNewThread(true);
+    else if (c === 'shortcuts') setKeys(true);
+    else if (c === 'settings') navigate(href.page(ws.slug, 'settings'));
+  }), [ws.slug]);
 
   let view;
   switch (route.name) {
@@ -85,29 +96,25 @@ function Frame({ route }: { route: Route }) {
 
   return (
     <div className={`app${nosb ? ' nosb' : ''}`}>
-      <Sidebar route={route} openCmdk={() => setCmdk(true)} newThread={() => setNewThread(true)} keys={() => setKeys(true)} toggleSb={() => setNosb(v => !v)} />
+      <Sidebar route={route} openCmdk={() => setCmdk(true)} newThread={() => setNewThread(true)} keys={() => setKeys(true)} />
       <main className="main" id="main">{view}</main>
       {cmdk && <CommandMenu onClose={() => setCmdk(false)} newThread={() => { setCmdk(false); setNewThread(true); }} project={project} />}
+      <Tooltips />
       {newThread && <NewThreadModal onClose={() => setNewThread(false)} defaultProjectId={project?.id} />}
       {keys && <KeysModal onClose={() => setKeys(false)} />}
     </div>
   );
 }
 
-function Sidebar({ route, openCmdk, newThread, keys, toggleSb }: { route: Route; openCmdk: () => void; newThread: () => void; keys: () => void; toggleSb: () => void }) {
+function Sidebar({ route, openCmdk, newThread, keys }: { route: Route; openCmdk: () => void; newThread: () => void; keys: () => void }) {
   const { ws, me } = useWs();
   const [menu, setMenu] = useState(false);
-  const [theme, setTheme] = useState(() => document.documentElement.getAttribute('data-theme') || 'dark');
+  const theme = useTheme();
   const nav = (name: string, icon: string, label: string, extra?: React.ReactNode) => {
     const cur = route.name === name || (route.name === 'media' && name === `media/${route.kind}`);
     return <Link key={name} className={`nav${cur ? ' cur' : ''}`} to={`/w/${ws.slug}/${name}`} aria-current={cur ? 'page' : undefined}><span className="ico"><Icon name={icon} sm /></span><span>{label}</span>{extra}</Link>;
   };
   const curProject = route.name === 'project' ? route.key : route.name === 'thread' ? route.ref.split('-')[0] : null;
-  const toggleTheme = () => {
-    const next = theme === 'light' ? 'dark' : 'light';
-    if (next === 'light') document.documentElement.setAttribute('data-theme', 'light'); else document.documentElement.removeAttribute('data-theme');
-    localStorage.setItem('noor-theme', next); setTheme(next);
-  };
   const pct = ws.monthly_budget_usd ? Math.min(100, Math.round(ws.spent_this_month_usd / ws.monthly_budget_usd * 100)) : 0;
   return (
     <aside className="sb" aria-label="Sidebar" onClick={e => { if ((e.target as HTMLElement).closest('a')) document.querySelector('.app')?.classList.remove('sbopen'); }}>
@@ -115,8 +122,8 @@ function Sidebar({ route, openCmdk, newThread, keys, toggleSb }: { route: Route;
         <button className="ws-btn" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(m => !m)}>
           <span className="ws-logo" style={{ background: ws.color }}>{ws.initials}</span><span className="nr-truncate">{ws.name}</span><Icon name="chevron-down" sm />
         </button>
-        <button className="ib" aria-label="Search and commands (Ctrl K)" onClick={openCmdk}><Icon name="search" sm /></button>
-        <button className="ib" aria-label="New thread (C)" onClick={newThread}><Icon name="square-pen" sm /></button>
+        <button className="ib" {...tip('Search and commands', ['Mod', 'K'])} onClick={openCmdk}><Icon name="search" sm /></button>
+        <button className="ib" {...tip('New thread', ['C'])} onClick={newThread}><Icon name="square-pen" sm /></button>
       </div>
       {menu && (
         <div className="pop" role="menu" style={{ top: 44, left: 8 }} onMouseLeave={() => setMenu(false)}>
@@ -161,10 +168,11 @@ function Sidebar({ route, openCmdk, newThread, keys, toggleSb }: { route: Route;
           <div className="credits" title="Spend this month across the workspace"><span>{usd(ws.spent_this_month_usd)} of {usd(ws.monthly_budget_usd)}</span><span className="bar"><i style={{ width: `${pct}%` }} /></span></div>
         )}
         <div style={{ display: 'flex', gap: 2 }}>
-          <Link className="ib" aria-current={route.name === 'settings' ? 'page' : undefined} aria-label="Settings and accounts (G then ,)" title="Settings and accounts" to={href.page(ws.slug, 'settings')}><Icon name="settings" sm /></Link>
-          <button className="ib" aria-label="Keyboard shortcuts (?)" onClick={keys}><Icon name="keyboard" sm /></button>
-          <button className="ib" aria-label="Switch theme" onClick={toggleTheme}><Icon name={theme === 'light' ? 'moon' : 'sun'} sm /></button>
-          <button className="ib" aria-label="Hide sidebar ([)" onClick={toggleSb}><Icon name="panel-left" sm /></button>
+          <Link className={`ib${route.name === 'settings' ? ' cur' : ''}`} aria-current={route.name === 'settings' ? 'page' : undefined} {...tip('Settings and accounts', ['Mod', ','])} to={href.page(ws.slug, 'settings')}><Icon name="settings" sm /></Link>
+          <button className="ib" {...tip('Keyboard shortcuts', ['?'])} onClick={keys}><Icon name="keyboard" sm /></button>
+          <button className="ib" {...tip(theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme')} onClick={toggleTheme}><Icon name={theme === 'light' ? 'moon' : 'sun'} sm /></button>
+          <span className="grow" />
+          <button className="ib hide-sb" {...tip('Hide sidebar', ['['])} onClick={toggleSidebar}><Icon name="panel-left" sm /></button>
         </div>
       </div>
     </aside>
@@ -173,7 +181,7 @@ function Sidebar({ route, openCmdk, newThread, keys, toggleSb }: { route: Route;
 
 // ---- keyboard: Cmd/Ctrl+K, C, ?, [, G then a key, J/K and Enter on lists
 
-function useKeyboard(a: { openCmdk: () => void; newThread: () => void; keys: () => void; toggleSb: () => void; project: { key: string } | null }) {
+function useKeyboard(a: { openCmdk: () => void; newThread: () => void; keys: () => void; project: { key: string } | null }) {
   const { ws } = useWs();
   const g = useRef<number | null>(null);
   const ref = useRef(a); ref.current = a;
@@ -181,7 +189,12 @@ function useKeyboard(a: { openCmdk: () => void; newThread: () => void; keys: () 
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       const typing = t.closest('input, textarea, select, [contenteditable=true]');
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); ref.current.openCmdk(); return; }
+      const mod = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey;
+      if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); ref.current.openCmdk(); return; }
+      // Mod+\ shows or hides the sidebar, and Mod+, opens Settings, even while typing. e.code is the key's place on
+      // the keyboard, so these work on layouts where \ or [ needs another key.
+      if (mod && e.code === 'Backslash' && !document.querySelector('.scrim')) { e.preventDefault(); toggleSidebar(); return; }
+      if (mod && e.key === ',' && !document.querySelector('.scrim')) { e.preventDefault(); navigate(`/w/${ws.slug}/settings`); return; }
       if (typing || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('.scrim')) return;
       if (g.current) {
         window.clearTimeout(g.current); g.current = null;
@@ -192,7 +205,7 @@ function useKeyboard(a: { openCmdk: () => void; newThread: () => void; keys: () 
       if (e.key === 'g') { g.current = window.setTimeout(() => { g.current = null; }, 1200); return; }
       if (e.key === 'c') { e.preventDefault(); ref.current.newThread(); return; }
       if (e.key === '?') { e.preventDefault(); ref.current.keys(); return; }
-      if (e.key === '[') { e.preventDefault(); ref.current.toggleSb(); return; }
+      if (e.code === 'BracketLeft' && !e.shiftKey) { e.preventDefault(); toggleSidebar(); return; }
       if (e.key === 'j' || e.key === 'k' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         const items = Array.from(document.querySelectorAll<HTMLElement>('#main [data-nav]'));
         if (!items.length) return;
@@ -236,6 +249,8 @@ function CommandMenu({ onClose, newThread, project }: { onClose: () => void; new
   const items = useMemo<Cmd[]>(() => {
     const base: Cmd[] = [
       { group: 'Actions', label: 'New thread', icon: 'square-pen', run: newThread, hint: 'C' },
+      { group: 'Actions', label: document.querySelector('.app.nosb') ? 'Show sidebar' : 'Hide sidebar', icon: 'panel-left', run: () => { onClose(); toggleSidebar(); }, hint: '[' },
+      { group: 'Actions', label: document.documentElement.getAttribute('data-theme') === 'light' ? 'Switch to dark theme' : 'Switch to light theme', icon: document.documentElement.getAttribute('data-theme') === 'light' ? 'moon' : 'sun', run: () => { onClose(); toggleTheme(); } },
       ...(project ? [{ group: 'Actions', label: `Ask the coordinator in ${project.name}`, icon: 'messages-square', run: go(href.project(ws.slug, project.key)) }] : []),
       { group: 'Go to', label: 'Inbox', icon: 'inbox', run: go(href.inbox(ws.slug)), hint: 'G I' },
       { group: 'Go to', label: 'Running threads', icon: 'layers', run: go(href.running(ws.slug)), hint: 'G R' },
@@ -243,7 +258,7 @@ function CommandMenu({ onClose, newThread, project }: { onClose: () => void; new
       { group: 'Go to', label: 'Characters', icon: 'users', run: go(href.page(ws.slug, 'characters')), hint: 'G C' },
       { group: 'Go to', label: 'Rules and presets', icon: 'sliders-horizontal', run: go(href.page(ws.slug, 'rules')), hint: 'G U' },
       { group: 'Go to', label: 'Agents', icon: 'bot', run: go(href.page(ws.slug, 'agents')), hint: 'G A' },
-      { group: 'Go to', label: 'Settings: accounts and models', icon: 'settings', run: go(href.page(ws.slug, 'settings')), hint: 'G ,' },
+      { group: 'Go to', label: 'Settings: accounts and models', icon: 'settings', run: go(href.page(ws.slug, 'settings')), hint: `${keyName('Mod')} ,` },
       ...ws.projects.map(p => ({ group: 'Projects', label: p.name, icon: p.mode === 'animation' ? 'film' : 'image', run: go(href.project(ws.slug, p.key)), hint: p.key })),
       ...me.workspaces.filter(w => w.slug !== ws.slug).map(w => ({ group: 'Workspaces', label: `Switch to ${w.name}`, icon: 'layout-dashboard', run: go(href.inbox(w.slug)) })),
     ];
@@ -290,14 +305,15 @@ function CommandMenu({ onClose, newThread, project }: { onClose: () => void; new
 }
 
 function KeysModal({ onClose }: { onClose: () => void }) {
+  // An empty string between keys reads "or".
   const rows: [string, string[]][] = [
-    ['Command menu', ['Ctrl', 'K']], ['New thread', ['C']], ['Move in a list', ['J', 'K']], ['Open', ['↵']], ['Back', ['Esc']],
+    ['Command menu', ['Mod', 'K']], ['New thread', ['C']], ['Move in a list', ['J', 'K']], ['Open', ['↵']], ['Back', ['Esc']],
     ['Go to inbox', ['G', 'I']], ['Go to running', ['G', 'R']], ['Go to projects', ['G', 'P']], ['Go to characters', ['G', 'C']],
-    ['Go to rules', ['G', 'U']], ['Settings', ['G', ',']], ['Send or approve', ['Ctrl', '↵']], ['Hide sidebar', ['[']], ['Shortcuts', ['?']],
+    ['Go to rules', ['G', 'U']], ['Settings', ['Mod', ',']], ['Send or approve', ['Mod', '↵']], ['Show or hide the sidebar', ['[', '', 'Mod', '\\']], ['Shortcuts', ['?']],
   ];
   return (
     <Modal title="Keyboard shortcuts" onClose={onClose}>
-      <div className="keys">{rows.map(([l, k]) => <span key={l} style={{ display: 'contents' }}><span>{l}</span><span>{k.map(x => <span className="kbd" key={x}>{x}</span>)}</span></span>)}</div>
+      <div className="keys">{rows.map(([l, k]) => <span key={l} style={{ display: 'contents' }}><span>{l}</span><span>{k.map((x, i) => x ? <kbd className="kbd" key={i}>{keyName(x)}</kbd> : <span className="or" key={i}>or</span>)}</span></span>)}</div>
     </Modal>
   );
 }

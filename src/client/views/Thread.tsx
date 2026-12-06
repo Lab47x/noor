@@ -7,6 +7,7 @@ import { ApiError, invalidate, post, useApi } from '../lib/api';
 import { rel, usd } from '../lib/format';
 import { Link, href } from '../lib/router';
 import { uiState, type ThreadStatus } from '../../shared/domain';
+import { keyName } from '../lib/platform';
 
 export interface ThreadDetail extends ThreadRowData {
   type: string; brief: string; checklist: { text: string; state: 'done' | 'doing' | 'todo' }[]; budget_usd: number; cost_usd: number;
@@ -134,7 +135,7 @@ function ThreadPage({ t }: { t: ThreadDetail }) {
                 <textarea id="thr-in" rows={2} placeholder={`Message ${t.agent_name || 'the agent'} in this thread…`} value={msg} onChange={e => setMsg(e.target.value)}
                   onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } }} />
                 <div className="bar"><span className="dimmer" style={{ fontSize: 12 }}>Follow-ups stay in this thread{['ready_for_review', 'resolved', 'idle', 'failed'].includes(t.status) ? ' and reopen it' : ''}</span><span className="grow" />
-                  <button className="btn sm" type="submit" disabled={!msg.trim() || busy === 'send'}>Send <span className="kbd">Ctrl ↵</span></button></div>
+                  <button className="btn sm" type="submit" disabled={!msg.trim() || busy === 'send'}>Send <span className="kbd">{keyName('Mod')} ↵</span></button></div>
               </form>
             )}
           </div></div>

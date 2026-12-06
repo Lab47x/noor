@@ -100,7 +100,7 @@ await step('record one recitation line with the microphone', async () => {
   await page.locator('.modal .recbtn').click();
   await page.waitForTimeout(1500);
   await page.locator('.modal .recbtn').click();
-  await page.locator('.modal audio').waitFor();
+  await page.locator('.modal .aplayer').waitFor();
   await page.locator('.modal button', { hasText: 'Save recording' }).click();
   await toast(/Recording saved for 18:25/);
   await page.locator('.rc', { hasText: '18:25' }).locator('.nr-pill', { hasText: 'Recorded in Noor' }).waitFor();
@@ -127,6 +127,21 @@ await step('rules: override music, then return to the preset', async () => {
   await shot('07-rules');
   await page.locator('[aria-label="Music setting"] button', { hasText: 'None' }).click();
   await page.locator('.setrow', { hasText: 'Music' }).locator('.ovr').waitFor({ state: 'detached' });
+});
+
+await step('the sidebar hides and comes back from the header, the [ key and Mod+\\', async () => {
+  await page.goto(BASE + '/w/al-noor-studio/inbox');
+  await page.locator('.sb .hide-sb').click();
+  await page.locator('.app.nosb .hdr .show-sb').waitFor();
+  await page.reload();
+  await page.locator('.app.nosb .hdr .show-sb').waitFor();
+  await shot('08-sidebar-hidden');
+  await page.locator('.hdr .show-sb').click();
+  await page.locator('.app:not(.nosb) .sb .hide-sb').waitFor();
+  await page.keyboard.press('[');
+  await page.locator('.app.nosb').waitFor();
+  await page.keyboard.press('ControlOrMeta+Backslash');
+  await page.locator('.app:not(.nosb) .sb .hide-sb').waitFor();
 });
 
 await step('memory shows the recorded decision', async () => {
@@ -174,10 +189,11 @@ await step('a viewer cannot answer or run', async () => {
 
 await step('light theme', async () => {
   await page.goto(BASE + '/w/al-noor-studio/p/CAVE');
-  await page.locator('button[aria-label="Switch theme"]').click();
-  await page.locator('.pj-head').waitFor();
+  await page.locator('.sb button[data-tip="Switch to light theme"]').click();
+  await page.locator('html[data-theme="light"] .pj-head').waitFor();
   await shot('10-light');
-  await page.locator('button[aria-label="Switch theme"]').click();
+  await page.locator('.sb button[data-tip="Switch to dark theme"]').click();
+  await page.locator('html:not([data-theme="light"]) .pj-head').waitFor();
 });
 
 await browser.close();

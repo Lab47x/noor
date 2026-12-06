@@ -10,3 +10,98 @@ fieldset:disabled .seg button, fieldset:disabled .chip, fieldset:disabled select
 .script .ln { margin: 0 0 4px; padding-left: 14px; border-left: 2px solid var(--line); color: var(--ink-1); }
 .script .rc .btn { font-family: var(--font-ui); }
 .pdot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
+
+/* ---------- desktop polish (UI audit, 2026-12) ---------- */
+
+/* Sidebar. Rows keep their height in short windows: the sidebar scrolls instead of squashing them. */
+.sb > * { flex-shrink: 0; }
+.sb-foot > div { align-items: center; }
+.sb .ib.cur { background: var(--bg-chrome-active); color: var(--ink-1); }
+/* The button that brings the sidebar back sits at the start of every header while the sidebar is hidden. */
+.show-sb { display: none; margin-inline: -4px 2px; }
+.app.nosb .show-sb { display: grid; }
+@media (max-width: 760px) { .show-sb { display: grid; } }
+
+/* Headers in narrow windows: the breadcrumb and tabs give way, the actions on the right never get cut off. */
+.hdr { min-width: 0; }
+.hdr .crumb { flex: 0 1 auto; overflow: hidden; }
+.hdr .tabs { flex: 0 1 auto; min-width: 0; }
+.hdr-r { flex: none; }
+
+/* Tooltips (Tooltips in components/ui.tsx). */
+.app-tip { position: fixed; z-index: 1000; pointer-events: none; white-space: nowrap; }
+.app-tip .nr-kbd { color: var(--ink-2); background: var(--bg-active); }
+.keys kbd.kbd { font-family: var(--font-ui); }
+.keys span.or { display: inline; color: var(--ink-3); font-size: 12px; padding: 0 3px; align-self: center; }
+
+/* Form controls: one height per context. Inline in a row they match .btn (28px); in forms and dialogs 32px. */
+.inp { font-size: 13px; border-color: var(--line); }
+input.inp:not([type=file]), select.inp { height: var(--size-control-lg); padding-block: 0; }
+.setrow input.inp:not([type=file]), .setrow select.inp, .acct-row input.inp:not([type=file]), .acct-inuse .acct-pick select.inp { height: var(--size-control); }
+.setrow select.inp { min-width: 220px; }
+/* Selects draw their own chevron, so the arrow has the same size, colour and spacing on macOS, Windows and Linux. */
+:root { --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239f9d9a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+[data-theme="light"] { --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23605e5c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+select.inp {
+  appearance: none; -webkit-appearance: none; cursor: pointer;
+  padding-inline: 10px 30px; text-overflow: ellipsis;
+  background-color: var(--bg-raised); background-image: var(--select-chevron); background-repeat: no-repeat;
+  background-position: right 9px center; background-size: 14px 14px;
+}
+select.inp:hover { border-color: var(--line-strong); }
+[dir="rtl"] select.inp { padding-inline: 10px 30px; background-position: left 9px center; }
+/* File pickers: the button looks like the app's buttons. */
+input[type=file].inp { height: auto; padding: 4px; color: var(--ink-3); font-size: 12px; }
+input[type=file].inp::file-selector-button {
+  height: 26px; margin-inline-end: 10px; padding: 0 10px; border-radius: var(--radius-sm); border: 1px solid var(--line);
+  background: var(--bg-active); color: var(--ink-1); font: 500 12px/1 var(--font-ui); cursor: pointer;
+}
+input[type=file].inp::file-selector-button:hover { border-color: var(--line-strong); }
+/* Check boxes use the design system's .nr-check; keep labels aligned with them. */
+label > .nr-check { margin: 0; }
+
+/* A disabled primary button is grey, as in the design system, not a faded amber that still reads as "act here". */
+.btn.pri:disabled, .btn.pri[disabled] { background: var(--bg-active); color: var(--ink-4); border-color: transparent; opacity: 1; filter: none; }
+.btn.pri:disabled .kbd { border-color: var(--line); color: var(--ink-4); }
+
+/* People and agents inside a pill sit inside its rounded end, with the same gap all round. */
+.chip > .av, .chip > .ag { width: 16px; height: 16px; font-size: 8px; line-height: 1; letter-spacing: 0; }
+.chip > .av:first-child { margin-inline-start: -6px; }
+.chip > .ag:first-child { margin-inline-start: -5px; border-radius: 4px; }
+
+/* Project header: the native-script title moves under the title when the column is narrow. */
+.pj-head { flex-wrap: wrap; row-gap: 6px; }
+.pj-title { flex: 1 1 260px; min-width: 0; }
+
+/* Script: a recitation line keeps its player and Replace together; only the credit shortens. Amber marks only a
+   line that still needs a recording (amber means a person is needed). */
+.script .rc { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 10px 14px; color: var(--ink-2); font-family: var(--font-ui); }
+.script .rc.miss { color: var(--accent); }
+.script .rc .rc-credit { font-size: 12px; flex: 1 1 80px; max-width: 260px; }
+.rc-play { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+
+/* Audio player (AudioPlayer in components/ui.tsx). */
+.aplayer { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px 0 2px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg-raised); color: var(--ink-2); flex: none; }
+.aplayer audio { display: none; }
+.aplayer .ib.sm { border-radius: 50%; color: var(--ink-1); }
+.aplayer .bar { position: relative; width: 96px; height: 16px; cursor: pointer; display: flex; align-items: center; border-radius: 4px; }
+.aplayer .bar::before { content: ""; position: absolute; inset-inline: 0; height: 4px; border-radius: 2px; background: var(--bg-active); }
+.aplayer .bar i { position: relative; display: block; height: 4px; border-radius: 2px; background: var(--ink-2); }
+.aplayer .bar:focus-visible { outline-offset: 2px; }
+.aplayer .tm { font-size: 11.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.aplayer.wide { display: flex; width: 100%; }
+.aplayer.wide .bar { flex: 1; width: auto; }
+.recplay { margin-top: 12px; }
+.trk-line .aplayer { margin-inline-start: auto; }
+.aplayer.failed .ib.sm { color: var(--warning); cursor: default; }
+.aplayer.failed .ib.sm:hover { background: none; }
+.aplayer.failed .bar { pointer-events: none; opacity: .5; }
+
+/* Scroll bars on Windows and Linux: thin, in the theme's colours (macOS keeps its own overlay scroll bars). */
+:where(html:not([data-platform="mac"])) * { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+
+/* Icons beside a first line of text sit on that line. */
+.acct-inuse > .icw > .nr-icon, .platform-rule > .icw > .nr-icon { flex: none; margin-top: 2px; }
+.preset .pr > div > .icw > .nr-icon { flex: none; margin-top: 3px; }
+/* Storyboard tiles without a keyframe: the icon and the words together, in the middle. */
+.shot .art .missing { display: flex; align-items: center; justify-content: center; gap: 6px; }
