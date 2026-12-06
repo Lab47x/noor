@@ -121,9 +121,11 @@ jobs:
           path: ${{ matrix.installers }}
           if-no-files-found: error
           retention-days: 14
+      # Screenshots from the smoke test, including photographs of the real window and its title bar.
       - uses: actions/upload-artifact@v7
-        if: failure()
+        if: always()
         with:
           name: screenshots-${{ matrix.name }}
           path: test-output/
           if-no-files-found: ignore
+          retention-days: 14
