@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useWs } from '../App';
 import { RecNeed, RecordModal, type MissingLine } from '../components/Recording';
 import { AssetTile } from '../components/thread';
-import { AgentAvatar, DepictionBadge, Empty, ErrorBox, Header, Icon, Loading, Markdown, Modal, ProjectMark, StateIcon, ThreadBoard, ThreadList, Counts, UserAvatar, useToast, type ThreadRowData } from '../components/ui';
+import { AgentAvatar, AudioPlayer, DepictionBadge, Empty, ErrorBox, Header, Icon, Loading, Markdown, Modal, ProjectMark, StateIcon, ThreadBoard, ThreadList, Counts, UserAvatar, useToast, type ThreadRowData } from '../components/ui';
 import { ApiError, invalidate, mediaUrl, patch, post, put, request, useApi } from '../lib/api';
 import { duration, lang, ms, rel, usd } from '../lib/format';
 import { Link, href } from '../lib/router';
@@ -74,7 +74,7 @@ function Overview({ p }: { p: ProjectDetail }) {
         <div style={{ padding: '28px clamp(16px,3.5vw,48px) 60px', maxWidth: 900 }}>
           <div className="pj-head">
             <ProjectMark color={p.color} mode={p.mode} size={36} />
-            <div style={{ flex: 1 }}><h1 className="t-story-title" style={{ margin: 0, color: 'var(--ink-1)' }}>{p.name}</h1><div className="dimmer">{p.source_note ? `${p.source_note} · ` : ''}{p.key}</div></div>
+            <div className="pj-title"><h1 className="t-story-title" style={{ margin: 0, color: 'var(--ink-1)' }}>{p.name}</h1><div className="dimmer">{p.source_note ? `${p.source_note} · ` : ''}{p.key}</div></div>
             {p.name_native && <div className="ar" lang={p.source_language}>{p.name_native}</div>}
           </div>
           {p.description && <p className="lead" style={{ marginTop: 14 }}>{p.description}</p>}
@@ -286,13 +286,13 @@ function Line({ l, canEdit, onRec }: { l: ScriptLine; canEdit: boolean; onRec: (
   if (l.kind === 'recitation') {
     const r = l.recording;
     return (
-      <div className="rc" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, margin: '8px 0 10px 14px' }}>
+      <div className={`rc${r ? '' : ' miss'}`}>
         <Icon name="book-open" sm /><b style={{ fontWeight: 500 }}>Recitation {l.source_ref}</b>
         {r ? <>
           <span className="nr-pill nr-pill--done">{r.license === 'user_recording' ? 'Recorded in Noor' : 'Licensed recording'}</span>
-          <span className="dimmer nr-truncate" style={{ fontSize: 12, maxWidth: 240 }} title={r.credit || ''}>{r.credit}{r.duration_ms ? ` · ${ms(r.duration_ms)}` : ''}</span>
-          <audio controls preload="none" src={mediaUrl(r.id)} style={{ height: 28, width: 180 }} />
-          {canEdit && <button className="btn sm ghost" onClick={() => onRec('record')}>Replace</button>}
+          <span className="dimmer nr-truncate rc-credit" title={r.credit || ''}>{r.credit}</span>
+          <span className="rc-play"><AudioPlayer src={mediaUrl(r.id)} durationMs={r.duration_ms} label={`recitation ${l.source_ref}`} />
+            {canEdit && <button className="btn sm ghost" onClick={() => onRec('record')}>Replace</button>}</span>
         </> : <>
           <span className="nr-pill nr-pill--input">Recording needed</span>
           {canEdit && <><button className="btn sm" onClick={() => onRec('record')}><Icon name="mic" sm />Record</button><button className="btn sm" onClick={() => onRec('upload')}><Icon name="upload" sm />Upload</button></>}
@@ -350,7 +350,7 @@ function StoryboardTab({ p }: { p: ProjectDetail }) {
                 const art = sh.keyframe_asset_id || (sh.candidates[0]?.id ?? null);
                 return (
                   <button className="shot" key={sh.id} data-nav="" onClick={() => setOpen(sh)} aria-label={`Shot ${sh.number}`}>
-                    <div className="art">{art ? <img src={mediaUrl(art)} alt="" loading="lazy" /> : <div className="missing"><Icon name="image" sm />&nbsp;No keyframe yet</div>}
+                    <div className="art">{art ? <img src={mediaUrl(art)} alt="" loading="lazy" /> : <div className="missing"><Icon name="image" sm />No keyframe yet</div>}
                       <div className="badge"><span>{sh.number}</span>{sh.duration_ms ? <span>{Math.round(sh.duration_ms / 100) / 10}s</span> : null}</div></div>
                     <div className="in">
                       <div className="l1"><span className="mono">{sh.number}</span><span>{CAM[sh.camera?.move || ''] || sh.camera?.move || ''}</span><span className="grow" /><span className={`nr-pill nr-pill--${st}`}>{label}</span></div>
@@ -503,7 +503,7 @@ export function RulesSection({ p }: { p: ProjectDetail }) {
             <div className="seg" role="radiogroup" aria-label="Music setting">{MUSIC_SETTINGS.map(v => <button key={v} role="radio" aria-checked={r.music === v} className={r.music === v ? 'on' : ''} onClick={() => setOv('music', v)}>{MUSIC_LABEL[v as MusicSetting]}</button>)}</div></div>
           {r.music === 'imported' && (
             <div className="setrow sub"><div className="grow">
-              {p.imported_music.length ? p.imported_music.map(m => <div className="trk-line" key={m.id}><Icon name="audio-lines" sm /><span className="mono">{m.license_credit}</span>{m.duration_ms ? <span className="dimmer">{ms(m.duration_ms)}</span> : null}<audio controls preload="none" src={mediaUrl(m.id)} style={{ height: 26 }} /></div>) : <span className="dimmer" style={{ fontSize: 12.5 }}>No track imported yet.</span>}
+              {p.imported_music.length ? p.imported_music.map(m => <div className="trk-line" key={m.id}><Icon name="audio-lines" sm /><span className="mono nr-truncate">{m.license_credit}</span><AudioPlayer src={mediaUrl(m.id)} durationMs={m.duration_ms} label={m.license_credit || 'track'} /></div>) : <span className="dimmer" style={{ fontSize: 12.5 }}>No track imported yet.</span>}
             </div>
               <input ref={music} type="file" accept="audio/*" hidden onChange={e => setMusicCredit(e.target.files?.[0] || null)} />
               <button className="btn sm" onClick={() => music.current?.click()}><Icon name="upload" sm />Import a track</button></div>
@@ -517,7 +517,7 @@ export function RulesSection({ p }: { p: ProjectDetail }) {
               {sr.approvers.map(a => <span className="chip" key={a}>{a}<button className="ib sm" aria-label={`Remove ${a}`} onClick={() => setOv('source_review', { ...sr, approvers: sr.approvers.filter(x => x !== a) })}><Icon name="x" sm /></button></span>)}
             </div>
               <form style={{ display: 'flex', gap: 6 }} onSubmit={e => { e.preventDefault(); const a = approver.trim(); if (a && !sr.approvers.includes(a)) { setOv('source_review', { ...sr, approvers: [...sr.approvers, a] }); setApprover(''); } }}>
-                <input className="inp" style={{ width: 160 }} placeholder="Name and role" aria-label="Add an approver" value={approver} onChange={e => setApprover(e.target.value)} /><button className="btn sm" type="submit">Add</button></form></div>
+                <input className="inp" style={{ width: 180 }} placeholder="Name and role" aria-label="Add an approver" value={approver} onChange={e => setApprover(e.target.value)} /><button className="btn" type="submit" disabled={!approver.trim()}>Add</button></form></div>
           )}
           <div className="setrow"><div className="grow"><b><Icon name="check" sm />Approval gates {badge('gates')}</b><small>A person approves before work moves past each gate that is on.</small></div>
             <div className="gates">{GATES.map(g => {
@@ -554,7 +554,7 @@ function MusicImport({ p, file, onClose }: { p: ProjectDetail; file: File; onClo
     <Modal title="Import a music track" onClose={onClose} footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn pri" disabled={!credit.trim() || !vocal} onClick={save}>Import</button></>}>
       <p className="dim" style={{ marginTop: 0 }}>{file.name}</p>
       <div className="field"><label htmlFor="mu-credit">Credit</label><input id="mu-credit" className="inp" autoFocus placeholder="Artist, source and licence" value={credit} onChange={e => setCredit(e.target.value)} /></div>
-      <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, marginTop: 12 }}><input type="checkbox" checked={vocal} onChange={e => setVocal(e.target.checked)} />I have the right to use this track, and it fits this project's music rule.</label>
+      <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, marginTop: 12 }}><input type="checkbox" className="nr-check" checked={vocal} onChange={e => setVocal(e.target.checked)} />I have the right to use this track, and it fits this project's music rule.</label>
       {err && <div className="flag" style={{ marginTop: 12 }}><Icon name="triangle-alert" sm /><div>{err}</div></div>}
     </Modal>
   );

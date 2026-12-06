@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { ApiError, invalidate, mediaUrl, post } from '../lib/api';
 import { ms, rel } from '../lib/format';
-import { AgentAvatar, Icon, StateIcon, UserAvatar, useToast } from './ui';
+import { AgentAvatar, AudioPlayer, Icon, StateIcon, UserAvatar, useToast } from './ui';
 
 export interface Asset {
   id: string; kind: string; role?: string | null; mime_type?: string | null; status?: string; width?: number | null; height?: number | null;
@@ -83,7 +83,7 @@ export function AssetTile({ a, pick, picked, onPick, caption = true }: { a: Asse
         <Icon name={a.kind === 'audio_recitation' ? 'mic' : a.kind === 'audio_music' ? 'music' : 'audio-lines'} sm />
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
           <span className="nm nr-truncate">{label}{a.duration_ms ? ` · ${ms(a.duration_ms)}` : ''}{a.license_credit ? ` · ${a.license_credit}` : ''}</span>
-          <audio controls preload="none" src={mediaUrl(a.id)} style={{ width: '100%', height: 30 }} />
+          <AudioPlayer src={mediaUrl(a.id)} durationMs={a.duration_ms} label={label} wide />
         </div>
       </div>
     );

@@ -2,6 +2,7 @@
 // secret, a microphone recording saved to the library folder, Settings, Accounts, and a clean quit.
 // Usage: npm run build, then node test/e2e/app.mjs (on Linux without a display: xvfb-run -a node test/e2e/app.mjs).
 // To test a packaged app instead, set NOOR_APP_EXECUTABLE to its executable, e.g. release/win-unpacked/Noor.exe.
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -38,6 +39,56 @@ await step('the window opens on the inbox with the sample workspaces', async () 
   await page.screenshot({ path: `${OUT}/app-01-inbox.png` });
 });
 
+// Photographs of the whole screen, so the window's own title bar and controls show too (macOS and Windows only).
+// They go to test-output/ (CI keeps them as the "window-chrome" artifact). A capture that fails is only logged.
+const PS_CAPTURE = `Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+$b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+$bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+[System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+$bmp.Save($args[0], [System.Drawing.Imaging.ImageFormat]::Png)`;
+async function captureScreen(name) {
+  const file = path.resolve(OUT, `chrome-${process.platform}-${name}.png`);
+  await page.waitForTimeout(700);
+  try {
+    if (process.platform === 'darwin') execFileSync('screencapture', ['-x', '-o', file]);
+    else if (process.platform === 'win32') execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', `& { ${PS_CAPTURE} }`, file]);
+  } catch (e) { console.log(`(screen capture ${name} failed: ${e.message.split('\n')[0]})`); }
+}
+
+await step('window chrome: dark and light themes, sidebar shown and hidden', async () => {
+  if (process.platform !== 'darwin' && process.platform !== 'win32') return;
+  await app.evaluate(({ BrowserWindow }) => {
+    const w = BrowserWindow.getAllWindows()[0];
+    w.setBounds({ x: 40, y: 60, width: 1280, height: 800 });
+    w.show(); w.focus();
+  });
+  const set = async (theme, hidden) => {
+    await page.evaluate(([t, h]) => { localStorage.setItem('noor-theme', t); localStorage.setItem('noor-nosb', h ? '1' : '0'); }, [theme, hidden]);
+    await page.goto(origin + '/w/al-noor-studio/p/CAVE');
+    await page.locator('.pj-head').waitFor();
+  };
+  for (const theme of ['dark', 'light']) for (const hidden of [false, true]) {
+    await set(theme, hidden);
+    await captureScreen(`${theme}${hidden ? '-sidebar-hidden' : ''}`);
+  }
+  await set('dark', false);
+});
+
+await step('the title bar follows the app theme, and the menu bar fits the system', async () => {
+  const source = () => app.evaluate(({ nativeTheme }) => nativeTheme.themeSource);
+  const until = async want => { for (let i = 0; i < 40 && await source() !== want; i++) await page.waitForTimeout(100); if (await source() !== want) throw new Error(`title bar theme is ${await source()}, expected ${want}`); };
+  await page.goto(origin + '/w/al-noor-studio/inbox');
+  await until('dark');
+  await page.locator('.sb [data-tip="Switch to light theme"]').click();
+  await until('light');
+  const saved = JSON.parse(fs.readFileSync(path.join(tmp, 'user-data', 'theme.json'), 'utf8'));
+  if (saved.theme !== 'light') throw new Error(`theme.json says ${saved.theme}`);
+  await page.locator('.sb [data-tip="Switch to dark theme"]').click();
+  await until('dark');
+  const menu = await app.evaluate(({ Menu }) => Menu.getApplicationMenu()?.items.map(i => i.label) ?? null);
+  if (process.platform === 'darwin' ? !menu?.includes('View') : menu !== null) throw new Error(`unexpected menu: ${JSON.stringify(menu)}`);
+});
+
 await step('the API refuses a request without the launch secret', async () => {
   const r = await fetch(`${origin}/api/me`);
   if (r.status !== 403) throw new Error(`expected 403, got ${r.status}`);
@@ -49,7 +100,7 @@ await step('a recitation recording from the microphone is saved to the library f
   await page.locator('.modal .recbtn').click();
   await page.waitForTimeout(1500);
   await page.locator('.modal .recbtn').click();
-  await page.locator('.modal audio').waitFor();
+  await page.locator('.modal .aplayer').waitFor();
   await page.locator('.modal button', { hasText: 'Save recording' }).click();
   await page.locator('.toast', { hasText: /Recording saved for 18:25/ }).first().waitFor({ timeout: 8000 });
   const files = fs.readdirSync(library, { recursive: true }).map(String).filter(f => f.includes('audio_recitation'));

@@ -1,0 +1,20 @@
+/* The design system's typefaces, shipped with the app (SIL Open Font License, from Fontsource) instead of loaded
+   from Google Fonts: the desktop app looks the same offline and on every computer, and opening it contacts nobody. */
+@import '@fontsource/ibm-plex-sans/400.css';
+@import '@fontsource/ibm-plex-sans/400-italic.css';
+@import '@fontsource/ibm-plex-sans/500.css';
+@import '@fontsource/ibm-plex-sans/600.css';
+@import '@fontsource/ibm-plex-sans-arabic/400.css';
+@import '@fontsource/ibm-plex-sans-arabic/500.css';
+@import '@fontsource/ibm-plex-sans-arabic/600.css';
+@import '@fontsource/ibm-plex-mono/400.css';
+@import '@fontsource/ibm-plex-mono/500.css';
+@import '@fontsource-variable/newsreader/opsz.css';
+@import '@fontsource-variable/newsreader/opsz-italic.css';
+@import '@fontsource/courier-prime/400.css';
+@import '@fontsource/courier-prime/700.css';
+@import '@fontsource/amiri/400.css';
+@import '@fontsource/amiri/700.css';
+
+/* Fontsource names the variable Newsreader "Newsreader Variable". */
+:root { --font-story: "Newsreader Variable", Newsreader, Georgia, "Times New Roman", serif; }

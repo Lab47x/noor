@@ -2,7 +2,7 @@
 // uploads a recording they have the right to use. The server checks the line kind and the licence again.
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, invalidate, request } from '../lib/api';
-import { Icon, Modal, StateIcon, useToast } from './ui';
+import { AudioPlayer, Icon, Modal, StateIcon, useToast } from './ui';
 
 export interface MissingLine { line_id: string; source_ref: string; message: string }
 
@@ -76,16 +76,16 @@ export function RecordModal({ line, mode: initial, onClose }: { line: { id: stri
             <div className="recmeter" aria-hidden="true">{Array.from({ length: 32 }, (_, i) => <i key={i} />)}</div>
             <span className="mono rectime">{fmt(secs)}</span>
           </div>
-          {blob && <audio controls src={url} style={{ width: '100%', marginTop: 12 }} />}
+          {blob && <div className="recplay"><AudioPlayer src={url} durationMs={secs * 1000} label="your recording" wide /></div>}
         </>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div className="field"><label htmlFor="rec-file">Audio file (MP3, WAV, M4A, OGG or WebM, up to 50 MB)</label>
             <input id="rec-file" className="inp" type="file" accept="audio/*" onChange={e => setFile(e.target.files?.[0] || null)} /></div>
-          {file && <audio controls src={url} style={{ width: '100%' }} />}
+          {file && <AudioPlayer src={url} label={file.name} wide />}
           <div className="field"><label htmlFor="rec-credit">Credit</label>
             <input id="rec-credit" className="inp" placeholder="Reciter name, source and licence" value={credit} onChange={e => setCredit(e.target.value)} /></div>
-          <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}><input type="checkbox" checked={rights} onChange={e => setRights(e.target.checked)} />I have the right to use this recording in this project.</label>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}><input type="checkbox" className="nr-check" checked={rights} onChange={e => setRights(e.target.checked)} />I have the right to use this recording in this project.</label>
         </div>
       )}
       {err && <div className="flag" style={{ marginTop: 12 }}><Icon name="triangle-alert" sm /><div>{err}</div></div>}

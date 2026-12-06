@@ -2,7 +2,9 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { DEPICTION_LABEL, STATUS_LABEL, THREAD_GROUPS, uiState, type Depiction, type ThreadStatus, type UiState } from '../../shared/domain';
 import { rel } from '../lib/format';
+import { isMac, keyName } from '../lib/platform';
 import { Link, href, navigate } from '../lib/router';
+import { toggleSidebar } from '../lib/sidebar';
 
 declare global {
   interface Window { Noor: { icon(n: string, o?: { size?: 'sm'; label?: string; className?: string }): string; stateIcon(s: string, o?: { progress?: number; label?: string | false }): string; icons: Record<string, string> } }
@@ -58,10 +60,24 @@ export function ProjectMark({ color, mode, size = 16 }: { color: string; mode: s
   return <span className="pico" style={{ width: size, height: size, background: color + '22', color }}><Icon name={mode === 'animation' ? 'film' : 'image'} sm /></span>;
 }
 
+/**
+ * Props for an icon-only control: its name for screen readers, and a tooltip with its shortcut (see <Tooltips />).
+ * keys are the keycaps in order: ['Mod', 'K'] is pressed together (Mod is Command on a Mac, Control elsewhere),
+ * ['G', 'I'] one after the other.
+ */
+export function tip(label: string, keys?: string[]) {
+  const chord = keys && (keys.length === 1 || keys[0] === 'Mod');
+  return {
+    'aria-label': label, 'data-tip': label, 'data-keys': keys?.map(keyName).join(' ') || undefined,
+    'aria-keyshortcuts': chord ? keys!.map(k => k === 'Mod' ? (isMac ? 'Meta' : 'Control') : k).join('+') : undefined,
+  };
+}
+
 export function Header({ crumbs, mid, right }: { crumbs: ReactNode[]; mid?: ReactNode; right?: ReactNode }) {
   return (
     <header className="hdr">
-      <button className="ib menu-btn" aria-label="Open sidebar" onClick={() => document.querySelector('.app')?.classList.toggle('sbopen')}><Icon name="panel-left" sm /></button>
+      {/* Shown when the sidebar is hidden, and on narrow windows where the sidebar slides over the page. */}
+      <button className="ib show-sb" {...tip('Show sidebar', ['['])} onClick={toggleSidebar}><Icon name="panel-left" sm /></button>
       <nav className="crumb" aria-label="Breadcrumb">
         {crumbs.map((c, i) => (
           <span key={i} style={{ display: 'contents' }}>
@@ -73,6 +89,112 @@ export function Header({ crumbs, mid, right }: { crumbs: ReactNode[]; mid?: Reac
       {mid}
       <div className="hdr-r">{right}</div>
     </header>
+  );
+}
+
+/**
+ * One tooltip for the whole app: any element with data-tip shows it on hover or keyboard focus, with the keys from
+ * data-keys drawn as keycaps. Shown below the element, or above when there is no room.
+ */
+export function Tooltips() {
+  const [t, setT] = useState<{ label: string; keys: string[]; x: number; y: number; above: boolean } | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let timer = 0, el: HTMLElement | null = null, warm = 0;
+    const hide = () => { window.clearTimeout(timer); el = null; setT(null); };
+    const show = (target: HTMLElement, delay: number) => {
+      window.clearTimeout(timer);
+      el = target;
+      timer = window.setTimeout(() => {
+        if (el !== target || !target.isConnected) return;
+        const r = target.getBoundingClientRect();
+        const above = r.bottom + 40 > window.innerHeight;
+        setT({ label: target.dataset.tip || '', keys: (target.dataset.keys || '').split(' ').filter(Boolean), x: r.left + r.width / 2, y: above ? r.top - 6 : r.bottom + 6, above });
+        warm = Date.now();
+      }, delay);
+    };
+    const over = (e: Event) => {
+      const target = (e.target as HTMLElement).closest?.<HTMLElement>('[data-tip]');
+      if (target === el) return;
+      if (!target) { if (el) hide(); return; }
+      // Focus shows a tooltip only when it came from the keyboard, not after a click.
+      if (e.type === 'focusin' && !target.matches(':focus-visible')) return;
+      show(target, Date.now() - warm < 600 ? 0 : e.type === 'focusin' ? 200 : 500);
+    };
+    const out = (e: PointerEvent) => { if (el && !el.contains(e.relatedTarget as Node)) { hide(); warm = Date.now(); } };
+    document.addEventListener('pointerover', over);
+    document.addEventListener('focusin', over);
+    document.addEventListener('pointerout', out);
+    document.addEventListener('focusout', hide);
+    document.addEventListener('pointerdown', hide, true);
+    document.addEventListener('keydown', hide, true);
+    window.addEventListener('scroll', hide, true);
+    window.addEventListener('blur', hide);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('pointerover', over);
+      document.removeEventListener('focusin', over);
+      document.removeEventListener('pointerout', out);
+      document.removeEventListener('focusout', hide);
+      document.removeEventListener('pointerdown', hide, true);
+      document.removeEventListener('keydown', hide, true);
+      window.removeEventListener('scroll', hide, true);
+      window.removeEventListener('blur', hide);
+    };
+  }, []);
+  // Keep it inside the window.
+  useEffect(() => {
+    const box = ref.current;
+    if (!box || !t) return;
+    const w = box.offsetWidth;
+    box.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, t.x - w / 2))}px`;
+  }, [t]);
+  if (!t) return null;
+  return (
+    <div ref={ref} className="nr-tooltip app-tip" role="tooltip" style={{ top: t.y, transform: t.above ? 'translateY(-100%)' : undefined }}>
+      {t.label}{t.keys.length > 0 && <span className="nr-keys">{t.keys.map((k, i) => <kbd className="nr-kbd" key={i}>{k}</kbd>)}</span>}
+    </div>
+  );
+}
+
+/**
+ * A small audio player in the app's own style, used in place of the browser's, which looks different on every
+ * computer and ignores the app theme. durationMs fills in the length before the file loads (lists load no audio
+ * until play).
+ */
+export function AudioPlayer({ src, durationMs, label = 'recording', wide }: { src: string; durationMs?: number | null; label?: string; wide?: boolean }) {
+  const a = useRef<HTMLAudioElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const [t, setT] = useState(0);
+  const [d, setD] = useState(durationMs ? durationMs / 1000 : 0);
+  const [failed, setFailed] = useState(false);
+  const len = d || (durationMs ? durationMs / 1000 : 0);
+  const fmt = (x: number) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, '0')}`;
+  const seek = (to: number) => { const el = a.current; if (el && len) { el.currentTime = Math.max(0, Math.min(len, to)); setT(el.currentTime); } };
+  const onBar = (e: React.PointerEvent<HTMLSpanElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const f = (e.clientX - r.left) / r.width;
+    seek((document.documentElement.dir === 'rtl' ? 1 - f : f) * len);
+  };
+  useEffect(() => { setT(0); setPlaying(false); setFailed(false); }, [src]);
+  return (
+    <span className={`aplayer${wide ? ' wide' : ''}${failed ? ' failed' : ''}`}>
+      <audio ref={a} src={src} preload={durationMs ? 'none' : 'metadata'}
+        onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => { setPlaying(false); setT(0); }}
+        onTimeUpdate={e => setT(e.currentTarget.currentTime)}
+        onLoadedMetadata={e => { const x = e.currentTarget.duration; if (Number.isFinite(x)) setD(x); }}
+        onDurationChange={e => { const x = e.currentTarget.duration; if (Number.isFinite(x)) setD(x); }}
+        onError={() => { setFailed(true); setPlaying(false); }} />
+      <button type="button" className="ib sm" disabled={failed} {...tip(failed ? `This ${label} can't be played` : playing ? `Pause ${label}` : `Play ${label}`)}
+        onClick={() => { const el = a.current; if (!el) return; if (el.paused) el.play().catch(() => setFailed(!!el.error)); else el.pause(); }}>
+        <Icon name={failed ? 'triangle-alert' : playing ? 'pause' : 'play'} sm />
+      </button>
+      <span className="bar" role="slider" tabIndex={0} aria-label={`Position in ${label}`} aria-valuemin={0} aria-valuemax={Math.round(len)} aria-valuenow={Math.round(t)} aria-valuetext={fmt(t)}
+        onPointerDown={onBar} onKeyDown={e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); seek(t + (e.key === 'ArrowRight' ? 5 : -5)); } }}>
+        <i style={{ width: len ? `${Math.min(100, (t / len) * 100)}%` : 0 }} />
+      </span>
+      <span className="mono tm">{failed ? "Can't play" : `${fmt(t)}${len ? ` / ${fmt(len)}` : ''}`}</span>
+    </span>
   );
 }
 
@@ -193,7 +315,7 @@ export function Modal({ title, onClose, children, footer, wide }: { title: React
   return (
     <div className="scrim" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="modal" role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined} style={wide ? { width: 'min(720px, 100%)' } : undefined}>
-        <div className="mh">{title}<span className="grow" /><button className="ib sm" aria-label="Close" onClick={onClose}><Icon name="x" sm /></button></div>
+        <div className="mh">{title}<span className="grow" /><button className="ib sm" {...tip('Close', ['Esc'])} onClick={onClose}><Icon name="x" sm /></button></div>
         <div className="mb">{children}</div>
         {footer && <div className="mf">{footer}</div>}
       </div>
