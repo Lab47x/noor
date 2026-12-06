@@ -2,9 +2,9 @@
 //   1. load the project's effective rules and the target line
 //   2. check policy (fixed recitation rule, music setting, speech targets)  -> refused jobs are recorded, never run
 //   3. estimate cost and check the thread and project budgets
-//   4. record the job, call the provider, store outputs in R2 as assets with provenance
-// Today providers answer synchronously (stubs). Async providers will move steps 4+ into a Cloudflare
-// Workflow (submit, waitForEvent on the webhook, copy to R2) without changing this contract.
+//   4. record the job, call the provider, store outputs as media files and assets with provenance
+// Today providers answer synchronously (stubs). Async providers will move steps 4+ into a background
+// job queue in the desktop backend (submit, poll or wait, copy the file to the library) without changing this contract.
 import type { Capability, LineKind } from '../shared/domain';
 import { checkJobPolicy, RuleSetSchema, type RuleSet } from '../shared/rules';
 import type { Env, Sql } from './context';
@@ -25,7 +25,7 @@ export interface JobInput<C extends Capability = Capability> {
 }
 
 export type JobOutcome =
-  | { status: 'succeeded'; jobId: string; assetIds: string[]; costUsd: number }
+  | { status: 'succeeded'; jobId: string; assetIds: string[]; costUsd: number; text?: string }
   | { status: 'running'; jobId: string }
   | { status: 'refused'; jobId: string | null; code: string; message: string }
   | { status: 'failed'; jobId: string; error: string };
@@ -148,7 +148,8 @@ export async function runJob<C extends Capability>(sql: Sql, env: Env, input: Jo
     await threadEvent(sql, input.threadId, 'output', `${assetIds.length} ${input.capability} output${assetIds.length === 1 ? '' : 's'}`,
       { job_id: job.id, asset_ids: assetIds, capability: input.capability, cost_usd: result.costUsd });
   }
-  return { status: 'succeeded', jobId: job.id, assetIds, costUsd: result.costUsd };
+  const first = result.outputs[0]?.body;
+  return { status: 'succeeded', jobId: job.id, assetIds, costUsd: result.costUsd, ...(input.capability === 'llm' && typeof first === 'string' ? { text: first } : {}) };
 }
 
 export async function threadEvent(sql: Sql, threadId: string, kind: string, body: string, data: Record<string, unknown> = {},
@@ -159,4 +160,12 @@ export async function threadEvent(sql: Sql, threadId: string, kind: string, body
             ${author.kind === 'agent' ? sql`(SELECT agent_id FROM threads WHERE id = ${threadId})` : null},
             ${body}, ${sql.json(data as never)})`;
   await sql`UPDATE threads SET updated_at = now() WHERE id = ${threadId}`;
+}
+
+/** Records a language-model call made outside a thread (the coordinator), so its cost counts toward the project. */
+export async function recordLlmCall(sql: Sql, o: { workspaceId: string; projectId: string; provider: { id: string; model: string }; costUsd: number; userId?: string | null; purpose: string }) {
+  await sql`
+    INSERT INTO jobs (workspace_id, project_id, capability, provider, model_id, request, status, cost_usd, attempts, created_by)
+    VALUES (${o.workspaceId}, ${o.projectId}, 'llm', ${o.provider.id}, ${o.provider.model}, ${sql.json({ purpose: o.purpose } as never)},
+            'succeeded', ${o.costUsd}, 1, ${o.userId ?? null})`;
 }

@@ -10,6 +10,7 @@ import { MediaView } from './views/Media';
 import { ProjectView } from './views/Project';
 import { ProjectsView, RunningView, ScriptsView } from './views/Lists';
 import { RulesView } from './views/Rules';
+import { SettingsView } from './views/Settings';
 import { ThreadView } from './views/Thread';
 import { NewThreadModal } from './views/NewThread';
 
@@ -75,6 +76,7 @@ function Frame({ route }: { route: Route }) {
     case 'characters': view = <CharactersView />; break;
     case 'agents': view = <AgentsView />; break;
     case 'rules': view = <RulesView />; break;
+    case 'settings': view = <SettingsView />; break;
     case 'media': view = <MediaView kind={route.kind} />; break;
     case 'project': view = project ? <ProjectView projectId={project.id} tab={route.tab} key={project.id} /> : <div className="empty">Project {route.key} not found.</div>; break;
     case 'thread': view = <ThreadView refId={route.ref} key={route.ref} />; break;
@@ -159,6 +161,7 @@ function Sidebar({ route, openCmdk, newThread, keys, toggleSb }: { route: Route;
           <div className="credits" title="Spend this month across the workspace"><span>{usd(ws.spent_this_month_usd)} of {usd(ws.monthly_budget_usd)}</span><span className="bar"><i style={{ width: `${pct}%` }} /></span></div>
         )}
         <div style={{ display: 'flex', gap: 2 }}>
+          <Link className="ib" aria-current={route.name === 'settings' ? 'page' : undefined} aria-label="Settings and accounts (G then ,)" title="Settings and accounts" to={href.page(ws.slug, 'settings')}><Icon name="settings" sm /></Link>
           <button className="ib" aria-label="Keyboard shortcuts (?)" onClick={keys}><Icon name="keyboard" sm /></button>
           <button className="ib" aria-label="Switch theme" onClick={toggleTheme}><Icon name={theme === 'light' ? 'moon' : 'sun'} sm /></button>
           <button className="ib" aria-label="Hide sidebar ([)" onClick={toggleSb}><Icon name="panel-left" sm /></button>
@@ -182,7 +185,7 @@ function useKeyboard(a: { openCmdk: () => void; newThread: () => void; keys: () 
       if (typing || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('.scrim')) return;
       if (g.current) {
         window.clearTimeout(g.current); g.current = null;
-        const map: Record<string, string> = { i: 'inbox', r: 'running', p: 'projects', s: 'scripts', c: 'characters', a: 'agents', u: 'rules', m: 'media/images' };
+        const map: Record<string, string> = { i: 'inbox', r: 'running', p: 'projects', s: 'scripts', c: 'characters', a: 'agents', u: 'rules', m: 'media/images', ',': 'settings' };
         if (map[e.key]) { e.preventDefault(); navigate(`/w/${ws.slug}/${map[e.key]}`); }
         return;
       }
@@ -240,6 +243,7 @@ function CommandMenu({ onClose, newThread, project }: { onClose: () => void; new
       { group: 'Go to', label: 'Characters', icon: 'users', run: go(href.page(ws.slug, 'characters')), hint: 'G C' },
       { group: 'Go to', label: 'Rules and presets', icon: 'sliders-horizontal', run: go(href.page(ws.slug, 'rules')), hint: 'G U' },
       { group: 'Go to', label: 'Agents', icon: 'bot', run: go(href.page(ws.slug, 'agents')), hint: 'G A' },
+      { group: 'Go to', label: 'Settings: accounts and models', icon: 'settings', run: go(href.page(ws.slug, 'settings')), hint: 'G ,' },
       ...ws.projects.map(p => ({ group: 'Projects', label: p.name, icon: p.mode === 'animation' ? 'film' : 'image', run: go(href.project(ws.slug, p.key)), hint: p.key })),
       ...me.workspaces.filter(w => w.slug !== ws.slug).map(w => ({ group: 'Workspaces', label: `Switch to ${w.name}`, icon: 'layout-dashboard', run: go(href.inbox(w.slug)) })),
     ];
@@ -289,7 +293,7 @@ function KeysModal({ onClose }: { onClose: () => void }) {
   const rows: [string, string[]][] = [
     ['Command menu', ['Ctrl', 'K']], ['New thread', ['C']], ['Move in a list', ['J', 'K']], ['Open', ['↵']], ['Back', ['Esc']],
     ['Go to inbox', ['G', 'I']], ['Go to running', ['G', 'R']], ['Go to projects', ['G', 'P']], ['Go to characters', ['G', 'C']],
-    ['Go to rules', ['G', 'U']], ['Send or approve', ['Ctrl', '↵']], ['Hide sidebar', ['[']], ['Shortcuts', ['?']],
+    ['Go to rules', ['G', 'U']], ['Settings', ['G', ',']], ['Send or approve', ['Ctrl', '↵']], ['Hide sidebar', ['[']], ['Shortcuts', ['?']],
   ];
   return (
     <Modal title="Keyboard shortcuts" onClose={onClose}>

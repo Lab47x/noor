@@ -4,6 +4,7 @@ import { AGENT_FOR_TYPE, PROJECT_STATUSES, THREAD_TYPES, UUID_RE, parseThreadRef
 import { RuleOverridesSchema, RuleSetSchema, effectiveRules } from '../../shared/rules';
 import { dbRuleError, fail, json, projectAccess, type AppEnv } from '../context';
 import { reply } from '../coordinator';
+import { connectedLlm } from '../providers/registry';
 import { listThreads, readiness } from '../queries';
 
 export const projects = new Hono<AppEnv>();
@@ -221,9 +222,9 @@ projects.post('/projects/:id/messages', async c => {
   const { body } = await json(c, z.object({ body: z.string().trim().min(1).max(8000) }));
   const sql = c.get('sql'), user = c.get('user');
   await sql`INSERT INTO coordinator_messages (project_id, author_kind, author_user_id, body) VALUES (${p.id}, 'user', ${user.id}, ${body})`;
-  const r = await reply(sql, p.id, user.id, body);
+  const r = await reply(sql, p.id, user.id, body, connectedLlm(c.env));
   await sql`INSERT INTO coordinator_messages (project_id, author_kind, body, refs) VALUES (${p.id}, 'coordinator', ${r.body}, ${sql.json(r.refs)})`;
-  return c.json({ reply: r.body, created: r.created, mode: 'offline' }, 201);
+  return c.json({ reply: r.body, created: r.created, mode: r.mode }, 201);
 });
 
 projects.get('/projects/:id/readiness', async c => {
