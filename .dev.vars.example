@@ -1,0 +1,4 @@
+# Copy to .dev.vars for local development. Never set AUTH_MODE=dev in a deployed environment.
+AUTH_MODE=dev
+DEV_USER_EMAIL=abu@example.com
+# ANTHROPIC_API_KEY=

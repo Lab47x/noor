@@ -1,0 +1,299 @@
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { ErrorBox, Icon, Loading, Modal, ProjectMark, ToastProvider } from './components/ui';
+import { get, useApi } from './lib/api';
+import { usd } from './lib/format';
+import { Link, href, navigate, parse, usePath, type Route } from './lib/router';
+import { AgentsView } from './views/Agents';
+import { CharactersView } from './views/Characters';
+import { InboxView } from './views/Inbox';
+import { MediaView } from './views/Media';
+import { ProjectView } from './views/Project';
+import { ProjectsView, RunningView, ScriptsView } from './views/Lists';
+import { RulesView } from './views/Rules';
+import { ThreadView } from './views/Thread';
+import { NewThreadModal } from './views/NewThread';
+
+export interface Workspace {
+  id: string; slug: string; name: string; initials: string; color: string; role: string;
+  monthly_budget_usd: number; spent_this_month_usd: number;
+  projects: { id: string; key: string; name: string; color: string; mode: string; live: boolean }[];
+  counts: { working: number; needs_you: number };
+  members: { id: string; display_name: string; initials: string; color: string; role: string }[];
+}
+interface Me { user: { id: string; display_name: string; initials: string; color: string; email: string }; workspaces: { slug: string; name: string; initials: string; color: string; role: string }[] }
+
+const WsCtx = createContext<{ ws: Workspace; me: Me } | null>(null);
+export const useWs = () => useContext(WsCtx)!;
+
+const UI = { newThread: () => {}, cmdk: () => {} };
+export const ui = UI;
+
+export function App() {
+  return <ToastProvider><Shell /></ToastProvider>;
+}
+
+function Shell() {
+  const path = usePath();
+  const route = parse(path);
+  const me = useApi<Me>('/api/me');
+  const wsSlug = 'ws' in route ? route.ws : null;
+  const ws = useApi<Workspace>(wsSlug ? `/api/workspaces/${wsSlug}` : null);
+
+  useEffect(() => {
+    if (route.name === 'home' && me.data?.workspaces[0]) navigate(href.inbox(me.data.workspaces[0].slug), true);
+  }, [route.name, me.data]);
+
+  if (me.error) return <div className="app"><main className="main" style={{ margin: 8 }}><ErrorBox error={me.error} /></main></div>;
+  if (!me.data || (wsSlug && !ws.data && !ws.error)) return <div className="app"><aside className="sb" /><main className="main"><Loading /></main></div>;
+  if (ws.error || !ws.data) return <div className="app"><aside className="sb" /><main className="main"><ErrorBox error={ws.error || { message: 'Workspace not found' }} /></main></div>;
+  return (
+    <WsCtx.Provider value={{ ws: ws.data, me: me.data }}>
+      <Frame route={route} />
+    </WsCtx.Provider>
+  );
+}
+
+function Frame({ route }: { route: Route }) {
+  const { ws } = useWs();
+  const [cmdk, setCmdk] = useState(false);
+  const [newThread, setNewThread] = useState(false);
+  const [keys, setKeys] = useState(false);
+  const [nosb, setNosb] = useState(() => localStorage.getItem('noor-nosb') === '1');
+  UI.newThread = () => setNewThread(true);
+  UI.cmdk = () => setCmdk(true);
+  const projectKey = route.name === 'project' ? route.key : route.name === 'thread' ? route.ref.split('-')[0] : null;
+  const project = ws.projects.find(p => p.key === projectKey) || null;
+
+  useKeyboard({ openCmdk: () => setCmdk(true), newThread: () => setNewThread(true), keys: () => setKeys(true), toggleSb: () => setNosb(v => { localStorage.setItem('noor-nosb', v ? '0' : '1'); return !v; }), project });
+
+  let view;
+  switch (route.name) {
+    case 'inbox': view = <InboxView />; break;
+    case 'running': view = <RunningView />; break;
+    case 'projects': view = <ProjectsView />; break;
+    case 'scripts': view = <ScriptsView />; break;
+    case 'characters': view = <CharactersView />; break;
+    case 'agents': view = <AgentsView />; break;
+    case 'rules': view = <RulesView />; break;
+    case 'media': view = <MediaView kind={route.kind} />; break;
+    case 'project': view = project ? <ProjectView projectId={project.id} tab={route.tab} key={project.id} /> : <div className="empty">Project {route.key} not found.</div>; break;
+    case 'thread': view = <ThreadView refId={route.ref} key={route.ref} />; break;
+    default: view = <div className="empty">That page does not exist. <Link to={href.inbox(ws.slug)}>Go to the inbox</Link>.</div>;
+  }
+
+  return (
+    <div className={`app${nosb ? ' nosb' : ''}`}>
+      <Sidebar route={route} openCmdk={() => setCmdk(true)} newThread={() => setNewThread(true)} keys={() => setKeys(true)} toggleSb={() => setNosb(v => !v)} />
+      <main className="main" id="main">{view}</main>
+      {cmdk && <CommandMenu onClose={() => setCmdk(false)} newThread={() => { setCmdk(false); setNewThread(true); }} project={project} />}
+      {newThread && <NewThreadModal onClose={() => setNewThread(false)} defaultProjectId={project?.id} />}
+      {keys && <KeysModal onClose={() => setKeys(false)} />}
+    </div>
+  );
+}
+
+function Sidebar({ route, openCmdk, newThread, keys, toggleSb }: { route: Route; openCmdk: () => void; newThread: () => void; keys: () => void; toggleSb: () => void }) {
+  const { ws, me } = useWs();
+  const [menu, setMenu] = useState(false);
+  const [theme, setTheme] = useState(() => document.documentElement.getAttribute('data-theme') || 'dark');
+  const nav = (name: string, icon: string, label: string, extra?: React.ReactNode) => {
+    const cur = route.name === name || (route.name === 'media' && name === `media/${route.kind}`);
+    return <Link key={name} className={`nav${cur ? ' cur' : ''}`} to={`/w/${ws.slug}/${name}`} aria-current={cur ? 'page' : undefined}><span className="ico"><Icon name={icon} sm /></span><span>{label}</span>{extra}</Link>;
+  };
+  const curProject = route.name === 'project' ? route.key : route.name === 'thread' ? route.ref.split('-')[0] : null;
+  const toggleTheme = () => {
+    const next = theme === 'light' ? 'dark' : 'light';
+    if (next === 'light') document.documentElement.setAttribute('data-theme', 'light'); else document.documentElement.removeAttribute('data-theme');
+    localStorage.setItem('noor-theme', next); setTheme(next);
+  };
+  const pct = ws.monthly_budget_usd ? Math.min(100, Math.round(ws.spent_this_month_usd / ws.monthly_budget_usd * 100)) : 0;
+  return (
+    <aside className="sb" aria-label="Sidebar" onClick={e => { if ((e.target as HTMLElement).closest('a')) document.querySelector('.app')?.classList.remove('sbopen'); }}>
+      <div className="sb-top">
+        <button className="ws-btn" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(m => !m)}>
+          <span className="ws-logo" style={{ background: ws.color }}>{ws.initials}</span><span className="nr-truncate">{ws.name}</span><Icon name="chevron-down" sm />
+        </button>
+        <button className="ib" aria-label="Search and commands (Ctrl K)" onClick={openCmdk}><Icon name="search" sm /></button>
+        <button className="ib" aria-label="New thread (C)" onClick={newThread}><Icon name="square-pen" sm /></button>
+      </div>
+      {menu && (
+        <div className="pop" role="menu" style={{ top: 44, left: 8 }} onMouseLeave={() => setMenu(false)}>
+          <div className="gh">Workspaces</div>
+          {me.workspaces.map(w => (
+            <button key={w.slug} className={`it${w.slug === ws.slug ? ' on' : ''}`} role="menuitem" onClick={() => { setMenu(false); navigate(href.inbox(w.slug)); }}>
+              <span className="ws-logo" style={{ background: w.color }}>{w.initials}</span>{w.name}<span className="k">{w.role}</span>
+            </button>
+          ))}
+          <div className="sep" />
+          <div className="gh">Signed in as {me.user.display_name} (development sign-in)</div>
+        </div>
+      )}
+      {nav('inbox', 'inbox', 'Inbox', ws.counts.needs_you ? <span className="cnt">{ws.counts.needs_you}</span> : null)}
+      {nav('running', 'layers', 'Running', ws.counts.working ? <span className="cnt">{ws.counts.working}</span> : null)}
+      <div className="sb-h">Workspace</div>
+      {nav('projects', 'folder-kanban', 'Projects')}
+      {nav('scripts', 'file-text', 'Scripts')}
+      {nav('characters', 'users', 'Characters')}
+      {nav('media/images', 'image', 'Image generation')}
+      {nav('media/video', 'clapperboard', 'Video generation')}
+      {nav('media/audio', 'audio-lines', 'Audio')}
+      {nav('agents', 'bot', 'Agents')}
+      {nav('rules', 'sliders-horizontal', 'Rules')}
+      <div className="sb-h">Projects</div>
+      {ws.projects.map(p => {
+        const cur = curProject === p.key;
+        const tab = route.name === 'project' ? route.tab : route.name === 'thread' ? 'threads' : null;
+        return (
+          <div key={p.id} style={{ display: 'contents' }}>
+            <Link className={`nav${cur && tab === 'overview' ? ' cur' : ''}`} to={href.project(ws.slug, p.key)}>
+              <ProjectMark color={p.color} mode={p.mode} /><span className="nr-truncate">{p.name}</span>{p.live && <span className="live-dot" title="Agents working" />}
+            </Link>
+            {cur && (['threads', 'script', 'storyboard', 'memory', 'rules'] as const).map(t => (
+              <Link key={t} className={`nav sub${tab === t ? ' cur' : ''}`} to={href.project(ws.slug, p.key, t)}><span>{t[0].toUpperCase() + t.slice(1)}</span></Link>
+            ))}
+          </div>
+        );
+      })}
+      <div className="sb-foot">
+        {ws.monthly_budget_usd > 0 && (
+          <div className="credits" title="Spend this month across the workspace"><span>{usd(ws.spent_this_month_usd)} of {usd(ws.monthly_budget_usd)}</span><span className="bar"><i style={{ width: `${pct}%` }} /></span></div>
+        )}
+        <div style={{ display: 'flex', gap: 2 }}>
+          <button className="ib" aria-label="Keyboard shortcuts (?)" onClick={keys}><Icon name="keyboard" sm /></button>
+          <button className="ib" aria-label="Switch theme" onClick={toggleTheme}><Icon name={theme === 'light' ? 'moon' : 'sun'} sm /></button>
+          <button className="ib" aria-label="Hide sidebar ([)" onClick={toggleSb}><Icon name="panel-left" sm /></button>
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+// ---- keyboard: Cmd/Ctrl+K, C, ?, [, G then a key, J/K and Enter on lists
+
+function useKeyboard(a: { openCmdk: () => void; newThread: () => void; keys: () => void; toggleSb: () => void; project: { key: string } | null }) {
+  const { ws } = useWs();
+  const g = useRef<number | null>(null);
+  const ref = useRef(a); ref.current = a;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      const typing = t.closest('input, textarea, select, [contenteditable=true]');
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); ref.current.openCmdk(); return; }
+      if (typing || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('.scrim')) return;
+      if (g.current) {
+        window.clearTimeout(g.current); g.current = null;
+        const map: Record<string, string> = { i: 'inbox', r: 'running', p: 'projects', s: 'scripts', c: 'characters', a: 'agents', u: 'rules', m: 'media/images' };
+        if (map[e.key]) { e.preventDefault(); navigate(`/w/${ws.slug}/${map[e.key]}`); }
+        return;
+      }
+      if (e.key === 'g') { g.current = window.setTimeout(() => { g.current = null; }, 1200); return; }
+      if (e.key === 'c') { e.preventDefault(); ref.current.newThread(); return; }
+      if (e.key === '?') { e.preventDefault(); ref.current.keys(); return; }
+      if (e.key === '[') { e.preventDefault(); ref.current.toggleSb(); return; }
+      if (e.key === 'j' || e.key === 'k' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        const items = Array.from(document.querySelectorAll<HTMLElement>('#main [data-nav]'));
+        if (!items.length) return;
+        e.preventDefault();
+        let i = items.findIndex(x => x.classList.contains('sel'));
+        const d = e.key === 'j' || e.key === 'ArrowDown' ? 1 : -1;
+        i = i < 0 ? (d > 0 ? 0 : items.length - 1) : Math.max(0, Math.min(items.length - 1, i + d));
+        items.forEach(x => x.classList.remove('sel'));
+        items[i].classList.add('sel'); items[i].scrollIntoView({ block: 'nearest' });
+        return;
+      }
+      if (e.key === 'Enter') {
+        const sel = document.querySelector<HTMLElement>('#main [data-nav].sel');
+        if (sel?.dataset.nav) { e.preventDefault(); navigate(sel.dataset.nav); }
+      }
+      if (e.key === 'Escape') {
+        const a = document.querySelector<HTMLAnchorElement>('.hdr .crumb a:last-of-type');
+        if (a) { e.preventDefault(); a.click(); }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [ws.slug]);
+}
+
+// ---- command menu
+
+interface Cmd { group: string; label: string; icon: string; run: () => void; hint?: string }
+
+function CommandMenu({ onClose, newThread, project }: { onClose: () => void; newThread: () => void; project: { key: string; name: string } | null }) {
+  const { ws, me } = useWs();
+  const [q, setQ] = useState('');
+  const [i, setI] = useState(0);
+  const [found, setFound] = useState<{ projects: any[]; threads: any[]; characters: any[] }>({ projects: [], threads: [], characters: [] });
+  useEffect(() => {
+    if (!q.trim()) { setFound({ projects: [], threads: [], characters: [] }); return; }
+    const t = setTimeout(() => { get(`/api/workspaces/${ws.slug}/search?q=${encodeURIComponent(q)}`).then(setFound, () => {}); }, 120);
+    return () => clearTimeout(t);
+  }, [q, ws.slug]);
+  const go = (to: string) => () => { onClose(); navigate(to); };
+  const items = useMemo<Cmd[]>(() => {
+    const base: Cmd[] = [
+      { group: 'Actions', label: 'New thread', icon: 'square-pen', run: newThread, hint: 'C' },
+      ...(project ? [{ group: 'Actions', label: `Ask the coordinator in ${project.name}`, icon: 'messages-square', run: go(href.project(ws.slug, project.key)) }] : []),
+      { group: 'Go to', label: 'Inbox', icon: 'inbox', run: go(href.inbox(ws.slug)), hint: 'G I' },
+      { group: 'Go to', label: 'Running threads', icon: 'layers', run: go(href.running(ws.slug)), hint: 'G R' },
+      { group: 'Go to', label: 'Projects', icon: 'folder-kanban', run: go(href.projects(ws.slug)), hint: 'G P' },
+      { group: 'Go to', label: 'Characters', icon: 'users', run: go(href.page(ws.slug, 'characters')), hint: 'G C' },
+      { group: 'Go to', label: 'Rules and presets', icon: 'sliders-horizontal', run: go(href.page(ws.slug, 'rules')), hint: 'G U' },
+      { group: 'Go to', label: 'Agents', icon: 'bot', run: go(href.page(ws.slug, 'agents')), hint: 'G A' },
+      ...ws.projects.map(p => ({ group: 'Projects', label: p.name, icon: p.mode === 'animation' ? 'film' : 'image', run: go(href.project(ws.slug, p.key)), hint: p.key })),
+      ...me.workspaces.filter(w => w.slug !== ws.slug).map(w => ({ group: 'Workspaces', label: `Switch to ${w.name}`, icon: 'layout-dashboard', run: go(href.inbox(w.slug)) })),
+    ];
+    const ql = q.trim().toLowerCase();
+    const filtered = ql ? base.filter(c => c.label.toLowerCase().includes(ql) || (c.hint || '').toLowerCase().includes(ql)) : base;
+    const extra: Cmd[] = [
+      ...found.threads.map((t: any) => ({ group: 'Threads', label: `${t.ref} ${t.title}`, icon: 'message-square', run: go(href.thread(ws.slug, t.ref)) })),
+      ...found.characters.map((c: any) => ({ group: 'Characters', label: c.name, icon: 'user-round', run: go(href.page(ws.slug, 'characters')) })),
+    ];
+    return [...filtered, ...extra.filter(e => !filtered.some(f => f.label === e.label))];
+  }, [q, found, ws, me, project]);
+  useEffect(() => setI(0), [q]);
+  let lastGroup = '';
+  return (
+    <div className="scrim" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="cmdk" role="dialog" aria-modal="true" aria-label="Command menu">
+        <div className="ctx"><span>{ws.name}</span>{project && <span>{project.name}</span>}</div>
+        <input autoFocus placeholder="Type a command or search threads, projects, characters…" value={q} onChange={e => setQ(e.target.value)}
+          onKeyDown={e => {
+            if (e.key === 'ArrowDown') { e.preventDefault(); setI(x => Math.min(items.length - 1, x + 1)); }
+            if (e.key === 'ArrowUp') { e.preventDefault(); setI(x => Math.max(0, x - 1)); }
+            if (e.key === 'Enter') { e.preventDefault(); items[i]?.run(); }
+            if (e.key === 'Escape') { e.preventDefault(); onClose(); }
+          }} aria-label="Command" />
+        <div className="res" role="listbox">
+          {!items.length && <div className="empty" style={{ padding: 24 }}>Nothing matches.</div>}
+          {items.map((c, idx) => {
+            const head = c.group !== lastGroup ? <div className="gh">{c.group}</div> : null;
+            lastGroup = c.group;
+            return (
+              <div key={c.group + c.label} style={{ display: 'contents' }}>
+                {head}
+                <button className={`it${idx === i ? ' on' : ''}`} role="option" aria-selected={idx === i} onMouseEnter={() => setI(idx)} onClick={c.run}>
+                  <span className="ico"><Icon name={c.icon} sm /></span><span className="nr-truncate">{c.label}</span>{c.hint && <span className="k">{c.hint}</span>}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+        <div className="foot"><span>↑↓ to move</span><span>↵ to run</span><span>Esc to close</span></div>
+      </div>
+    </div>
+  );
+}
+
+function KeysModal({ onClose }: { onClose: () => void }) {
+  const rows: [string, string[]][] = [
+    ['Command menu', ['Ctrl', 'K']], ['New thread', ['C']], ['Move in a list', ['J', 'K']], ['Open', ['↵']], ['Back', ['Esc']],
+    ['Go to inbox', ['G', 'I']], ['Go to running', ['G', 'R']], ['Go to projects', ['G', 'P']], ['Go to characters', ['G', 'C']],
+    ['Go to rules', ['G', 'U']], ['Send or approve', ['Ctrl', '↵']], ['Hide sidebar', ['[']], ['Shortcuts', ['?']],
+  ];
+  return (
+    <Modal title="Keyboard shortcuts" onClose={onClose}>
+      <div className="keys">{rows.map(([l, k]) => <span key={l} style={{ display: 'contents' }}><span>{l}</span><span>{k.map(x => <span className="kbd" key={x}>{x}</span>)}</span></span>)}</div>
+    </Modal>
+  );
+}

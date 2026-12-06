@@ -1,0 +1,307 @@
+// API tests: the Hono app with a local Postgres and an in-memory R2 bucket.
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { api, db, makeEnv, resetDb } from './helpers';
+
+const env = makeEnv();
+const sql = db();
+let cave: { id: string; workspace_id: string };
+let lhk: { id: string; workspace_id: string };
+
+beforeAll(async () => {
+  await resetDb();
+  [cave] = (await sql`SELECT id, workspace_id FROM projects WHERE key = 'CAVE'`) as unknown as typeof cave[];
+  [lhk] = (await sql`SELECT id, workspace_id FROM projects WHERE key = 'LHK'`) as unknown as typeof lhk[];
+});
+afterAll(() => sql.end());
+
+const recitationLine = async (ref: string) =>
+  (await sql`SELECT l.id FROM lines l JOIN scenes sc ON sc.id = l.scene_id JOIN current_scripts cs ON cs.id = sc.script_id
+             WHERE cs.project_id = ${cave.id} AND l.kind = 'recitation' AND l.source_ref = ${ref}`)[0].id as string;
+
+describe('auth and access', () => {
+  it('serves nothing unless AUTH_MODE=dev is set explicitly', async () => {
+    const r = await api(makeEnv({ AUTH_MODE: undefined }), 'GET', '/api/me');
+    expect(r.status).toBe(501);
+    const h = await api(makeEnv({ AUTH_MODE: undefined }), 'GET', '/api/health');
+    expect(h.status).toBe(200);
+  });
+
+  it('returns the user and their workspaces', async () => {
+    const r = await api(env, 'GET', '/api/me');
+    expect(r.status).toBe(200);
+    expect(r.data.user.display_name).toBe('Abu');
+    expect(r.data.workspaces.map((w: any) => w.slug)).toEqual(['al-noor-studio', 'tidewater']);
+  });
+
+  it('hides workspaces the user is not in and blocks viewers from writing', async () => {
+    const r = await api(env, 'GET', '/api/workspaces/tidewater', undefined, 'hana@example.com');
+    expect(r.status).toBe(404);
+    const w = await api(env, 'POST', `/api/projects/${lhk.id}/messages`, { body: 'Draft scene 3' }, 'maryam@example.com');
+    expect(w.status).toBe(403);
+  });
+});
+
+describe('workspace and project reads', () => {
+  it('lists projects with spend and presets', async () => {
+    const r = await api(env, 'GET', '/api/workspaces/al-noor-studio/projects');
+    expect(r.status).toBe(200);
+    const c = r.data.find((p: any) => p.key === 'CAVE');
+    expect(c.spent_usd).toBe(186);
+    expect(c.preset_name).toBe('Narrated Quran story');
+  });
+
+  it('loads a project with effective rules and render readiness', async () => {
+    const r = await api(env, 'GET', `/api/projects/${cave.id}`);
+    expect(r.status).toBe(200);
+    expect(r.data.rules.music).toBe('none');
+    expect(r.data.readiness.ready).toBe(false);
+    expect(r.data.readiness.blockers.map((b: any) => b.source_ref)).toEqual(['18:25', '18:26']);
+    const l = await api(env, 'GET', `/api/projects/${lhk.id}`);
+    expect(l.data.rules.music).toBe('generated');
+  });
+
+  it('opens a thread by its ref, with events, decisions and dependencies', async () => {
+    const r = await api(env, 'GET', '/api/workspaces/al-noor-studio/threads/CAVE-19');
+    expect(r.status).toBe(200);
+    expect(r.data.ref).toBe('CAVE-19');
+    expect(r.data.blocked).toBe(true);
+    expect(r.data.depends_on.map((d: any) => d.ref)).toEqual(['CAVE-9', 'CAVE-15', 'CAVE-16']);
+    const t17 = await api(env, 'GET', '/api/workspaces/al-noor-studio/threads/CAVE-17');
+    expect(t17.data.decisions).toHaveLength(2);
+  });
+
+  it('builds the inbox from threads and decisions that need a person', async () => {
+    const r = await api(env, 'GET', '/api/workspaces/al-noor-studio/inbox');
+    const refs = r.data.threads.map((t: any) => t.ref).sort();
+    expect(refs).toEqual(['CAVE-11', 'CAVE-17', 'CAVE-9', 'GRDN-6'].sort());
+    expect(r.data.decisions).toHaveLength(3);
+  });
+
+  it('returns the script with recording status per recitation line', async () => {
+    const r = await api(env, 'GET', `/api/projects/${cave.id}/script`);
+    const lines = r.data.scenes.flatMap((s: any) => s.lines).filter((l: any) => l.kind === 'recitation');
+    expect(lines.map((l: any) => [l.source_ref, !!l.recording])).toEqual([['18:13', true], ['18:10', true], ['18:25', false], ['18:26', false]]);
+    expect(lines.every((l: any) => l.text === '')).toBe(true);
+  });
+});
+
+describe('job layer', () => {
+  it('refuses speech for a recitation line and records the refusal', async () => {
+    const line = await recitationLine('18:25');
+    const r = await api(env, 'POST', '/api/jobs', { project_id: cave.id, capability: 'speech', line_id: line, request: { text: 'anything' } });
+    expect(r.status).toBe(422);
+    expect(r.data.code).toBe('recitation_never_generated');
+    const [j] = await sql`SELECT status FROM jobs WHERE id = ${r.data.jobId}`;
+    expect(j.status).toBe('refused');
+  });
+
+  it('refuses audio prompts that ask for recitation even without a line', async () => {
+    const r = await api(env, 'POST', '/api/jobs', { project_id: lhk.id, capability: 'music', request: { prompt: 'Quran recitation with reverb', durationMs: 5000 } });
+    expect(r.status).toBe(422);
+    expect(r.data.code).toBe('recitation_never_generated');
+  });
+
+  it('refuses music where the project has it off, allows it where it is on', async () => {
+    const off = await api(env, 'POST', '/api/jobs', { project_id: cave.id, capability: 'music', request: { prompt: 'soft strings', durationMs: 5000 } });
+    expect(off.status).toBe(422);
+    expect(off.data.code).toBe('music_not_enabled');
+    const on = await api(env, 'POST', '/api/jobs', { project_id: lhk.id, capability: 'music', request: { prompt: 'sparse piano', durationMs: 5000 } });
+    expect(on.status).toBe(201);
+    expect(on.data.assetIds).toHaveLength(1);
+  });
+
+  it('generates stub images into storage and serves them back', async () => {
+    const [shot] = await sql`SELECT id FROM shots WHERE project_id = ${cave.id} AND number = '3.2'`;
+    const r = await api(env, 'POST', '/api/jobs', { project_id: cave.id, capability: 'image', shot_id: shot.id, request: { prompt: 'cave at dawn', count: 2, label: '3.2' } });
+    expect(r.status).toBe(201);
+    expect(r.data.assetIds).toHaveLength(2);
+    const f = await api(env, 'GET', `/api/assets/${r.data.assetIds[0]}/file`);
+    expect(f.status).toBe(200);
+    expect(f.headers.get('content-type')).toBe('image/svg+xml');
+    expect(String(f.data)).toContain('STUB');
+    const pick = await api(env, 'POST', `/api/shots/${shot.id}/keyframe`, { asset_id: r.data.assetIds[1] });
+    expect(pick.status).toBe(200);
+    const [s] = await sql`SELECT status, keyframe_asset_id FROM shots WHERE id = ${shot.id}`;
+    expect(s).toEqual({ status: 'approved', keyframe_asset_id: r.data.assetIds[1] });
+  });
+
+  it('voices a narration line with word timings', async () => {
+    const [line] = await sql`SELECT l.id FROM lines l JOIN scenes sc ON sc.id = l.scene_id JOIN current_scripts cs ON cs.id = sc.script_id
+                             WHERE cs.project_id = ${cave.id} AND l.kind = 'narration' ORDER BY sc.number, l.ord LIMIT 1`;
+    const r = await api(env, 'POST', '/api/jobs', { project_id: cave.id, capability: 'speech', line_id: line.id, request: { text: 'In a city that bowed to idols', wordsPerMinute: 148 } });
+    expect(r.status).toBe(201);
+    const [a] = await sql`SELECT kind, license, provenance FROM assets WHERE id = ${r.data.assetIds[0]}`;
+    expect(a.kind).toBe('audio_voice');
+    expect(a.license).toBe('generated');
+    expect(a.provenance.timings).toHaveLength(7);
+  });
+
+  it('stops a thread at its budget', async () => {
+    const [t] = await sql`SELECT id FROM threads WHERE project_id = ${cave.id} AND number = 15`;
+    await sql`UPDATE threads SET budget_usd = 0.01 WHERE id = ${t.id}`;
+    const r = await api(env, 'POST', '/api/jobs', { project_id: cave.id, thread_id: t.id, capability: 'image', request: { prompt: 'x', count: 4 } });
+    expect(r.status).toBe(422);
+    expect(r.data.code).toBe('over_budget');
+    await sql`UPDATE threads SET budget_usd = 5 WHERE id = ${t.id}`;
+  });
+});
+
+describe('recordings and render readiness', () => {
+  it('blocks the render while recordings are missing', async () => {
+    const r = await api(env, 'POST', `/api/projects/${cave.id}/renders`, {});
+    expect(r.status).toBe(409);
+    expect(r.data.blockers).toHaveLength(2);
+  });
+
+  it('only accepts recordings on recitation lines, and imports need a credit', async () => {
+    const [narr] = await sql`SELECT l.id FROM lines l JOIN scenes sc ON sc.id = l.scene_id WHERE l.kind = 'narration' LIMIT 1`;
+    const fd = () => { const f = new FormData(); f.append('file', new Blob([new Uint8Array(200)], { type: 'audio/webm' }), 'take.webm'); return f; };
+    const bad = await api(env, 'POST', `/api/lines/${narr.id}/recording`, fd());
+    expect(bad.status).toBe(422);
+    const noCredit = fd(); noCredit.append('source', 'imported');
+    const nc = await api(env, 'POST', `/api/lines/${await recitationLine('18:25')}/recording`, noCredit);
+    expect(nc.status).toBe(422);
+  });
+
+  it('unblocks the voice thread and the render once a person records both lines', async () => {
+    await api(env, 'POST', `/api/threads/${(await sql`SELECT id FROM threads WHERE project_id = ${cave.id} AND number = 9`)[0].id}/run`);
+    for (const [ref, source] of [['18:25', 'recorded'], ['18:26', 'imported']] as const) {
+      const f = new FormData();
+      f.append('file', new Blob([new Uint8Array(400)], { type: 'audio/webm' }), `${ref}.webm`);
+      f.append('source', source);
+      if (source === 'imported') f.append('credit', 'Example reciter, licensed for this film');
+      const r = await api(env, 'POST', `/api/lines/${await recitationLine(ref)}/recording`, f);
+      expect(r.status).toBe(201);
+    }
+    const ready = await api(env, 'GET', `/api/projects/${cave.id}/readiness`);
+    expect(ready.data.ready).toBe(true);
+    const [t9] = await sql`SELECT status FROM threads WHERE project_id = ${cave.id} AND number = 9`;
+    expect(t9.status).toBe('ready_for_review');
+    const render = await api(env, 'POST', `/api/projects/${cave.id}/renders`, {});
+    expect(render.status).toBe(201);
+  });
+});
+
+describe('imported music', () => {
+  const track = (credit?: string) => { const f = new FormData(); f.append('file', new Blob([new Uint8Array(300)], { type: 'audio/mpeg' }), 'nasheed.mp3'); if (credit) f.append('credit', credit); return f; };
+  it('is refused while the project music setting is None', async () => {
+    const r = await api(env, 'POST', `/api/projects/${cave.id}/music`, track('Vocal-only nasheed, licensed'));
+    expect(r.status).toBe(409);
+    expect(r.data.code).toBe('music_not_enabled');
+  });
+  it('needs a credit, then shows up in the project once music is imported-only', async () => {
+    const set = await api(env, 'PATCH', `/api/projects/${cave.id}`, { rule_overrides: { music: 'imported' } });
+    expect(set.status).toBe(200);
+    expect((await api(env, 'POST', `/api/projects/${cave.id}/music`, track())).status).toBe(422);
+    const ok = await api(env, 'POST', `/api/projects/${cave.id}/music`, track('Vocal-only nasheed, licensed'));
+    expect(ok.status).toBe(201);
+    const p = await api(env, 'GET', `/api/projects/${cave.id}`);
+    expect(p.data.rules.music).toBe('imported');
+    expect(p.data.imported_music.map((m: any) => m.license_credit)).toEqual(['Vocal-only nasheed, licensed']);
+    // Importing a track never opens the door to generated music.
+    const gen = await api(env, 'POST', '/api/jobs', { project_id: cave.id, capability: 'music', request: { prompt: 'soft strings', durationMs: 4000 } });
+    expect(gen.status).toBe(422);
+    await api(env, 'PATCH', `/api/projects/${cave.id}`, { rule_overrides: {} });
+  });
+});
+
+describe('coordinator (offline mode)', () => {
+  it('splits an ask into parallel threads by type', async () => {
+    const r = await api(env, 'POST', `/api/projects/${lhk.id}/messages`, { body: 'Keyframes for scene 1, a soundscape for the storm, and translate the subtitles into Spanish' });
+    expect(r.status).toBe(201);
+    expect(r.data.created).toHaveLength(3);
+    const types = await sql`SELECT type FROM threads WHERE id = ANY (${r.data.created.map((c: any) => c.id)}::uuid[]) ORDER BY number`;
+    expect(types.map(t => t.type)).toEqual(['storyboard', 'sound', 'localization']);
+  });
+
+  it('refuses to generate recitation and points to recording', async () => {
+    const r = await api(env, 'POST', `/api/projects/${cave.id}/messages`, { body: 'Generate the recitation for 18:25 please' });
+    expect(r.data.created).toHaveLength(0);
+    expect(r.data.reply).toMatch(/never generates Quran recitation/);
+  });
+
+  it('respects the project music setting', async () => {
+    const r = await api(env, 'POST', `/api/projects/${cave.id}/messages`, { body: 'Add a music score under scene 1' });
+    expect(r.data.created).toHaveLength(0);
+    expect(r.data.reply).toMatch(/Music is off/);
+  });
+
+  it('routes a follow-up to the open thread already on that scene', async () => {
+    const r = await api(env, 'POST', `/api/projects/${cave.id}/messages`, { body: 'Keyframes for scene 3 should keep the sun on the right' });
+    expect(r.data.created).toHaveLength(0);
+    expect(r.data.reply).toMatch(/CAVE-15 is already on that/);
+    const [e] = await sql`SELECT e.kind, e.body FROM thread_events e JOIN threads t ON t.id = e.thread_id
+                          WHERE t.project_id = ${cave.id} AND t.number = 15 ORDER BY e.id DESC LIMIT 1`;
+    expect(e.kind).toBe('handoff');
+    expect(e.body).toMatch(/sun on the right/);
+  });
+
+  it('answers what needs me', async () => {
+    const r = await api(env, 'POST', `/api/projects/${cave.id}/messages`, { body: 'What needs me?' });
+    expect(r.data.reply).toMatch(/CAVE-17/);
+  });
+});
+
+describe('decisions and gates', () => {
+  it('locks the script when a person approves the script-lock gate, and logs it in memory', async () => {
+    const t = await api(env, 'GET', '/api/workspaces/tidewater/threads/LHK-3');
+    const d = t.data.decisions[0];
+    expect(d.gate).toBe('script_lock');
+    const r = await api(env, 'POST', `/api/decisions/${d.id}/answer`, { option: 0 });
+    expect(r.status).toBe(200);
+    const [s] = await sql`SELECT status, locked_by_user_id FROM current_scripts WHERE project_id = ${lhk.id}`;
+    expect(s.status).toBe('locked');
+    expect(s.locked_by_user_id).toBeTruthy();
+    const [m] = await sql`SELECT content, updated_by_kind, approved_by_user_id FROM memory_files WHERE project_id = ${lhk.id} AND path = 'decisions.md'`;
+    expect(m.content).toMatch(/Lock the script/);
+    expect(m.approved_by_user_id).toBeTruthy();
+    const again = await api(env, 'POST', `/api/decisions/${d.id}/answer`, { option: 1 });
+    expect(again.status).toBe(409);
+  });
+
+  it('sends a thread back to work when the answer asks for a revision', async () => {
+    const t = await api(env, 'GET', '/api/workspaces/al-noor-studio/threads/CAVE-17');
+    for (const d of t.data.decisions) await api(env, 'POST', `/api/decisions/${d.id}/answer`, { option: 0 });
+    const [row] = await sql`SELECT status FROM threads WHERE project_id = ${cave.id} AND number = 17`;
+    expect(row.status).toBe('queued');
+  });
+});
+
+describe('stub runner', () => {
+  it('runs a storyboard thread end to end and hands it over for picking', async () => {
+    const created = await api(env, 'POST', `/api/projects/${cave.id}/threads`, { title: 'Keyframes for scene 3', type: 'storyboard' });
+    expect(created.status).toBe(201);
+    const run = await api(env, 'POST', `/api/threads/${created.data.id}/run`);
+    expect(run.status).toBe(200);
+    expect(run.data.status).toBe('ready_for_review');
+    const t = await api(env, 'GET', `/api/threads/${created.data.id}`);
+    expect(t.data.outputs.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('will not run a thread whose inputs are not resolved', async () => {
+    const [t19] = await sql`SELECT id FROM threads WHERE project_id = ${cave.id} AND number = 19`;
+    const r = await api(env, 'POST', `/api/threads/${t19.id}/run`);
+    expect(r.status).toBe(409);
+  });
+
+  it('a music thread in a project with music off waits on a person instead of generating', async () => {
+    const [comp] = await sql`SELECT id FROM agent_definitions WHERE slug = 'composer'`;
+    const [t] = await sql`INSERT INTO threads (project_id, type, title, agent_id) VALUES (${cave.id}, 'music', 'Score', ${comp.id}) RETURNING id`;
+    const r = await api(env, 'POST', `/api/threads/${t.id}/run`);
+    expect(r.data.status).toBe('waiting_on_you');
+    expect(r.data.outcomes[0].code).toBe('music_not_enabled');
+  });
+});
+
+describe('rules editing', () => {
+  it('validates overrides and announces the change in the project chat', async () => {
+    const bad = await api(env, 'PATCH', `/api/projects/${cave.id}`, { rule_overrides: { allow_ai_recitation: true } });
+    expect(bad.status).toBe(422);
+    const ok = await api(env, 'PATCH', `/api/projects/${cave.id}`, { rule_overrides: { music: 'imported' } });
+    expect(ok.status).toBe(200);
+    const p = await api(env, 'GET', `/api/projects/${cave.id}`);
+    expect(p.data.rules.music).toBe('imported');
+    const msgs = await api(env, 'GET', `/api/projects/${cave.id}/messages`);
+    expect(msgs.data.at(-1).body).toMatch(/changed the rules/);
+  });
+});
