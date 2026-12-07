@@ -9,6 +9,7 @@ import { Link, href } from '../lib/router';
 import { COMING_SOON, DEPICTION_LABEL, MODE_LABEL, PROJECT_STATUS_LABEL, VIDEO_COMING_SOON, modeComingSoon, uiState, type Depiction, type ProjectMode, type ProjectStatus, type ThreadStatus } from '../../shared/domain';
 import { GATES, GATE_LABEL, MUSIC_LABEL, MUSIC_SETTINGS, type Gate, type MusicSetting, type RuleOverrides, type RuleSet } from '../../shared/rules';
 import { Seg, useView } from './Lists';
+import { ScenePlayer } from './ScenePlayer';
 import { LineModal, SceneAmbience, ScriptImportForm, ScriptTextModal, ShotEditor, type EditableLine } from './ScriptEditor';
 
 type Tab = 'overview' | 'threads' | 'script' | 'storyboard' | 'memory' | 'rules';
@@ -248,6 +249,7 @@ function ScriptTab({ p }: { p: ProjectDetail }) {
   const [rec, setRec] = useState<{ line: ScriptLine; scene: number; mode: 'record' | 'upload' } | null>(null);
   const [lineEdit, setLineEdit] = useState<{ line: EditableLine | null; sceneId: string; mode: 'edit' | 'add' } | null>(null);
   const [asText, setAsText] = useState(false);
+  const [play, setPlay] = useState<number | null>(null);
   if (error) return <ErrorBox error={error} />;
   if (!data) return <Loading />;
   const canEdit = p.role !== 'viewer';
@@ -285,7 +287,8 @@ function ScriptTab({ p }: { p: ProjectDetail }) {
           <div className="script t-story-body">
             {data.scenes.map(sc => (
               <section key={sc.id}>
-                <div className="sc"><span className="mono dimmer">{sc.number}</span>{sc.title}<span className="dimmer" style={{ fontWeight: 400, marginLeft: 'auto' }}>{duration(sc.target_duration_s)}</span></div>
+                <div className="sc"><span className="mono dimmer">{sc.number}</span>{sc.title}<span className="dimmer" style={{ fontWeight: 400, marginLeft: 'auto' }}>{duration(sc.target_duration_s)}</span>
+                  <button className="btn sm ghost sc-play" aria-label={`Play scene ${sc.number}`} onClick={() => setPlay(sc.number)}><Icon name="play" sm />Play</button></div>
                 <div className="sh">{sc.slug}</div>
                 {sc.summary && <div className="fx">{sc.summary}</div>}
                 <SceneAmbience sceneId={sc.id} ambience={sc.ambience} canEdit={canEdit} />
@@ -307,6 +310,7 @@ function ScriptTab({ p }: { p: ProjectDetail }) {
       {rec && <RecordModal line={{ id: rec.line.id, source_ref: rec.line.source_ref || '', label: `scene ${rec.scene}, line ${rec.line.ord}` }} mode={rec.mode} onClose={() => setRec(null)} />}
       {lineEdit && <LineModal line={lineEdit.line} sceneId={lineEdit.sceneId} mode={lineEdit.mode} onClose={() => setLineEdit(null)} />}
       {asText && <ScriptTextModal projectId={p.id} onClose={() => setAsText(false)} />}
+      {play !== null && <ScenePlayer projectId={p.id} sceneNumber={play} aspect={p.aspect_ratio} canEdit={canEdit} onClose={() => setPlay(null)} />}
     </>
   );
 }
@@ -354,6 +358,7 @@ const CAM: Record<string, string> = { push: 'Push in', pull: 'Pull out', 'pan-l'
 function StoryboardTab({ p }: { p: ProjectDetail }) {
   const { data, error } = useApi<{ scene_number: number; scene_title: string; scene_slug: string; shots: Shot[] }[]>(`/api/projects/${p.id}/storyboard`);
   const [openId, setOpen] = useState<string | null>(null);
+  const [play, setPlay] = useState<number | null>(null);
   if (error) return <ErrorBox error={error} />;
   if (!data) return <Loading />;
   const shots = data.flatMap(s => s.shots);
@@ -373,7 +378,8 @@ function StoryboardTab({ p }: { p: ProjectDetail }) {
       <div className="body">
         {data.map(sc => (
           <section className="sb-scene" key={sc.scene_number}>
-            <div className="h"><b>Scene {sc.scene_number}. {sc.scene_title}</b><span className="mono">{sc.scene_slug}</span></div>
+            <div className="h"><b>Scene {sc.scene_number}. {sc.scene_title}</b><span className="mono">{sc.scene_slug}</span><span className="grow" />
+              <button className="btn sm" onClick={() => setPlay(sc.scene_number)}><Icon name="play" sm />Play scene</button></div>
             <div className="shots">
               {sc.shots.map(sh => {
                 const [st, label] = SHOT_STATE[sh.status] || SHOT_STATE.planned;
@@ -399,6 +405,7 @@ function StoryboardTab({ p }: { p: ProjectDetail }) {
         ))}
       </div>
       {open && <ShotModal key={open.id} shot={open} canEdit={p.role !== 'viewer'} onClose={() => setOpen(null)} />}
+      {play !== null && <ScenePlayer projectId={p.id} sceneNumber={play} aspect={p.aspect_ratio} canEdit={p.role !== 'viewer'} onClose={() => setPlay(null)} />}
     </>
   );
 }

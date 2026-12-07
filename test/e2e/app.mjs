@@ -28,7 +28,9 @@ const step = async (name, fn) => {
 const page = await app.firstWindow();
 page.on('pageerror', e => problems.push(`pageerror: ${e.message}`));
 // A 422 is the app refusing input on purpose (step 4); anything else logged as an error is a problem.
-page.on('console', m => { if (m.type() === 'error' && !/favicon|status of 422/.test(m.text())) problems.push(`console: ${m.text()}`); });
+page.on('console', m => { if (m.type() === 'error' && !/favicon|status of 422|status of 404/.test(m.text())) problems.push(`console: ${m.text()}`); });
+// The sample projects' media is metadata only, so their files answer 404; any other 404 is a problem.
+page.on('response', r => { if (r.status() === 404 && !/\/api\/assets\/[0-9a-f-]+\/file$/.test(new URL(r.url()).pathname)) problems.push(`HTTP 404 ${r.url()}`); });
 let origin = '';
 
 await step('a new install opens on the welcome screen and sets up a workspace with the samples', async () => {
@@ -117,6 +119,23 @@ await step('a recitation recording from the microphone is saved to the library f
   const files = fs.readdirSync(library, { recursive: true }).map(String).filter(f => f.includes('audio_recitation'));
   if (!files.some(f => /\.(webm|ogg|wav|m4a|mp4)$/.test(f))) throw new Error(`no recording in ${library}: ${files.join(', ')}`);
   await page.screenshot({ path: `${OUT}/app-02-script.png` });
+});
+
+await step('Play scene mixes the ambience bed made on this computer', async () => {
+  await page.goto(origin + '/w/al-noor-studio/p/CAVE/storyboard');
+  await page.locator('.sb-scene').first().getByRole('button', { name: 'Play scene' }).click();
+  const m = page.locator('.modal');
+  await m.locator('[data-sound="ambience"]').getByRole('button', { name: /^Make( again)?$/ }).click();
+  await page.locator('.toast', { hasText: /Ambience bed made/ }).first().waitFor({ timeout: 8000 });
+  await m.getByRole('button', { name: 'Play', exact: true }).click();
+  await m.getByRole('button', { name: 'Pause', exact: true }).waitFor();
+  await page.waitForTimeout(1500);
+  const time = await m.getByTestId('scene-time').textContent();
+  if (/^0:00\.0 /.test(time || '')) throw new Error(`the playhead did not move: ${time}`);
+  const files = fs.readdirSync(library, { recursive: true }).map(String).filter(f => f.includes('audio_sfx'));
+  if (!files.length) throw new Error(`no ambience bed in ${library}`);
+  await page.screenshot({ path: `${OUT}/app-02b-play-scene.png` });
+  await page.keyboard.press('Escape');
 });
 
 await step('Settings, Accounts lists the four connections and seals keys with the keychain key', async () => {

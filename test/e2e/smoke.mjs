@@ -238,6 +238,30 @@ await step('write a script, break it into scenes, edit a line, and see the plann
   await page.keyboard.press('Escape');
 });
 
+await step('play a scene: make its ambience and a cue sound, play it, and save levels', async () => {
+  await page.locator('.sb-scene', { hasText: 'Morning rush' }).getByRole('button', { name: 'Play scene' }).click();
+  const m = page.locator('.modal', { hasText: 'Scene 1. Morning rush' });
+  await m.locator('.sp-stage img').waitFor();
+  await m.locator('.sp-notes', { hasText: 'No ambience bed yet' }).waitFor();
+  await m.locator('[data-sound="ambience"]').getByRole('button', { name: 'Make', exact: true }).click();
+  await toast(/Ambience bed made/);
+  await m.locator('[data-sound="ambience"] .nr-pill', { hasText: 'Placeholder' }).waitFor();
+  await m.locator('[data-sound="effect"]', { hasText: 'The door bell rings' }).getByRole('button', { name: 'Make', exact: true }).click();
+  await toast(/Sound made/);
+  await m.getByRole('button', { name: 'Play', exact: true }).click();
+  await m.getByRole('button', { name: 'Pause', exact: true }).waitFor();
+  await page.waitForTimeout(1800);
+  const time = await m.getByTestId('scene-time').textContent();
+  if (/^0:00\.0 /.test(time || '')) throw new Error(`the playhead did not move: ${time}`);
+  await m.locator('.sp-sub').waitFor();
+  await shot('14-play-scene');
+  await m.getByRole('button', { name: 'Pause', exact: true }).click();
+  await m.locator('#lv-ambience').fill('-14');
+  await m.getByRole('button', { name: 'Save levels' }).click();
+  await toast(/Levels saved/);
+  await page.keyboard.press('Escape');
+});
+
 await step('command menu and keyboard', async () => {
   await page.goto(BASE + '/w/al-noor-studio/inbox');
   await page.locator('.nrow').first().waitFor();

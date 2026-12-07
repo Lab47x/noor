@@ -12,7 +12,7 @@ export const script = new Hono<AppEnv>();
 const MAX_SCRIPT_CHARS = 200_000;
 
 /** The script a scene, line or shot belongs to, checked for an editor who may change it. */
-async function editable(c: Ctx, kind: 'scene' | 'line' | 'shot', id: string, o: { allowLocked?: boolean } = {}) {
+export async function editable(c: Ctx, kind: 'scene' | 'line' | 'shot', id: string, o: { allowLocked?: boolean } = {}) {
   if (!UUID_RE.test(id)) fail(404, `${kind === 'line' ? 'Line' : kind === 'scene' ? 'Scene' : 'Shot'} not found`);
   const sql = c.get('sql');
   const rows = kind === 'line'

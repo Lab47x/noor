@@ -72,6 +72,25 @@ export async function drawShot(sql: Sql, env: Env, sh: { id: string; number: str
   return out;
 }
 
+type SceneForSound = { id: string; title: string; slug: string; summary: string; time_of_day: string; ambience: string };
+type JobBase = { workspaceId: string; projectId: string; threadId?: string; userId: string };
+const placeOf = (sc: SceneForSound) => [sc.slug, sc.title, sc.time_of_day].filter(Boolean).join(', ');
+
+/** A 30-second ambience bed for a scene that loops seamlessly, from the scene's ambience (or its place and summary). */
+export function makeSceneBed(sql: Sql, env: Env, sc: SceneForSound, base: JobBase): Promise<JobOutcome> {
+  const place = placeOf(sc);
+  const prompt = sc.ambience
+    ? `Background ambience of ${place}: ${sc.ambience} Continuous, no clear words, no music.`
+    : `Background ambience of ${place}. ${sc.summary} Natural room tone, distant murmur without clear words, no music.`;
+  return runJob(sql, env, { ...base, sceneId: sc.id, capability: 'sfx', request: { prompt: prompt.slice(0, 450), durationMs: 30000, loop: true } });
+}
+
+/** A short spot effect for one sound cue line, set in the scene's place. */
+export function makeCueEffect(sql: Sql, env: Env, cue: { id: string; text: string }, sc: SceneForSound, base: JobBase): Promise<JobOutcome> {
+  return runJob(sql, env, { ...base, lineId: cue.id, capability: 'sfx',
+    request: { prompt: `${cue.text}, in ${placeOf(sc)}. A single clean sound effect, no music.`.slice(0, 450), durationMs: 4000, loop: false } });
+}
+
 export async function runThread(sql: Sql, env: Env, t: ThreadCtx, userId: string): Promise<{ status: string; outcomes: JobOutcome[] }> {
   const outcomes: JobOutcome[] = [];
   const base = { workspaceId: t.workspace_id, projectId: t.project_id, threadId: t.id, userId };
@@ -156,17 +175,13 @@ export async function runThread(sql: Sql, env: Env, t: ThreadCtx, userId: string
     let beds = 0, effects = 0;
     for (const sc of scenes) {
       // A bed that loops under the whole scene, then the spot effects its sound cues name (cups, footsteps, a door).
-      const place = [sc.slug, sc.title, sc.time_of_day].filter(Boolean).join(', ');
-      const bed = await runJob(sql, env, { ...base, capability: 'sfx',
-        request: { prompt: (sc.ambience
-          ? `Background ambience of ${place}: ${sc.ambience} Continuous, no clear words, no music.`
-          : `Background ambience of ${place}. ${sc.summary} Natural room tone, distant murmur without clear words, no music.`).slice(0, 450), durationMs: 30000, loop: true } });
+      const bed = await makeSceneBed(sql, env, sc, base);
       outcomes.push(bed);
       if (bed.status === 'succeeded') beds++;
       const cues = await sql<{ id: string; text: string }[]>`
         SELECT id, text FROM lines WHERE scene_id = ${sc.id} AND kind = 'sfx_cue' AND btrim(text) <> '' ORDER BY ord LIMIT 12`;
       for (const cue of cues) {
-        const o = await runJob(sql, env, { ...base, lineId: cue.id, capability: 'sfx', request: { prompt: `${cue.text}, in ${place}. A single clean sound effect, no music.`.slice(0, 450), durationMs: 4000 } });
+        const o = await makeCueEffect(sql, env, cue, sc, base);
         outcomes.push(o);
         if (o.status === 'succeeded') effects++;
       }

@@ -9,8 +9,8 @@ import { workspaceSettings } from './mediaProviders';
 
 export const media = new Hono<AppEnv>();
 
-const MAX_RECORDING_BYTES = 50 * 1024 * 1024;
-const AUDIO_TYPES = /^audio\/(webm|ogg|mpeg|mp3|mp4|aac|wav|x-wav|wave|flac|x-m4a|m4a)(;.*)?$/;
+export const MAX_RECORDING_BYTES = 50 * 1024 * 1024;
+export const AUDIO_TYPES = /^audio\/(webm|ogg|mpeg|mp3|mp4|aac|wav|x-wav|wave|flac|x-m4a|m4a)(;.*)?$/;
 
 /**
  * Attach a recitation recording to a recitation line. This is the only way recitation audio enters Noor:

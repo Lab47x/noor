@@ -19,6 +19,8 @@ export interface JobInput<C extends Capability = Capability> {
   lineId?: string | null;
   shotId?: string | null;
   characterId?: string | null;
+  /** The scene an ambience bed belongs to. */
+  sceneId?: string | null;
   capability: C;
   request: RequestFor[C];
   userId?: string | null;
@@ -161,10 +163,10 @@ export async function runJob<C extends Capability>(sql: Sql, env: Env, input: Jo
     };
     await sql`
       INSERT INTO assets (id, workspace_id, project_id, kind, role, r2_key, mime_type, bytes, duration_ms, width, height,
-                          status, line_id, shot_id, character_id, provenance, license, created_by)
+                          status, line_id, shot_id, character_id, scene_id, provenance, license, created_by)
       VALUES (${id}, ${input.workspaceId}, ${input.projectId}, ${out.kind}, ${out.role}, ${key}, ${out.mime}, ${body.byteLength},
               ${out.durationMs ?? null}, ${out.width ?? null}, ${out.height ?? null}, 'candidate',
-              ${input.lineId ?? null}, ${input.shotId ?? null}, ${input.characterId ?? null}, ${sql.json(provenance as never)},
+              ${input.lineId ?? null}, ${input.shotId ?? null}, ${input.characterId ?? null}, ${input.sceneId ?? null}, ${sql.json(provenance as never)},
               'generated', ${input.userId ?? null})`;
     assetIds.push(id);
   }
