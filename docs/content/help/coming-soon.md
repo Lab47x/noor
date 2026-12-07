@@ -17,6 +17,7 @@ The first release makes a whole story from **still pictures, a narrator's voice 
 | **Shots from scenes** | The Storyboard artist breaks each scene into shots, timed to the narration. | [Storyboard](/docs/projects/storyboard/#make-shots-from-your-scenes) |
 | **The mix** | Narration, ambience, spot effects and any music, balanced so the voice always stays clear. | [Ambience and effects](/docs/sound/ambience-and-effects/#how-the-mix-is-built) |
 | **Scene preview** | Play one scene with its pictures and sound before you render the whole story. | [Render](/docs/projects/render/#preview-a-scene-first) |
+| **Agents read memory** | Every thread reads the project's memory files before it starts, so the notes you keep there guide the work. | [Project memory](/docs/projects/memory/) |
 | **Render to a file** | An MP4 video, a WAV mix and SRT subtitles, made on your computer with progress you can follow. | [Render](/docs/projects/render/#follow-a-render) |
 
 ## After the first release
@@ -27,8 +28,6 @@ The first release makes a whole story from **still pictures, a narrator's voice 
 | **Animation and Hybrid projects** | Project modes for fully animated stories, and for stories that mix stills with animated shots. |
 | **Motion and Animation threads** | Kinds of work for the **Animator** agent, which animates only approved keyframes. |
 | **Lip sync** | Speaking characters' mouths move with their lines, in projects that allow it. |
-
-Also on the way: agents that read the project's [memory files](/docs/projects/memory/) at the start of every thread.
 
 Everything built for video stays in the app, marked **Coming soon**, so your projects are ready when it arrives.
 

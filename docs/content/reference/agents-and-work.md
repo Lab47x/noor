@@ -43,7 +43,7 @@ Each agent only has the tools its work needs. For example, the Screenwriter can 
 | **Editor** | Build the timeline, render, read memory. | Reads |
 | **Animator** {soon} | Make video from approved keyframes, read references. | Reads |
 
-The **Memory** column is what each agent is allowed to do with project memory. Agents reading memory files during a thread is {soon}. Only the coordinator writes to project memory, and only after a person approves. See [Project memory](/docs/projects/memory/).
+The **Memory** column is what each agent is allowed to do with project memory. From the first release {soon}, agents with read access read the project's memory before each thread. Only the coordinator writes to project memory, and only after a person approves. See [Project memory](/docs/projects/memory/).
 
 ## Rules every agent follows
 
