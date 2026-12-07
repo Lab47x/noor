@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { AGENT_FOR_TYPE, PROJECT_STATUSES, THREAD_TYPES, THREAD_TYPE_LABEL, UUID_RE, VIDEO_COMING_SOON, parseThreadRef, threadTypeComingSoon } from '../../shared/domain';
 import { RuleOverridesSchema, RuleSetSchema, effectiveRules } from '../../shared/rules';
-import { dbRuleError, fail, json, projectAccess, type AppEnv } from '../context';
+import { fail, json, projectAccess, type AppEnv } from '../context';
 import { reply } from '../coordinator';
 import { connectedLlm } from '../providers/registry';
 import { listThreads, readiness } from '../queries';
@@ -232,29 +232,6 @@ projects.post('/projects/:id/messages', async c => {
 projects.get('/projects/:id/readiness', async c => {
   const p = await projectAccess(c, c.req.param('id'));
   return c.json(await readiness(c.get('sql'), p.id));
-});
-
-projects.post('/projects/:id/renders', async c => {
-  const p = await projectAccess(c, c.req.param('id'), 'editor');
-  const sql = c.get('sql'), user = c.get('user');
-  const { language } = await json(c, z.object({ language: z.string().min(2).max(10).optional() }));
-  const r = await readiness(sql, p.id);
-  const [proj] = await sql<{ source_language: string }[]>`SELECT source_language FROM projects WHERE id = ${p.id}`;
-  const lang = language || proj.source_language;
-  if (!r.ready) {
-    const [row] = await sql`
-      INSERT INTO renders (project_id, language, status, blocked_reason, requested_by)
-      VALUES (${p.id}, ${lang}, 'blocked', ${sql.json({ blockers: r.blockers } as never)}, ${user.id}) RETURNING id`;
-    return c.json({ id: row.id, status: 'blocked', blockers: r.blockers, message: 'Render blocked: recitation recordings are missing.' }, 409);
-  }
-  try {
-    const [row] = await sql`INSERT INTO renders (project_id, language, status, requested_by) VALUES (${p.id}, ${lang}, 'queued', ${user.id}) RETURNING id`;
-    return c.json({ id: row.id, status: 'queued' }, 201);
-  } catch (e) {
-    const rule = dbRuleError(e);
-    if (rule) return c.json({ status: 'blocked', code: rule.code, message: rule.message }, rule.status);
-    throw e;
-  }
 });
 
 projects.get('/projects/:id/assets', async c => {

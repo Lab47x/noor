@@ -71,6 +71,12 @@
       "package.json",
       "LICENSE-lucide.txt"
     ],
+    "extraResources": [
+      {
+        "from": "vendor/ffmpeg",
+        "to": "ffmpeg"
+      }
+    ],
     "asarUnpack": [
       "dist/**",
       "dist-server/**",

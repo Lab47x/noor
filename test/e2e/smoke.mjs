@@ -262,6 +262,20 @@ await step('play a scene: make its ambience and a cue sound, play it, and save l
   await page.keyboard.press('Escape');
 });
 
+await step('render the story: MP4, WAV mix and subtitles', async () => {
+  await page.locator('.hdr .tabs .tab', { hasText: 'Overview' }).click();
+  await page.locator('.hdr').getByRole('button', { name: 'Render', exact: true }).click();
+  await toast(/Rendering started/);
+  const row = page.locator('.render-row').first();
+  await row.locator('a', { hasText: 'Save MP4' }).waitFor({ timeout: 90000 });
+  const meta = await row.locator('.render-meta').textContent();
+  if (!/LUFS/.test(meta || '')) throw new Error(`no loudness shown: ${meta}`);
+  await row.getByRole('button', { name: 'Watch' }).click();
+  await page.waitForFunction(() => { const v = document.querySelector('video.render-video'); return v && v.readyState >= 2 && v.duration > 1; }, null, { timeout: 15000 });
+  await shot('15-render');
+  await row.getByRole('button', { name: 'Close' }).click();
+});
+
 await step('command menu and keyboard', async () => {
   await page.goto(BASE + '/w/al-noor-studio/inbox');
   await page.locator('.nrow').first().waitFor();

@@ -53,6 +53,12 @@ function secretKey(): string {
   return key;
 }
 
+function bundledFfmpeg(): string | null {
+  if (!app.isPackaged) return null;
+  const file = path.join(process.resourcesPath, 'ffmpeg', process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
+  return fs.existsSync(file) ? file : null;
+}
+
 function startBackend(): Promise<number> {
   const files = appFiles();
   const library = libraryDir();
@@ -69,6 +75,8 @@ function startBackend(): Promise<number> {
       // A new install starts empty: the first-run screen makes the person's workspace and can add these samples.
       NOOR_SAMPLE_FILE: path.join(files, 'db', 'seed', 'dev_seed.sql'),
       NOOR_STATIC_DIR: path.join(files, 'dist'),
+      // The FFmpeg the app ships (an LGPL build, see scripts/ffmpeg/); without one, the ffmpeg on the PATH.
+      ...(bundledFfmpeg() ? { NOOR_FFMPEG: bundledFfmpeg()! } : {}),
     },
   });
   backend = child;
@@ -165,6 +173,12 @@ function installGuards() {
   });
   s.setPermissionCheckHandler((_wc, permission, requestingOrigin) =>
     fromApp(requestingOrigin) && (permission === 'media' || permission === 'clipboard-sanitized-write'));
+  // Saving a render (or any file) asks where to put it, starting in Documents/Noor/Renders.
+  s.on('will-download', (_e, item) => {
+    const dir = path.join(libraryDir(), 'Renders');
+    try { fs.mkdirSync(dir, { recursive: true }); } catch { /* the dialog still opens */ }
+    item.setSaveDialogOptions({ defaultPath: path.join(dir, item.getFilename()) });
+  });
 }
 
 function createWindow() {

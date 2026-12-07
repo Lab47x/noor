@@ -17,11 +17,13 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { serve } from '@hono/node-server';
 import type { Env } from '../api/context';
+import { markStoppedRenders } from '../api/render';
 import { LocalAccounts } from './accounts';
 import { openDatabase } from './database';
 import { FileBucket } from './files';
 import { createHttpApp } from './http';
 import { LocalMediaKeys } from './media';
+import { FfmpegRenderer } from './render';
 import { FileSecretStore, writeFileAtomic } from './store';
 
 type ParentPort = { postMessage(m: unknown): void; on(e: 'message', f: (m: { data: unknown }) => void): void };
@@ -65,11 +67,16 @@ async function main() {
   const stateDir = process.env.NOOR_STATE_DIR || path.dirname(path.resolve(need('NOOR_DATA_DIR')));
   const secrets = new FileSecretStore(path.join(stateDir, 'secrets.json'), secretKey(stateDir));
   const accounts = new LocalAccounts({ stateDir, secrets });
+  const media = new FileBucket(need('NOOR_MEDIA_DIR'));
+  // A render cannot outlive the backend: one left running when the app closed is marked as stopped.
+  await markStoppedRenders(db.sql);
   const env: Env = {
     SQL: db.sql,
     ACCOUNTS: accounts,
     MEDIA_KEYS: new LocalMediaKeys({ stateDir, secrets, openai: () => accounts.apiKey('openai_key'), openaiReady: accounts.whenReady() }),
-    MEDIA: new FileBucket(need('NOOR_MEDIA_DIR')),
+    MEDIA: media,
+    MEDIA_PATH: key => media.existing(key),
+    RENDERER: new FfmpegRenderer({ ffmpeg: process.env.NOOR_FFMPEG || undefined }),
     AUTH_MODE: authMode,
     DEV_USER_EMAIL: process.env.DEV_USER_EMAIL || undefined,
     loadSample: process.env.NOOR_SAMPLE_FILE ? () => db.runFile(process.env.NOOR_SAMPLE_FILE!) : undefined,

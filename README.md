@@ -18,9 +18,10 @@ Everything a creator makes stays on their computer: the database lives in the ap
 - **Media providers (Settings, Media providers).** The creator's own keys make the media: Google Gemini or OpenAI for images, ElevenLabs for narration, scene ambience and spot effects. Each workspace picks a model per kind of media (or Automatic, or free placeholders), the narrator voice from the creator's ElevenLabs account, and how many image candidates to draw per shot (two by default). Storyboard threads send each shot's cast reference images and depiction rules with the prompt, at the project's frame. Voice threads narrate with the lines before and after for continuous delivery and keep word timings. Sound threads make a looping 30-second ambience bed per scene plus a spot effect for each sound cue (a cup set down, footsteps, a door).
 - **Script to scenes.** On a project's Script tab, write or paste a script and press **Break into scenes**. With a model connected, the model breaks it down, keeping the creator's words, and plans the shots; without one, Noor reads the script's layout (`## Scene` or `INT. PLACE - TIME` headings, `NAME: line` dialogue, `AMBIENCE:` for the scene's sound bed, `[SFX: ...]` for spot effects, `RECITATION (18:25)` for recitation a person records, `[MUSIC: ...]`, `[ON SCREEN: ...]`) and plans about one shot per 8 seconds of narration. Each import is a new script version; earlier versions and their shots stay in the history. Lines can be edited, added and deleted by hand (changing a voiced line sets its old voice aside), **Edit as text** imports an edited copy as the next version, a scene's ambience can be edited even after the script is locked, and a shot's prompt can be edited and drawn again from the Storyboard.
 - **Sound design and Play scene.** Each scene has an ambience bed that loops under it (made from the scene's ambience, or imported), and each sound cue line has its spot effect, placed where the next line starts and moved earlier or later by its offset. **Play scene** on the Storyboard (or **Play** next to a scene on the Script tab) plays the scene the way the render will: the narration sets the clock (voiced lengths, or an estimate from the word count until a line is voiced, with 0.4 s of air between lines), each shot holds at least 3 s with a slow camera move, subtitles show the line being spoken, and ambience and music dip under speech. Levels per layer (narration, recitation, ambience, effects, music, and the dip) change live and **Save levels** keeps them on the project's timeline; each scene's ambience and each cue have their own level too. Every sound can be made again, imported (your own recording, or a library sound with its credit), or switched back to an earlier version. The timeline is built in `src/api/timeline.ts` and the rules are in `src/shared/timeline.ts`.
+- **Render.** **Render** (in the project header) makes the finished story on this computer with FFmpeg: the MP4 (1080p at 30 fps in the project's frame, each shot's image with its slow camera move, the mix in AAC and the subtitles as a track), the WAV mix brought to -14 LUFS (two-pass loudness normalisation, -1.5 dB true peak) and the SRT subtitles. It lays everything out exactly as Play scene plays it (`src/api/renderPlan.ts` from the same timeline; the mix in `src/api/mix.ts`; FFmpeg in `src/server/render.ts`). Renders run in the background, one at a time; the Overview shows the progress, then **Watch**, **Save MP4**, **Save WAV mix** and **Save subtitles** (the desktop app asks where to save, starting in Documents/Noor/Renders). A missing recitation recording still blocks the render.
 - **Placeholders.** Without a key (or when a workspace picks placeholders), image, speech, sound, music and render jobs return placeholders, so the full loop runs end to end and each thread says why. Press **Run** in a thread to do one pass.
 
-Not built yet: renders to MP4 (with a WAV mix and subtitles); real multi-step agents; code signing and auto-update. The phase one plan covers them in that order.
+Not built yet: dubbed and subtitled versions in other languages, burned-in on-screen text, real multi-step agents, code signing and auto-update.
 
 ## How the app is put together
 
@@ -55,7 +56,16 @@ npm run test:e2e     # browser smoke test with Playwright; screenshots in test-o
 npm run build && npm run test:app   # the desktop app itself (on Linux without a display: xvfb-run -a node test/e2e/app.mjs)
 ```
 
-Set `TEST_DATABASE_URL` to run `npm test` against another local Postgres instead.
+Set `TEST_DATABASE_URL` to run `npm test` against another local Postgres instead. The render test runs a real render when `ffmpeg` is on the PATH and is skipped otherwise.
+
+## FFmpeg
+
+The app ships its own FFmpeg in `Resources/ffmpeg` (passed to the backend as `NOOR_FFMPEG`): an LGPL build, with no x264 or other GPL parts, that encodes H.264 with the system's own encoder (VideoToolbox on a Mac, Media Foundation on Windows). CI makes it before packaging, into `vendor/ffmpeg` (not committed):
+
+- macOS: `scripts/ffmpeg/build-macos.sh` builds FFmpeg from source for Apple silicon and Intel and joins them into one universal binary (needs `nasm`).
+- Windows: `scripts/ffmpeg/fetch-windows.sh` takes BtbN's LGPL build.
+
+Each writes the licence and the exact source next to the binary. In development, and in a build without `vendor/ffmpeg`, Noor uses the `ffmpeg` on the PATH. The renderer picks the first video encoder that works on the computer (`h264_videotoolbox`, `h264_mf`, `libx264`, `libopenh264`, then `mpeg4`).
 
 ## Build installers
 

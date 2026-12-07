@@ -2,6 +2,7 @@ import type { Context, MiddlewareHandler } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { AccountsService } from './accounts';
 import type { MediaKeysService } from './mediaKeys';
+import type { RenderService } from './render';
 import postgres from 'postgres';
 import { roleRank, type Role, UUID_RE } from '../shared/domain';
 
@@ -10,7 +11,8 @@ export type Sql = postgres.Sql<Record<string, unknown>>;
 /** Where media files live. The desktop app stores them on disk (src/server/files.ts); tests use memory. */
 export interface MediaBucket {
   put(key: string, value: ArrayBuffer | Uint8Array | string | ReadableStream, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
-  get(key: string): Promise<{ body: ReadableStream; httpMetadata?: { contentType?: string }; size: number } | null>;
+  /** With `range`, a bucket that can read part of a file returns only that part and says which (for video seeking). */
+  get(key: string, o?: { range?: { offset: number; length?: number } }): Promise<{ body: ReadableStream; httpMetadata?: { contentType?: string }; size: number; range?: { offset: number; length: number } } | null>;
 }
 
 export interface Env {
@@ -32,6 +34,12 @@ export interface Env {
   MEDIA_KEYS?: MediaKeysService;
   /** Loads the sample workspaces into the database, when the app ships them (first run, src/api/routes/setup.ts). */
   loadSample?: () => Promise<void>;
+  /** Renders to MP4, WAV and SRT with FFmpeg on this computer (src/server/render.ts). Without it renders stay queued. */
+  RENDERER?: RenderService;
+  /** The file on this computer for a media key, when the library is a folder (lets FFmpeg read it in place). */
+  MEDIA_PATH?: (key: string) => string | null;
+  /** Called with each background task (renders), so tests can wait for it. */
+  onBackground?: (task: Promise<unknown>) => void;
 }
 
 export interface CurrentUser {

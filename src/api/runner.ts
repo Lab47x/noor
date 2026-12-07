@@ -9,6 +9,7 @@ import { loadRules, runJob, threadEvent, workspaceMedia, type JobOutcome } from 
 import { connectedLlm, placeholderReason, providerStatus } from './providers/registry';
 import type { MediaCapability } from '../shared/media';
 import { missingRecitations, readiness } from './queries';
+import { startRender } from './render';
 
 interface ThreadCtx { id: string; type: string; project_id: string; workspace_id: string; status: string; title: string; brief: string }
 
@@ -217,6 +218,13 @@ export async function runThread(sql: Sql, env: Env, t: ThreadCtx, userId: string
       return { status: 'waiting_on_you', outcomes };
     }
     const [p] = await sql<{ source_language: string; aspect_ratio: string }[]>`SELECT source_language, aspect_ratio FROM projects WHERE id = ${t.project_id}`;
+    if (env.RENDERER) {
+      // The real render runs in the background; it finishes this thread when the files are ready.
+      await setState(sql, t.id, 'working', [{ text: 'Check render readiness', state: 'done' }, { text: 'Render', state: 'doing' }], 40);
+      await threadEvent(sql, t.id, 'message', 'Rendering the MP4, the WAV mix and the subtitles on this computer. Follow it under Renders on the project overview.');
+      await startRender(sql, env, { projectId: t.project_id, language: p.source_language, userId, threadId: t.id });
+      return { status: 'working', outcomes };
+    }
     const [tl] = await sql<{ id: string; tracks: unknown }[]>`SELECT id, tracks FROM timelines WHERE project_id = ${t.project_id} AND language = ${p.source_language}`;
     const vertical = p.aspect_ratio === '9:16';
     const o = await runJob(sql, env, { ...base, capability: 'render', request: { timeline: tl?.tracks ?? [], language: p.source_language, width: vertical ? 1080 : 1920, height: vertical ? 1920 : 1080 } });

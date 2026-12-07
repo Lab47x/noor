@@ -203,3 +203,16 @@ label > .nr-check { margin: 0; }
 @media (max-width: 640px) { .sp-snd { flex-wrap: wrap; } .sp-lv { grid-template-columns: 110px 1fr 52px; } }
 .sb-scene .h { align-items: center; }
 .script .sc .sc-play { font-weight: 400; letter-spacing: 0; height: 24px; }
+
+/* Renders */
+.renders .render-row { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; }
+.renders .render-row + .render-row { border-top: 1px solid var(--line-faint); }
+.render-l1 { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; }
+.render-l1 .ttl { font-weight: 500; color: var(--ink-1); }
+.render-meta { font-size: 12.5px; }
+.render-l1 .when { font-size: 12px; color: var(--ink-3); }
+.render-bar { height: 4px; border-radius: 2px; background: var(--bg-active); overflow: hidden; }
+.render-bar i { display: block; height: 100%; background: var(--accent); transition: width .4s ease; }
+.render-err { font-size: 12.5px; color: var(--ink-2); white-space: pre-wrap; word-break: break-word; }
+.render-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.render-video { width: 100%; max-height: 60vh; border-radius: var(--radius-sm); background: #000; }

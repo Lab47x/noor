@@ -105,16 +105,26 @@ media.get('/assets/:id/file', async c => {
   if (!a) fail(404, 'Asset not found');
   await workspaceAccess(c, a.workspace_id);
   if (!a.r2_key) fail(404, 'This asset has no stored file');
-  const obj = await c.env.MEDIA.get(a.r2_key!);
+  // Video players ask for parts of a file (Range: bytes=start-end) to seek.
+  const m = /^bytes=(\d+)-(\d*)$/.exec(c.req.header('range') || '');
+  const range = m ? { offset: Number(m[1]), length: m[2] ? Number(m[2]) - Number(m[1]) + 1 : undefined } : undefined;
+  const obj = await c.env.MEDIA.get(a.r2_key!, range && (range.length === undefined || range.length > 0) ? { range } : undefined);
   if (!obj) fail(404, 'The file is missing from storage (seed data has metadata only)');
-  return new Response(obj!.body, {
-    headers: {
-      'content-type': obj!.httpMetadata?.contentType || a.mime_type || 'application/octet-stream',
-      'cache-control': 'private, max-age=3600',
-      'x-content-type-options': 'nosniff',
-      'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
-    },
-  });
+  const headers: Record<string, string> = {
+    'content-type': obj!.httpMetadata?.contentType || a.mime_type || 'application/octet-stream',
+    'cache-control': 'private, max-age=3600',
+    'x-content-type-options': 'nosniff',
+    'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+    'accept-ranges': 'bytes',
+  };
+  if (obj!.range) {
+    const { offset, length } = obj!.range;
+    headers['content-range'] = `bytes ${offset}-${offset + length - 1}/${obj!.size}`;
+    headers['content-length'] = String(length);
+    return new Response(obj!.body, { status: 206, headers });
+  }
+  if (obj!.size) headers['content-length'] = String(obj!.size);
+  return new Response(obj!.body, { headers });
 });
 
 const JobBody = z.object({

@@ -9,6 +9,7 @@ import { Link, href } from '../lib/router';
 import { COMING_SOON, DEPICTION_LABEL, MODE_LABEL, PROJECT_STATUS_LABEL, VIDEO_COMING_SOON, modeComingSoon, uiState, type Depiction, type ProjectMode, type ProjectStatus, type ThreadStatus } from '../../shared/domain';
 import { GATES, GATE_LABEL, MUSIC_LABEL, MUSIC_SETTINGS, type Gate, type MusicSetting, type RuleOverrides, type RuleSet } from '../../shared/rules';
 import { Seg, useView } from './Lists';
+import { RendersPanel } from './Renders';
 import { ScenePlayer } from './ScenePlayer';
 import { LineModal, SceneAmbience, ScriptImportForm, ScriptTextModal, ShotEditor, type EditableLine } from './ScriptEditor';
 
@@ -56,7 +57,7 @@ function RenderButton({ p }: { p: ProjectDetail }) {
   const n = p.readiness.blockers.length;
   if (n) return <Link className="btn sm warnbtn" to={href.project(ws.slug, p.key, 'script')} title={`Render blocked: ${n} recitation line${n === 1 ? ' needs' : 's need'} a recording`}><Icon name="mic" sm />Render blocked</Link>;
   const go = async () => {
-    try { await post(`/api/projects/${p.id}/renders`, {}); toast({ title: 'Render queued', body: 'The Editor builds one MP4 per language.' }); invalidate(); }
+    try { await post(`/api/projects/${p.id}/renders`, {}); toast({ title: 'Rendering started', body: 'Follow it under Renders on the Overview.' }); invalidate(); }
     catch (e) { toast({ title: 'Render blocked', body: (e as ApiError).message, kind: 'error' }); }
   };
   return <button className="btn sm" onClick={go} disabled={p.role === 'viewer'}><Icon name="film" sm />Render</button>;
@@ -94,6 +95,7 @@ function Overview({ p }: { p: ProjectDetail }) {
           </div>
 
           <Readiness p={p} />
+          <RendersPanel projectId={p.id} projectName={p.name} />
 
           {p.instructions && <><h2 className="t2">Instructions for every thread</h2><div className="instr">{p.instructions}</div></>}
 

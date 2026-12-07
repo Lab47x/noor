@@ -138,6 +138,32 @@ await step('Play scene mixes the ambience bed made on this computer', async () =
   await page.keyboard.press('Escape');
 });
 
+await step('render a story to MP4, WAV and subtitles with the FFmpeg the app ships', async () => {
+  await page.goto(origin + '/w/al-noor-studio/projects');
+  await page.getByRole('button', { name: 'New project' }).click();
+  await page.fill('#np-name', 'Render check');
+  await page.fill('#np-key', 'RCHK');
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await page.waitForURL(/\/p\/RCHK$/);
+  await page.locator('.hdr .tabs .tab', { hasText: 'Script' }).click();
+  await page.locator('.script-import textarea').fill(['## Morning', 'AMBIENCE: A quiet café.', '', 'The café opens at seven.', '', '[SFX: A cup on a saucer]', 'The first customer smiles.'].join('\n'));
+  await page.getByRole('button', { name: /Break into scenes/ }).click();
+  await page.locator('.toast', { hasText: /Script version 1/ }).first().waitFor({ timeout: 15000 });
+  await page.locator('.hdr .tabs .tab', { hasText: 'Overview' }).click();
+  await page.locator('.hdr').getByRole('button', { name: 'Render', exact: true }).click();
+  const row = page.locator('.render-row').first();
+  await row.locator('a', { hasText: 'Save MP4' }).or(row.locator('.render-err')).first().waitFor({ timeout: 180000 });
+  const meta = (await row.locator('.render-meta').textContent()) || '';
+  console.log(`   render: ${meta}`);
+  if (await row.locator('.render-err').count()) throw new Error(`render failed: ${await row.locator('.render-err').textContent()}`);
+  // The packaged app must use the system's own H.264 encoder.
+  if (executablePath && process.platform === 'darwin' && !/VideoToolbox/.test(meta)) throw new Error(`not encoded with VideoToolbox: ${meta}`);
+  if (executablePath && process.platform === 'win32' && !/H\.264/.test(meta)) throw new Error(`not encoded as H.264: ${meta}`);
+  const files = fs.readdirSync(library, { recursive: true }).map(String);
+  if (!files.some(f => /render[\\/][^\\/]+\.mp4$/.test(f))) throw new Error(`no MP4 in ${library}`);
+  await page.screenshot({ path: `${OUT}/app-02c-render.png` });
+});
+
 await step('Settings, Accounts lists the four connections and seals keys with the keychain key', async () => {
   await page.goto(origin + '/w/al-noor-studio/settings');
   for (const id of ['claude_code', 'anthropic_key', 'chatgpt', 'openai_key']) await page.locator(`[data-connection="${id}"]`).waitFor();
