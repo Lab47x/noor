@@ -66,7 +66,14 @@ script.post('/projects/:id/script/import', async c => {
   const [proj] = await sql<{ name: string; source_language: string; narration_only: boolean }[]>`
     SELECT pr.name, pr.source_language, coalesce((r.rules->>'narration_only')::boolean, false) AS narration_only
     FROM projects pr LEFT JOIN project_effective_rules r ON r.project_id = pr.id WHERE pr.id = ${p.id}`;
-  const characters = (await sql<{ name: string }[]>`SELECT name FROM characters WHERE workspace_id = ${p.workspace_id} ORDER BY name`).map(r => r.name);
+  // The workspace's characters, plus the speakers the working script already has, so a script edited as text reads
+  // its speakers back even in a script without capitals (Arabic, Chinese) where NAME: cannot be told by its case.
+  const characters = (await sql<{ name: string }[]>`
+    SELECT name FROM characters WHERE workspace_id = ${p.workspace_id}
+    UNION
+    SELECT DISTINCT l.speaker_label FROM lines l JOIN scenes sc ON sc.id = l.scene_id JOIN current_scripts cs ON cs.id = sc.script_id
+    WHERE cs.project_id = ${p.id} AND l.kind = 'dialogue' AND btrim(l.speaker_label) <> ''
+    ORDER BY 1`).map(r => r.name);
   let result;
   try {
     result = await breakdown(sql, c.env, {
@@ -139,17 +146,24 @@ script.patch('/lines/:id', async c => {
   }
   const sid = await speakerId(c, r.project.workspace_id, b.speaker);
   const changedWords = (b.text !== undefined && b.text !== line.text) || kind !== line.kind;
+  // A recitation recording belongs to its reference: a new reference needs a new recording.
+  const changedRef = kind === 'recitation' && line.kind === 'recitation' && ref !== line.source_ref;
+  let rerecord = false;
   const setAside = await sql.begin(async tx => {
     await tx`UPDATE lines SET kind = ${kind}, text = coalesce(${b.text ?? null}, text), direction = coalesce(${b.direction ?? null}, direction),
                source_ref = ${ref}, speaker_label = coalesce(${b.speaker ?? null}, speaker_label),
                speaker_character_id = ${sid === undefined ? tx`speaker_character_id` : sid}
              WHERE id = ${r.id}`;
+    if (changedRef) {
+      const held = await tx`UPDATE assets SET status = 'candidate' WHERE line_id = ${r.id} AND kind = 'audio_recitation' AND status = 'selected'`;
+      rerecord = held.count > 0;
+    }
     // Narration voiced from the old words no longer matches: it is set aside so the next voice pass voices the line again.
     if (!changedWords) return 0;
     const done = await tx`UPDATE assets SET status = 'rejected' WHERE line_id = ${r.id} AND kind = 'audio_voice' AND status <> 'rejected'`;
     return done.count;
   });
-  return c.json({ ok: true, revoice: setAside > 0 });
+  return c.json({ ok: true, revoice: setAside > 0, rerecord });
 });
 
 script.post('/scenes/:id/lines', async c => {

@@ -25,6 +25,8 @@ export interface DraftScript { title: string; logline: string; scenes: DraftScen
 export const REFERENCE_NEEDED = 'Reference needed';
 export const WORDS_PER_MINUTE = 148;
 const MAX_LINE_CHARS = 320;
+/** The longest line the database keeps. */
+const MAX_SAVED_CHARS = 4000;
 
 const words = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
 export const speechMs = (s: string) => Math.round((words(s) / WORDS_PER_MINUTE) * 60_000);
@@ -36,15 +38,29 @@ const firstSentence = (s: string, max = 180) => {
   return out.length > max ? out.slice(0, max - 1).trimEnd() + '…' : out;
 };
 
-/** Splits a long paragraph into lines of whole sentences, each at most about MAX_LINE_CHARS. */
+/**
+ * Splits a long paragraph into lines of whole sentences, each at most about MAX_LINE_CHARS. A sentence longer than
+ * the limit is split between words (a word longer than the limit is cut), so every word is kept.
+ */
 export function splitSentences(text: string, max = MAX_LINE_CHARS): string[] {
   const t = clean(text);
   if (t.length <= max) return t ? [t] : [];
   const sentences = t.match(/[^.!?]+[.!?]+["'”’)]*\s*|[^.!?]+$/g) ?? [t];
+  const pieces = sentences.map(x => x.trim()).filter(Boolean).flatMap(s => (s.length <= max ? [s] : byWords(s, max)));
   const out: string[] = [];
   let cur = '';
-  for (const s of sentences.map(x => x.trim()).filter(Boolean)) {
+  for (const s of pieces) {
     if (cur && (cur + ' ' + s).length > max) { out.push(cur); cur = s; } else cur = cur ? `${cur} ${s}` : s;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+function byWords(s: string, max: number): string[] {
+  const out: string[] = [];
+  let cur = '';
+  for (const w of s.split(' ').flatMap(w => (w.length <= max ? [w] : w.match(new RegExp(`[\\s\\S]{1,${max}}`, 'gu')) ?? [w]))) {
+    if (cur && (cur + ' ' + w).length > max) { out.push(cur); cur = w; } else cur = cur ? `${cur} ${w}` : w;
   }
   if (cur) out.push(cur);
   return out;
@@ -60,9 +76,12 @@ const CUE_WORDS = 'sfx|sound effects?|sound|fx|ambience|ambiance|atmos|atmospher
 const BRACKETED_CUE_RE = new RegExp(`^(${CUE_WORDS})\\s*[:\\-–]\\s*(.*)$`, 'i');
 const PLAIN_CUE_RE = new RegExp(`^(${CUE_WORDS})\\s*:\\s*(.*)$`, 'i');
 const TRANSITION_RE = /^(FADE (IN|OUT)|CUT TO|DISSOLVE TO|SMASH CUT|THE END)\b[\s\S]*$/;
-const SPEAKER_RE = /^([A-Z][A-Za-z.'’\- ]{0,30}?)\s*(?:\(([^)]{1,80})\))?\s*:\s*(.+)$/;
+// Names in any script (Élise, أحمد, 美咲): a letter first, then letters, marks, dots, apostrophes, hyphens and spaces.
+const SPEAKER_RE = /^(\p{L}[\p{L}\p{M}.'’\- ]{0,30}?)\s*(?:\(([^)]{1,80})\))?\s*:\s*(.+)$/u;
 const NARRATOR = /^(narrator|narration|v\.?o\.?|voice ?over)$/i;
-const CUE_ONLY_RE = /^([A-Z][A-Z.'’\- ]{1,30}?)\s*(?:\(([^)]{1,80})\))?$/;
+const CUE_ONLY_RE = /^(\p{L}[\p{L}\p{M}.'’\- ]{1,30}?)\s*(?:\(([^)]{1,80})\))?$/u;
+/** A NAME in capitals (in a script that has capitals), as screenplays write who speaks. */
+const isCapsName = (name: string) => name === name.toUpperCase() && /\p{Lu}/u.test(name);
 
 /** A cue line: [SFX: ...], [A door creaks], AMBIENCE: ..., MUSIC: ..., [ON SCREEN: ...], RECITATION (18:25): ... */
 function cueOf(line: string): { tag: string; body: string } | null {
@@ -132,10 +151,12 @@ export function parsePlainScript(text: string, o: { characters?: string[]; fallb
       splitSentences(said).forEach((t, i) => push({ kind: 'narration', text: t, direction: i === 0 ? direction : '' }));
       return;
     }
-    const speaker = cap(name.trim().toLowerCase()).replace(/\b\w/g, c => c.toUpperCase());
+    const listed = o.characters?.find(c => c.toLowerCase() === name.trim().toLowerCase());
+    const speaker = listed ?? name.trim().toLowerCase().replace(/(^|[\s\-'’.])(\p{L})/gu, (_, p: string, c: string) => p + c.toUpperCase());
     const sc = current();
     if (!sc.characters.some(c => c.toLowerCase() === speaker.toLowerCase())) sc.characters.push(speaker);
-    push({ kind: 'dialogue', speaker, text: clean(said), direction });
+    // Long speech becomes several lines by the same speaker, so no words are lost to the line limit.
+    splitSentences(said, MAX_SAVED_CHARS).forEach((t, i) => push({ kind: 'dialogue', speaker, text: t, direction: i === 0 ? direction : '' }));
   }
 
   const rows = text.replace(/\r\n?/g, '\n').split('\n');
@@ -185,11 +206,10 @@ export function parsePlainScript(text: string, o: { characters?: string[]; fallb
 
     if ((m = SPEAKER_RE.exec(line))) {
       const name = m[1].trim();
-      const isCaps = name === name.toUpperCase() && /[A-Z]/.test(name);
-      if (isCaps || NARRATOR.test(name) || known.has(name.toLowerCase())) { flush(); speak(name, clean(m[2] ?? ''), m[3]); continue; }
+      if (isCapsName(name) || NARRATOR.test(name) || known.has(name.toLowerCase())) { flush(); speak(name, clean(m[2] ?? ''), m[3]); continue; }
     }
     // Screenplay style: a NAME on its own line, then what they say.
-    if ((m = CUE_ONLY_RE.exec(line)) && !para.length && line.length <= 40 && words(line) <= 4) {
+    if ((m = CUE_ONLY_RE.exec(line)) && (isCapsName(m[1].trim()) || known.has(m[1].trim().toLowerCase())) && !para.length && line.length <= 40 && words(line) <= 4) {
       flush();
       pendingSpeaker = { name: m[1], direction: clean(m[2] ?? '') };
       continue;
@@ -259,7 +279,9 @@ export function planShots(scene: DraftScene, characters: string[] = []): DraftSh
 const ModelLine = z.object({
   kind: z.enum(LINE_KINDS).catch('narration'),
   speaker: z.string().max(80).catch('').default(''),
-  text: z.string().max(4000).catch('').default(''),
+  // No .catch here: a line too long to keep makes the whole answer invalid, so the script's layout is used instead
+  // of quietly dropping the line.
+  text: z.string().max(4000).default(''),
   direction: z.string().max(300).catch('').default(''),
   source_ref: z.string().max(80).catch('').default(''),
 });
@@ -296,12 +318,18 @@ export function parseModelBreakdown(raw: string): DraftScript | null {
   if (!r.success) return null;
   const draft: DraftScript = { title: clean(r.data.title), logline: clean(r.data.logline), scenes: [] };
   r.data.scenes.forEach((s, i) => {
-    const lines: DraftLine[] = s.lines.map(l => ({
+    const all: DraftLine[] = s.lines.map(l => ({
       kind: l.kind, speaker: clean(l.speaker), text: l.text.trim(), direction: clean(l.direction),
       // A recitation line always names what is recited; the creator records it, nothing voices it.
       source_ref: l.kind === 'recitation' ? clean(l.source_ref) || REFERENCE_NEEDED : clean(l.source_ref),
-    })).filter(l => l.text || l.kind === 'recitation');
-    const shots = s.shots.map(sh => ({ ...sh, lines: sh.lines.filter(n => n < lines.length) })).filter(sh => sh.description || sh.prompt);
+    }));
+    // Empty lines go; the shots' line numbers follow the lines that stay.
+    const keep = all.map(l => !!l.text || l.kind === 'recitation');
+    const renumber: number[] = [];
+    let n = 0;
+    keep.forEach((k, i) => { renumber[i] = k ? n++ : -1; });
+    const lines = all.filter((_, i) => keep[i]);
+    const shots = s.shots.map(sh => ({ ...sh, lines: sh.lines.map(i => renumber[i] ?? -1).filter(i => i >= 0) })).filter(sh => sh.description || sh.prompt);
     draft.scenes.push({
       title: clean(s.title) || `Scene ${i + 1}`, slug: clean(s.slug), summary: clean(s.summary), time_of_day: clean(s.time_of_day),
       ambience: clean(s.ambience), characters: s.characters.map(clean), lines, shots,

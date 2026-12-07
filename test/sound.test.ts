@@ -59,6 +59,23 @@ describe('laying out a scene', () => {
     expect(out.bed).toBeNull();
   });
 
+  it('nothing else sounds under a recitation line, with quiet either side', () => {
+    const out = layoutScene(scene, [line('a', 10, 'narration', 'Then they said.', { asset_id: 'v', asset_ms: 1000 }), line('r', 20, 'recitation', '', { asset_id: 'rec', asset_ms: 5000 })], [], DEFAULT_LEVELS);
+    const r = out.lines[1];
+    expect(out.hush).toEqual([[r.start_ms - TIMING.recitationQuiet, r.start_ms + 5000 + TIMING.recitationQuiet]]);
+    expect(out.speech).toHaveLength(2);
+  });
+
+  it('a sound cue after the last line keeps the scene open until it ends', () => {
+    const out = layoutScene(scene, [line('a', 10, 'narration', 'The last customer leaves.', { asset_id: 'v', asset_ms: 2000 }),
+      line('end', 20, 'sfx_cue', 'The door closes', { asset_id: 'door', asset_ms: 4000 })], [], DEFAULT_LEVELS);
+    const e = out.effects[0];
+    expect(out.duration_ms).toBeGreaterThanOrEqual(e.start_ms + 4000);
+    const long = layoutScene(scene, [line('a', 10, 'narration', 'Night.', { asset_id: 'v', asset_ms: 1000 }),
+      line('end', 20, 'sfx_cue', 'Rain', { asset_id: 'rain', asset_ms: 60000 })], [], DEFAULT_LEVELS);
+    expect(long.duration_ms).toBeLessThanOrEqual(long.effects[0].start_ms + TIMING.maxEffectTail + 300);
+  });
+
   it('levels fall back to the defaults one by one', () => {
     expect(levelsOf(null)).toEqual(DEFAULT_LEVELS);
     expect(levelsOf({ ambience: -14, music: 'loud', duck: 99 })).toEqual({ ...DEFAULT_LEVELS, ambience: -14 });
@@ -215,5 +232,21 @@ describe('the timeline and sound design', () => {
     await sql`UPDATE scripts SET status = 'locked', locked_at = now(), locked_by_user_id = ${u.id} WHERE project_id = ${projectId}`;
     expect((await api(env, 'PATCH', `/api/scenes/${cafe.id}/mix`, { ambience_db: 0 })).status).toBe(200);
     expect((await api(env, 'POST', `/api/lines/${cues[0].id}/sound/generate`)).status).toBe(201);
+  });
+});
+
+describe('music', () => {
+  it('a project set to imported tracks only never plays a generated track', async () => {
+    const [p] = await sql<{ workspace_id: string }[]>`SELECT workspace_id FROM projects WHERE id = ${projectId}`;
+    await sql`UPDATE projects SET rule_overrides = rule_overrides || '{"music": "generated"}'::jsonb WHERE id = ${projectId}`;
+    const [made] = await sql<{ id: string }[]>`INSERT INTO assets (workspace_id, project_id, kind, role, license, status, duration_ms)
+      VALUES (${p.workspace_id}, ${projectId}, 'audio_music', 'music', 'generated', 'selected', 60000) RETURNING id`;
+    expect((await timeline()).data.music).toMatchObject({ asset_id: made.id });
+    await sql`UPDATE projects SET rule_overrides = rule_overrides || '{"music": "imported"}'::jsonb WHERE id = ${projectId}`;
+    expect((await timeline()).data.music).toBeNull();
+    const [mine] = await sql<{ id: string }[]>`INSERT INTO assets (workspace_id, project_id, kind, role, license, license_credit, status, duration_ms)
+      VALUES (${p.workspace_id}, ${projectId}, 'audio_music', 'music', 'licensed_import', 'Oud loop, CC0', 'candidate', 60000) RETURNING id`;
+    expect((await timeline()).data.music).toMatchObject({ asset_id: mine.id, credit: 'Oud loop, CC0' });
+    await sql`UPDATE projects SET rule_overrides = rule_overrides - 'music' WHERE id = ${projectId}`;
   });
 });

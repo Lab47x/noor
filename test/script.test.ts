@@ -5,6 +5,7 @@ import type { AccountsService } from '../src/api/accounts';
 import type { LlmRequest, Provider } from '../src/api/providers/types';
 import { REFERENCE_NEEDED, parseModelBreakdown, parsePlainScript, planShots, scriptToText, splitSentences } from '../src/api/script';
 import { api, db, makeEnv, resetDb } from './helpers';
+import { MP3 } from './fakes';
 
 const CAFE = `Title: The Corner Café
 
@@ -78,6 +79,24 @@ describe('reading a script by its layout', () => {
     expect(parts.join(' ')).toBe(long);
   });
 
+  it('a line longer than a sentence can hold keeps every word: split between words, and long speech too', () => {
+    const run = Array.from({ length: 900 }, (_, i) => `word${i}`).join(' ');
+    const parts = splitSentences(run);
+    expect(parts.every(p => p.length <= 320)).toBe(true);
+    expect(parts.join(' ')).toBe(run);
+    const d = parsePlainScript(`MAYA: ${run}`);
+    expect(d.scenes[0].lines.every(l => l.kind === 'dialogue' && l.speaker === 'Maya' && l.text.length <= 4000)).toBe(true);
+    expect(d.scenes[0].lines.map(l => l.text).join(' ')).toBe(run);
+  });
+
+  it('speakers in any script: capitals where the script has them, known names where it does not', () => {
+    const d = parsePlainScript('ÉLISE: Bonjour.\nأحمد: مرحبا\n\nNarration here: with a colon.\n', { characters: ['أحمد'] });
+    expect(d.scenes[0].lines.map(l => [l.kind, l.speaker, l.text])).toEqual([
+      ['dialogue', 'Élise', 'Bonjour.'], ['dialogue', 'أحمد', 'مرحبا'], ['narration', '', 'Narration here: with a colon.']]);
+    const text = scriptToText({ title: 'T', logline: '' }, [{ number: 1, title: 'One', slug: '', ambience: '', lines: d.scenes[0].lines }]);
+    expect(parsePlainScript(text, { characters: ['أحمد'] }).scenes[0].lines).toEqual(d.scenes[0].lines);
+  });
+
   it('writing a script back as text and reading it again keeps every line', () => {
     const d = parsePlainScript(CAFE);
     const text = scriptToText(d, d.scenes.map((s, i) => ({ number: i + 1, ...s })));
@@ -112,6 +131,13 @@ describe("the model's breakdown", () => {
     expect(d!.scenes[0].lines.map(l => [l.kind, l.source_ref])).toEqual([['narration', ''], ['recitation', REFERENCE_NEEDED], ['narration', '']]);
     expect(d!.scenes[0].shots[0].lines).toEqual([0]);
     expect(parseModelBreakdown('I cannot help with that.')).toBeNull();
+    // A line too long to keep makes the answer invalid (the layout is used instead), never a line quietly dropped.
+    expect(parseModelBreakdown(JSON.stringify({ title: 't', scenes: [{ lines: [{ kind: 'narration', text: 'x'.repeat(4001) }] }] }))).toBeNull();
+    // An empty line goes, and the shots' line numbers follow the lines that stay.
+    const gap = parseModelBreakdown(JSON.stringify({ title: 't', scenes: [{ lines: [{ kind: 'narration', text: 'a' }, { kind: 'narration', text: '' }, { kind: 'narration', text: 'c' }],
+      shots: [{ description: 'd', lines: [0, 2] }] }] }));
+    expect(gap!.scenes[0].lines.map(l => l.text)).toEqual(['a', 'c']);
+    expect(gap!.scenes[0].shots[0].lines).toEqual([0, 1]);
     expect(parseModelBreakdown('{"scenes": []}')).toBeNull();
   });
 });
@@ -230,7 +256,7 @@ describe('editing by hand', () => {
     const first = (await lines())[0];
     expect(first.voice).toBeTruthy();
     const r = await api(env, 'PATCH', `/api/lines/${first.id}`, { text: 'The café opens at six.' });
-    expect(r.data).toEqual({ ok: true, revoice: true });
+    expect(r.data).toEqual({ ok: true, revoice: true, rerecord: false });
     const now = (await lines())[0];
     expect(now.text).toBe('The café opens at six.');
     expect(now.voice).toBeNull();
@@ -279,5 +305,32 @@ describe('editing by hand', () => {
     expect(row.motion.params.move).toBe('pull');
     const [job] = await sql`SELECT request FROM jobs WHERE shot_id = ${shot.id} ORDER BY created_at DESC LIMIT 1`;
     expect(job.request.prompt).toMatch(/^A rainy café window at dawn/);
+  });
+});
+
+describe('round trips and recordings', () => {
+  it('a speaker in a script without capitals survives Edit as text', async () => {
+    const sceneId = (await script()).data.scenes[0].id;
+    expect((await api(env, 'POST', `/api/scenes/${sceneId}/lines`, { kind: 'dialogue', speaker: 'أحمد', text: 'مرحبا', after_id: null })).status).toBe(201);
+    const t = await api(env, 'GET', `/api/projects/${cafeId}/script/text`);
+    expect(t.data.text).toMatch(/أحمد: مرحبا/);
+    await api(env, 'POST', `/api/projects/${cafeId}/script/import`, { text: t.data.text, mode: 'layout' });
+    const first = (await script()).data.scenes[0].lines[0];
+    expect([first.kind, first.speaker_label ?? first.speaker, first.text]).toEqual(['dialogue', 'أحمد', 'مرحبا']);
+  });
+
+  it('a recitation recording belongs to its reference: changing the reference needs a new recording', async () => {
+    const rec = (await script()).data.scenes.flatMap((s: any) => s.lines).find((l: any) => l.kind === 'recitation');
+    const form = new FormData();
+    form.set('file', new File([MP3], 'r.mp3', { type: 'audio/mpeg' }));
+    form.set('source', 'recorded');
+    expect((await api(env, 'POST', `/api/lines/${rec.id}/recording`, form)).status).toBe(201);
+    expect((await api(env, 'PATCH', `/api/lines/${rec.id}`, { direction: 'Slowly' })).data.rerecord).toBe(false);
+    const r = await api(env, 'PATCH', `/api/lines/${rec.id}`, { source_ref: '18:26' });
+    expect(r.data).toMatchObject({ ok: true, rerecord: true });
+    const [a] = await sql`SELECT status FROM assets WHERE line_id = ${rec.id} AND kind = 'audio_recitation'`;
+    expect(a.status).toBe('candidate');
+    const ready = await api(env, 'GET', `/api/projects/${cafeId}`);
+    expect(JSON.stringify(ready.data.readiness)).toMatch(/18:26/);
   });
 });

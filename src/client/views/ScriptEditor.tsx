@@ -113,8 +113,9 @@ export function LineModal({ line, sceneId, mode, onClose }: { line: EditableLine
     setBusy(true); setErr(null);
     try {
       if (mode === 'edit') {
-        const r = await patch<{ revoice: boolean }>(`/api/lines/${line!.id}`, body);
+        const r = await patch<{ revoice: boolean; rerecord?: boolean }>(`/api/lines/${line!.id}`, body);
         if (r.revoice && (kind === 'narration' || kind === 'dialogue')) toast({ title: 'Line saved', body: 'Its voice no longer matches, so the next voice pass voices it again.' });
+        if (r.rerecord) toast({ title: 'Reference changed', body: 'The recording was for the old reference, so it is no longer used. Record or import this one.' });
       } else await post(`/api/scenes/${sceneId}/lines`, { ...body, after_id: line?.id ?? null });
       invalidate(); onClose();
     } catch (e) { setErr((e as ApiError).message); } finally { setBusy(false); }

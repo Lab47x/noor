@@ -42,6 +42,7 @@ export function layoutScene(sc: SceneIn, lines: LineIn[], shots: ShotIn[], level
   const effects: TimelineEffect[] = [];
   const outShots: TimelineShot[] = [];
   const speech: [number, number][] = [];
+  const hush: [number, number][] = [];
   const pendingCues: LineIn[] = [];
   let end = 0;
   const missing = { voice: 0, recitation: 0, bed: !sc.bed, effects: 0, images: 0 };
@@ -58,7 +59,7 @@ export function layoutScene(sc: SceneIn, lines: LineIn[], shots: ShotIn[], level
         gain_db: levels.effects + cueGain, cue_gain_db: cueGain, offset_ms: offset,
         credit: cue.credit, imported: cue.license === 'licensed_import' || cue.license === 'user_recording',
       });
-      end = Math.max(end, start + Math.min(dur, 1500));
+      end = Math.max(end, start + Math.min(dur, TIMING.maxEffectTail));
     }
   };
 
@@ -87,6 +88,8 @@ export function layoutScene(sc: SceneIn, lines: LineIn[], shots: ShotIn[], level
         start_ms: lt, duration_ms: d, asset_id: l.asset_id, estimated: voiced === null, gain_db: isRec ? levels.recitation : levels.narration,
       });
       speech.push([lt, lt + d]);
+      // Nothing sits under a recitation line: the other sounds fall silent around it.
+      if (isRec) hush.push([Math.max(0, lt - TIMING.recitationQuiet), lt + d + TIMING.recitationQuiet]);
       lt += d + TIMING.air;
     }
     const shotEnd = Math.max(lt, shotStart + TIMING.minShot);
@@ -108,7 +111,7 @@ export function layoutScene(sc: SceneIn, lines: LineIn[], shots: ShotIn[], level
     id: sc.id, number: sc.number, title: sc.title, slug: sc.slug, ambience: sc.ambience, duration_ms: duration, ambience_db: ambienceDb,
     bed: sc.bed ? { asset_id: sc.bed.id, duration_ms: sc.bed.duration_ms, gain_db: levels.ambience + ambienceDb,
       imported: sc.bed.license !== 'generated', credit: sc.bed.credit } : null,
-    lines: outLines, effects, shots: outShots, speech, missing,
+    lines: outLines, effects, shots: outShots, speech, hush, missing,
   };
 }
 
@@ -164,6 +167,7 @@ export async function buildTimeline(sql: Sql, projectId: string, o: { language?:
   if (musicAllowed) {
     const [m] = await sql<{ id: string; duration_ms: number | null; license_credit: string | null }[]>`
       SELECT id, duration_ms, license_credit FROM assets WHERE project_id = ${projectId} AND kind = 'audio_music' AND status <> 'rejected'
+        AND (${p.music} <> 'imported' OR license <> 'generated')
       ORDER BY (status = 'selected') DESC, created_at DESC LIMIT 1`;
     if (m) base.music = { asset_id: m.id, duration_ms: m.duration_ms, gain_db: levels.music, credit: m.license_credit };
   }

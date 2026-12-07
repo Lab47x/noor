@@ -27,12 +27,17 @@ const sceneAssets = (sc: TimelineScene, music: Timeline['music']) => [
   sc.bed?.asset_id, music?.asset_id, ...sc.lines.map(l => l.asset_id), ...sc.effects.map(e => e.asset_id),
 ].filter((x): x is string => !!x);
 
-/** One Web Audio graph per player: a gain per layer, and a ducking gain under ambience and music. */
+/**
+ * One Web Audio graph per player: a gain per layer, a ducking gain under ambience and music, and a hush gain that
+ * silences ambience, effects and music around recitation.
+ */
 class Mixer {
   ctx = new AudioContext();
   private master = this.ctx.createGain();
   private layer: Record<Layer, GainNode>;
   private duckNodes: GainNode[];
+  private hushNodes: GainNode[];
+  private effectsIn: GainNode;
   private sources: AudioScheduledSourceNode[] = [];
   private t0 = 0;
   private from = 0;
@@ -41,8 +46,12 @@ class Mixer {
     this.master.connect(this.ctx.destination);
     const g = () => { const n = this.ctx.createGain(); n.connect(this.master); return n; };
     this.layer = { narration: g(), recitation: g(), ambience: g(), effects: g(), music: g() };
-    const ambDuck = this.ctx.createGain(); ambDuck.connect(this.layer.ambience);
-    const musDuck = this.ctx.createGain(); musDuck.connect(this.layer.music);
+    const hushed = (to: GainNode) => { const n = this.ctx.createGain(); n.connect(to); return n; };
+    const ambHush = hushed(this.layer.ambience), musHush = hushed(this.layer.music), fxHush = hushed(this.layer.effects);
+    this.hushNodes = [ambHush, musHush, fxHush];
+    this.effectsIn = fxHush;
+    const ambDuck = this.ctx.createGain(); ambDuck.connect(ambHush);
+    const musDuck = this.ctx.createGain(); musDuck.connect(musHush);
     this.duckNodes = [ambDuck, musDuck];
     this.setLevels(levels);
   }
@@ -65,6 +74,22 @@ class Mixer {
         if (e <= pos) continue;
         if (s > pos) g.setTargetAtTime(down, at(s - 150), 0.06);
         g.setTargetAtTime(1, at(e + 120), 0.18);
+      }
+    }
+  }
+  /** Plans the silence around recitation from the playhead on, as the render does. */
+  hush() {
+    const sc = this.scene; if (!sc) return;
+    const now = this.ctx.currentTime, pos = this.position();
+    const at = (ms: number) => Math.max(now, this.t0 + (ms - this.from) / 1000);
+    for (const n of this.hushNodes) {
+      const g = n.gain;
+      g.cancelScheduledValues(0);
+      g.setValueAtTime((sc.hush ?? []).some(([s, e]) => s <= pos && pos < e) ? 0 : 1, now);
+      for (const [s, e] of sc.hush ?? []) {
+        if (e <= pos) continue;
+        if (s > pos) g.setTargetAtTime(0, at(s), 0.03);
+        g.setTargetAtTime(1, at(e), 0.12);
       }
     }
   }
@@ -100,9 +125,10 @@ class Mixer {
     if (sc.bed) add(sc.bed.asset_id, this.duckNodes[0], { start: 0, db: sc.ambience_db, loop: true, loopOffset: from, fade: true });
     if (music) add(music.asset_id, this.duckNodes[1], { start: 0, loop: true, loopOffset: sc.start_ms + from, fade: true });
     for (const l of sc.lines) if (l.asset_id) add(l.asset_id, this.layer[l.kind === 'recitation' ? 'recitation' : 'narration'], { start: l.start_ms });
-    for (const e of sc.effects) if (e.asset_id) add(e.asset_id, this.layer.effects, { start: e.start_ms, db: e.cue_gain_db });
+    for (const e of sc.effects) if (e.asset_id) add(e.asset_id, this.effectsIn, { start: e.start_ms, db: e.cue_gain_db });
     this.setLevels(lv);
     this.duck(lv.duck);
+    this.hush();
   }
   stop() {
     for (const s of this.sources) { try { s.stop(); } catch { /* already stopped */ } }
@@ -141,21 +167,26 @@ export function ScenePlayer({ projectId, sceneNumber, aspect, canEdit, onClose }
   const mixer = useRef<Mixer | null>(null);
   const raf = useRef(0);
   const playing = useRef<TimelineScene | null>(null);
+  // Each start takes a ticket; a stop, a close or a newer start makes older tickets stale, so a start still
+  // loading its sounds never plays after it was stopped.
+  const ticket = useRef(0);
 
   useEffect(() => { if (tl && (!levels || !dirty)) setLevels(tl.levels); }, [tl]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => { cancelAnimationFrame(raf.current); mixer.current?.close(); }, []);
+  useEffect(() => () => { ticket.current++; cancelAnimationFrame(raf.current); mixer.current?.close(); mixer.current = null; }, []);
   const lv = levels ?? tl?.levels ?? DEFAULT_LEVELS;
 
-  const stop = () => { cancelAnimationFrame(raf.current); mixer.current?.stop(); playing.current = null; setState('stopped'); };
+  const stop = () => { ticket.current++; cancelAnimationFrame(raf.current); mixer.current?.stop(); playing.current = null; setState('stopped'); };
   const start = async (from: number) => {
     if (!sc || !tl) return;
     if (typeof AudioContext === 'undefined') { toast({ title: 'This window cannot play sound', kind: 'error' }); return; }
     stop();
+    const mine = ticket.current;
     setState('loading');
     const m = mixer.current ??= new Mixer(lv);
     await m.ctx.resume().catch(() => undefined);
     const ids = sceneAssets(sc, tl.music);
     const loaded = await Promise.all(ids.map(async id => [id, await loadBuffer(m.ctx, id)] as const));
+    if (mine !== ticket.current || mixer.current !== m) return;
     const bufs = new Map(loaded.filter((x): x is readonly [string, AudioBuffer] => !!x[1]));
     setUnplayable(ids.length - bufs.size);
     m.play(sc, tl.music, bufs, from, lv);

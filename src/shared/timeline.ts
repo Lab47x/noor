@@ -53,6 +53,10 @@ export const TIMING = {
   crossfade: 1000,
   /** A recitation line without a recording (or without a known length) holds this long. */
   recitationFallback: 8000,
+  /** Nothing else sounds from this long before a recitation line until this long after it. */
+  recitationQuiet: 400,
+  /** A sound cue after the last line keeps the scene open until it ends, up to this long. */
+  maxEffectTail: 10000,
 } as const;
 
 export const SceneMixSchema = z.object({ ambience_db: z.number().min(-24).max(12).optional() });
@@ -87,6 +91,8 @@ export interface TimelineScene {
   shots: TimelineShot[];
   /** When someone speaks (narration, dialogue, recitation): ambience and music dip here. */
   speech: [number, number][];
+  /** Recitation, with TIMING.recitationQuiet either side: ambience, effects and music fall silent (from the scene's start). */
+  hush: [number, number][];
   missing: { voice: number; recitation: number; bed: boolean; effects: number; images: number };
 }
 export interface Timeline {

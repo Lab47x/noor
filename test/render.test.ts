@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { duckCurve, mixBlock, type Pcm } from '../src/api/mix';
+import { duckCurve, hushCurve, mixBlock, type Pcm } from '../src/api/mix';
 import { planRender, shotFrames, splitCue, srtTime, toSrt, type PlanClip } from '../src/api/renderPlan';
 import { FileBucket } from '../src/server/files';
 import { FfmpegRenderer } from '../src/server/render';
@@ -13,7 +13,7 @@ import { DEFAULT_LEVELS, type Timeline, type TimelineScene } from '../src/shared
 import { api, db, makeEnv, resetDb } from './helpers';
 
 const scene = (o: Partial<TimelineScene> & { start_ms: number; duration_ms: number; number: number }): TimelineScene => ({
-  id: `s${o.number}`, title: '', slug: '', ambience: '', ambience_db: 0, bed: null, lines: [], effects: [], shots: [], speech: [],
+  id: `s${o.number}`, title: '', slug: '', ambience: '', ambience_db: 0, bed: null, lines: [], effects: [], shots: [], speech: [], hush: [],
   missing: { voice: 0, recitation: 0, bed: false, effects: 0, images: 0 }, ...o,
 });
 const tl = (scenes: TimelineScene[], over: Partial<Timeline> = {}): Timeline => ({
@@ -28,7 +28,8 @@ describe('the render plan', () => {
               { id: 'r1', kind: 'recitation', ord: 20, text: '', speaker: '', source_ref: '18:25', start_ms: 3000, duration_ms: 4000, asset_id: 'rec', estimated: false, gain_db: 0 }],
       effects: [{ line_id: 'c1', text: 'Door bell', asset_id: 'bell', start_ms: 2900, duration_ms: 1000, gain_db: -8, cue_gain_db: 0, offset_ms: -100, credit: null, imported: false }],
       shots: [{ id: 'a', number: '1.1', start_ms: 0, duration_ms: 3000, asset_id: 'img1', picked: true, move: 'push', description: '' },
-              { id: 'b', number: '1.2', start_ms: 3000, duration_ms: 5000, asset_id: null, picked: false, move: 'pan-l', description: '' }] }),
+              { id: 'b', number: '1.2', start_ms: 3000, duration_ms: 5000, asset_id: null, picked: false, move: 'pan-l', description: '' }],
+      hush: [[2600, 7400]] }),
     scene({ number: 2, start_ms: 8000, duration_ms: 4000, bed: { asset_id: 'bed2', duration_ms: 30000, gain_db: -7, imported: true, credit: 'x' },
       lines: [{ id: 'l2', kind: 'dialogue', ord: 10, text: 'One flat white, please.', speaker: 'Maya', source_ref: '', start_ms: 600, duration_ms: 1500, asset_id: null, estimated: true, gain_db: 0 }] }),
   ], { music: { asset_id: 'm', duration_ms: 60000, gain_db: -12, credit: 'c' } });
@@ -39,9 +40,13 @@ describe('the render plan', () => {
     const beds = p.clips.filter(c => c.layer === 'ambience');
     expect(beds.map(b => [b.asset_id, b.start_ms, b.end_ms, b.fade_in_ms, b.fade_out_ms, b.gain_db])).toEqual([
       ['bed1', 0, 8500, 600, 1000, -10], ['bed2', 7500, 12000, 1000, 800, -7]]);
-    expect(p.clips.find(c => c.asset_id === 'bell')).toMatchObject({ layer: 'effects', start_ms: 2900, loop: false, duck: false });
-    expect(p.clips.find(c => c.asset_id === 'rec')).toMatchObject({ layer: 'recitation', start_ms: 3000 });
-    expect(p.clips.find(c => c.layer === 'music')).toMatchObject({ start_ms: 0, end_ms: 12000, loop: true, duck: true, gain_db: -12 });
+    // An effect stops with its scene, as in Play scene.
+    expect(p.clips.find(c => c.asset_id === 'bell')).toMatchObject({ layer: 'effects', start_ms: 2900, end_ms: 8000, loop: false, duck: false, hush: true });
+    expect(p.clips.find(c => c.asset_id === 'rec')).toMatchObject({ layer: 'recitation', start_ms: 3000, hush: false, label: '18:25' });
+    expect(p.clips.find(c => c.layer === 'music')).toMatchObject({ start_ms: 0, end_ms: 12000, loop: true, duck: true, hush: true, gain_db: -12 });
+    // Nothing else sounds around a recitation line: its window moves into story time.
+    expect(p.hush).toEqual([[2600, 7400]]);
+    expect(p.clips.filter(c => c.hush).map(c => c.layer).sort()).toEqual(['ambience', 'ambience', 'effects', 'music']);
     // Speech is every spoken line, voiced or not; the unvoiced one makes no clip.
     expect(p.speech).toEqual([[600, 2600], [3000, 7000], [8600, 10100]]);
     expect(p.clips.some(c => c.asset_id === 'l2')).toBe(false);
@@ -72,7 +77,7 @@ describe('the render plan', () => {
 
 describe('the mix', () => {
   const ones = (frames: number): Pcm => ({ data: new Float32Array(frames * 2).fill(1), frames });
-  const clip = (o: Partial<PlanClip>): PlanClip => ({ asset_id: 'x', layer: 'effects', start_ms: 0, end_ms: null, loop: false, gain_db: 0, fade_in_ms: 0, fade_out_ms: 0, duck: false, ...o });
+  const clip = (o: Partial<PlanClip>): PlanClip => ({ asset_id: 'x', layer: 'effects', start_ms: 0, end_ms: null, loop: false, gain_db: 0, fade_in_ms: 0, fade_out_ms: 0, duck: false, hush: false, ...o });
   const sr = 1000; // one frame per millisecond keeps the numbers readable
 
   it('plays a sound from its start at its level, and loops a bed until it stops', () => {
@@ -114,6 +119,26 @@ describe('the mix', () => {
     expect(at(3500)).toBeGreaterThan(0.97);
     expect(duckCurve([[0, 1000]], 2000, 0).every(v => v === 1)).toBe(true);
   });
+
+  it('silences everything but the recitation itself around a recitation line', () => {
+    const curve = hushCurve([[1000, 2000]], 4000);
+    const at = (ms: number) => curve[Math.round(ms / 10)];
+    expect(at(500)).toBe(1);
+    expect(at(1200)).toBeLessThan(0.01); // falling fast in the quiet before the recitation
+    expect(at(1400)).toBe(0);
+    expect(at(1990)).toBe(0);
+    expect(at(3500)).toBeGreaterThan(0.99);
+    expect(hushCurve([], 2000).every(v => v === 1)).toBe(true);
+    const out = new Float32Array(4000 * 2);
+    const flat = new Float32Array(500).fill(1);
+    mixBlock(out, 0, 4000, [
+      { clip: clip({ layer: 'ambience', loop: true, end_ms: 4000, hush: true }), pcm: ones(100) },
+      { clip: clip({ layer: 'recitation', start_ms: 1000 }), pcm: ones(1000) },
+    ], flat, 1000, curve);
+    expect(out[2 * 500]).toBe(1); // ambience alone
+    expect(out[2 * 1500]).toBe(1); // the recitation alone: the ambience is silent
+    expect(out[2 * 3500]).toBeGreaterThan(0.99); // ambience back
+  });
 });
 
 const hasFfmpeg = (() => { try { execFileSync('ffmpeg', ['-hide_banner', '-version'], { stdio: 'ignore' }); return true; } catch { return false; } })();
@@ -136,6 +161,16 @@ describe('the library folder', () => {
     expect(fs.existsSync(tmp)).toBe(false);
     expect(fs.readFileSync(path.join(root, 'ws/a/b/render/y.wav'), 'utf8')).toBe('RIFF');
     fs.rmSync(root, { recursive: true, force: true });
+  });
+});
+
+describe('a recitation recording that cannot be read', () => {
+  it.skipIf(!hasFfmpeg)('stops the render instead of leaving silence where it belongs', async () => {
+    const plan = planRender(tl([scene({ number: 1, start_ms: 0, duration_ms: 3000,
+      lines: [{ id: 'r1', kind: 'recitation', ord: 10, text: '', speaker: '', source_ref: '18:25', start_ms: 600, duration_ms: 2000, asset_id: 'gone', estimated: false, gain_db: 0 }],
+      hush: [[200, 3000]] })]), { aspect: '16:9' });
+    await expect(new FfmpegRenderer().render({ plan, title: 'x', read: async () => null, onProgress: () => undefined }))
+      .rejects.toThrow(/recitation recording for 18:25 is missing or cannot be read/);
   });
 });
 

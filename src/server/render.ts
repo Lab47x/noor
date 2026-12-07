@@ -12,7 +12,7 @@ import { once } from 'node:events';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { SAMPLE_RATE, clipEndFrame, clipStartFrame, duckCurve, mixBlock, type Pcm } from '../api/mix';
+import { SAMPLE_RATE, clipEndFrame, clipStartFrame, duckCurve, hushCurve, mixBlock, type Pcm } from '../api/mix';
 import type { MediaSource, RenderJob, RenderResult, RenderService, RendererStatus } from '../api/render';
 import { shotFrames, toSrt, type PlanClip, type PlanShot, type RenderPlan } from '../api/renderPlan';
 
@@ -162,6 +162,7 @@ export class FfmpegRenderer implements RenderService {
   private async mix(plan: RenderPlan, fileOf: (id: string) => Promise<string | null>, out: string, onPct: (p: number) => void) {
     const total = Math.max(1, Math.round((plan.duration_ms * SAMPLE_RATE) / 1000));
     const duck = duckCurve(plan.speech, plan.duration_ms, plan.duck_db);
+    const hush = hushCurve(plan.hush ?? [], plan.duration_ms);
     const clips = [...plan.clips].sort((a, b) => a.start_ms - b.start_ms);
     const uses = new Map<string, number>();
     for (const c of clips) uses.set(c.asset_id, (uses.get(c.asset_id) ?? 0) + 1);
@@ -181,12 +182,18 @@ export class FfmpegRenderer implements RenderService {
           while (next < clips.length && clipStartFrame(clips[next]) < from + frames) {
             const clip = clips[next++];
             const pcm = await load(clip.asset_id);
-            if (!pcm) { release(clip.asset_id); continue; }
+            if (!pcm) {
+              // A recitation is never left out: the render stops rather than play silence where the recording belongs.
+              if (clip.layer === 'recitation') {
+                throw new Error(`The recitation recording${clip.label ? ` for ${clip.label}` : ''} is missing or cannot be read. Record or import it again, then render.`);
+              }
+              release(clip.asset_id); continue;
+            }
             const end = Math.min(clipEndFrame(clip), clip.loop ? Infinity : clipStartFrame(clip) + pcm.frames);
             live.push({ clip, pcm, end });
           }
           const buf = new Float32Array(frames * 2);
-          mixBlock(buf, from, frames, live, duck);
+          mixBlock(buf, from, frames, live, duck, SAMPLE_RATE, hush);
           if (!stdin.write(Buffer.from(buf.buffer))) await once(stdin, 'drain');
           for (let i = live.length - 1; i >= 0; i--) {
             if (live[i].end <= from + frames) { release(live[i].clip.asset_id); live.splice(i, 1); }
