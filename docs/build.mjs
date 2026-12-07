@@ -453,7 +453,7 @@ function checkLinks() {
 function serve() {
   const port = Number(process.env.PORT || 4321);
   const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2', '.xml': 'application/xml', '.txt': 'text/plain' };
-  const server = http.createServer((req, res) => {
+  http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
     if (!u.pathname.startsWith(B)) { res.writeHead(302, { location: `${B}/` }); return res.end(); }
     let file = path.join(DIST, decodeURIComponent(u.pathname.slice(B.length)));
@@ -471,19 +471,33 @@ function serve() {
     clearTimeout(timer);
     timer = setTimeout(() => { try { build(); } catch (e) { console.error(e.message); } }, 150);
   });
-  // The navigation, the icons and this script are loaded once, so a change to them restarts the server.
-  const restartOn = [path.join(ROOT, 'site.mjs'), path.join(ROOT, 'build.mjs'), path.join(APP, 'src/client/lib/noor-ds.js'), path.join(APP, 'src/client/components/ui.tsx')];
-  for (const f of restartOn) fs.watch(f, () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      console.log(`${path.basename(f)} changed: restarting`);
-      server.closeAllConnections();
-      server.close();
-      spawn(process.execPath, process.argv.slice(1), { stdio: 'inherit' }).on('exit', code => process.exit(code ?? 0));
-    }, 150);
-  });
 }
 
-const ok = build();
-if (process.argv.includes('--serve')) serve();
-else if (!ok) process.exit(1);
+/**
+ * `--serve` runs the server in a child process. The navigation, the icons and this script are loaded once, so when
+ * one of them changes, this parent stops the child and starts a fresh one. Only the parent watches these files.
+ */
+function supervise() {
+  const restartOn = [path.join(ROOT, 'site.mjs'), path.join(ROOT, 'build.mjs'), path.join(APP, 'src/client/lib/noor-ds.js'), path.join(APP, 'src/client/components/ui.tsx')];
+  let child = null, timer = null;
+  const start = () => { child = spawn(process.execPath, process.argv.slice(1), { stdio: 'inherit', env: { ...process.env, NOOR_DOCS_CHILD: '1' } }); };
+  const restart = () => {
+    if (child.exitCode !== null || child.signalCode !== null) return start();
+    child.once('exit', start);
+    child.kill();
+  };
+  for (const f of restartOn) fs.watch(f, () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => { console.log(`${path.basename(f)} changed: restarting`); restart(); }, 150);
+  });
+  for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { child.kill(); process.exit(0); });
+  start();
+}
+
+const serving = process.argv.includes('--serve');
+if (serving && !process.env.NOOR_DOCS_CHILD) supervise();
+else {
+  const ok = build();
+  if (serving) serve();
+  else if (!ok) process.exit(1);
+}
