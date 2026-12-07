@@ -1,0 +1,60 @@
+---
+title: Project memory
+description: Memory is a set of short notes every agent reads before it starts, so the whole team stays consistent. You can read and edit it any time.
+---
+
+## What memory is for
+
+Agents don't remember earlier threads on their own. **Project memory** is how they stay consistent: a small set of Markdown files with the project's style, characters, sources, continuity notes and decisions. Every thread reads it before it starts work.
+
+![The Memory tab with the project's files on the left and style.md open on the right.](/docs/img/memory.webp)
+
+A new project starts with `MEMORY.md`, the index. Other files are added as the project grows. A typical project ends up with:
+
+| File | What's in it |
+| --- | --- |
+| `MEMORY.md` | The index: what each file holds. Every thread reads this first. |
+| `rules.md` | The preset and any overrides, in words. |
+| `style.md` | The look: palette, light, camera, the style token. |
+| `characters/<name>.md` | One file per character: look, clothing, and what must never change. |
+| `continuity.md` | What must match from shot to shot. |
+| `sources.md` | The sources the script rests on, if the project uses source review. |
+| `decisions.md` | Every decision a person made, with the date and who chose. |
+
+## Who writes memory
+
+- **Threads read memory.** They never write it.
+- **The coordinator writes memory,** and only after a person approves. For example, when you answer a decision card, the coordinator adds the answer to `decisions.md`.
+- **You can edit any project file** whenever you like.
+
+The panel at the top of each file says who last wrote it, who approved it and when.
+
+## Edit a memory file
+
+:::steps
+### Open the Memory tab
+
+Open the project and choose **Memory**. Pick a file on the left.
+
+### Edit it
+
+Choose **Edit**. The file opens as text. Memory files use Markdown: `#` for headings, `-` for lists, `**bold**` for emphasis.
+
+### Save
+
+Choose **Save**. Threads that start after this read the new version. Threads already running keep the version they read when they started.
+:::
+
+## Add a memory file
+
+Choose **New file** under the list of files. Name it with lowercase letters, digits and dashes, ending in `.md`. Use a folder to group files, like `locations/cave.md` or `characters/maren.md`. Then add it to `MEMORY.md` so agents know it exists.
+
+## Workspace files
+
+Files listed under **From the workspace** come from the workspace, not the project. Every project in the workspace reads them. They're read only on the project's Memory tab.
+
+## Good memory habits
+
+- **Keep files short.** Agents read every file their job needs. A page of crisp notes beats ten pages of history.
+- **Write rules as rules.** "The dog is never named" is clearer than a paragraph about why.
+- **Put things that never change in the character sheet.** Use the **Never change** list in [Characters](/docs/workspace/characters/) for a character's fixed traits.

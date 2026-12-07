@@ -1,0 +1,52 @@
+---
+title: Script
+description: The Script tab shows the project's working script, scene by scene and line by line, with which lines are voiced and which still need a recording.
+---
+
+## Read the script
+
+Open a project and choose the **Script** tab.
+
+![The Script tab, with scenes, narration lines and recitation lines.](/docs/img/script-recitation.webp "Lines marked Recording needed wait for a person to record or upload them.")
+
+The bar at the top shows:
+
+- the script's state: **Draft**, **In review** or **Locked**,
+- its title and version, such as `Narration v3 · v3`,
+- the sources it rests on and its language,
+- for projects with recitation, how many recitation lines have a recording.
+
+On the right, it says who locked the script and when, or that a person locks it through the script-lock gate.
+
+Below, the script reads top to bottom. Each **scene** has a number, a title, a target length, a heading line such as `EXT. MOUNTAIN PATH — NIGHT`, and a one-line summary.
+
+## Kinds of line
+
+Each line in a scene has a kind. Noor shows each kind differently:
+
+| Kind | Looks like | Notes |
+| --- | --- | --- |
+| **Narration** | Plain text in the story typeface. | Spoken by the narrator. Hover a line to see its direction, such as "Calm, measured." |
+| **Dialogue** | The speaker's name in capitals, then the line. | Only when the project allows characters to speak. See [Narration only](/docs/reference/rule-settings/#narration-only). |
+| **Recitation** | A box with the verse reference. | Takes only a recording a person makes or imports. |
+| **Sound cue** | {icon:audio-lines} and a description, like "Footsteps on loose gravel". | Tells the Sound designer what to place, and where. |
+| **Music cue** | {icon:music} and a description, like "Low strings enter under the wind". | Only used if the project's music rule allows music. |
+| **On-screen text** | "On screen:" and the text. | Titles, captions or signs shown in the picture. |
+
+A line's **source** reference, if it has one, appears after the line in small type. When a line has been voiced, a {icon:volume-2} speaker and its length appear after it.
+
+![A script with dialogue, a music cue and a sound cue.](/docs/img/script-dialogue.webp "A fiction script: dialogue lines with speakers, a music cue and a sound cue.")
+
+## Record or upload a recitation
+
+Recitation lines need a recording made by a person. A line without one shows **Recording needed** with **Record** and **Upload** buttons. See [Recitation recordings](/docs/sound/recitation/) for the full steps.
+
+## Script versions and locking
+
+Each time the Screenwriter writes a new draft, it becomes a new version. The project uses its newest version as the **working script**; older ones are marked superseded. You can see every project's scripts, with their versions and states, on the workspace **Scripts** page ({kbd:G} then {kbd:S}).
+
+When the project uses the **Script lock** gate, the script stays open for changes until a person approves the lock. After that, voice and storyboard work uses the locked version. See [Lock the script](/docs/projects/decisions-and-reviews/#lock-the-script).
+
+## Write or paste your own script {soon}
+
+In the first release you can write a script in Noor or paste one you already have. The connected model splits it into scenes, narration lines and sound cues, and you can then edit any line by hand. Until then, ask the coordinator for a script, or start a **Script** thread and paste your draft into its brief.
