@@ -39,9 +39,10 @@ The Sound designer follows two rules on its own: it places no effects on a recit
 In the first release, Noor builds each scene's sound from the script like this:
 
 - **The narration sets the clock.** Each line is placed at its voiced length, with 0.4 seconds of air after it. A line that isn't voiced yet is timed from its word count.
-- **The place comes first.** About 0.6 seconds of ambience plays before the first line, and about a second of quiet follows the last one.
+- **The place comes first.** About 0.6 seconds of ambience plays before the first line, and about a second of quiet follows the last one. If a sound cue comes after the last line, the scene stays open until its sound ends, for up to 10 seconds.
 - **One looping bed per scene.** The ambience bed loops under the whole scene and crossfades into the next scene's bed over one second.
-- **Effects land on their lines.** A sound cue's effect plays when the next spoken line starts. You can move it earlier or later.
+- **Effects land on their lines.** A sound cue's effect plays when the next spoken line starts. You can move it earlier or later. An effect stops when its scene ends.
+- **Recitation plays alone.** Ambience, effects and music go silent from 0.4 seconds before each recitation line until 0.4 seconds after it. Narration and dialogue only lower them.
 - **Shots follow the lines.** Each shot starts with its first line and stays on screen for at least 3 seconds.
 
 ### Starting levels
@@ -49,10 +50,10 @@ In the first release, Noor builds each scene's sound from the script like this:
 | Layer | Starting level |
 | --- | --- |
 | Narration and dialogue | 0 dB, the reference. |
-| Recitation | 0 dB, the same as narration. No effects are placed on it. |
-| Ambience | −10 dB, dipping 8 dB further under speech. |
+| Recitation | 0 dB, the same as narration. Nothing else plays under it. |
+| Ambience | −10 dB, dipping 8 dB further under narration and dialogue. |
 | Effects | −8 dB, adjustable for each effect. |
-| Music | −12 dB, dipping under speech like the ambience. Only when the project allows music. |
+| Music | −12 dB, dipping under narration and dialogue like the ambience. Only when the project allows music. |
 
 ## Play a scene and set its sound {soon}
 
