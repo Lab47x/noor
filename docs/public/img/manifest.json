@@ -67,11 +67,23 @@
     560,
     314
   ],
+  "renders.webp": [
+    660,
+    98
+  ],
   "running.webp": [
     1036,
     800
   ],
+  "scene-player.webp": [
+    720,
+    640
+  ],
   "script-dialogue.webp": [
+    1036,
+    800
+  ],
+  "script-import.webp": [
     1036,
     800
   ],
@@ -83,13 +95,17 @@
     1036,
     800
   ],
+  "settings-media.webp": [
+    1036,
+    800
+  ],
   "shortcuts.webp": [
     560,
     465
   ],
   "shot-candidates.webp": [
     720,
-    387
+    446
   ],
   "storyboard.webp": [
     1036,
@@ -106,6 +122,10 @@
   "thread-waiting.webp": [
     1036,
     800
+  ],
+  "welcome.webp": [
+    488,
+    532
   ],
   "workspace-rules.webp": [
     1036,

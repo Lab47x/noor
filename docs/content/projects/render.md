@@ -23,6 +23,8 @@ Choose **Render**. Noor renders the project's source language on your computer, 
 
 Noor shows **Rendering started** and adds a row under **Renders** on the project's **Overview**.
 
+![A finished render under Renders, with Watch, Save MP4, Save WAV mix and Save subtitles.](/docs/img/renders.webp)
+
 Each row shows the language and length, such as **English · 0:12**. While the render runs, a progress bar shows its stage:
 
 1. **Waiting to start**: renders run one at a time.

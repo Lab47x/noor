@@ -64,6 +64,8 @@ You can hear a scene with all its layers before you render.
 
 Choose **Play scene** on a scene's header in the **Storyboard** tab, or **Play** next to a scene's title in the **Script** tab. A window named after the scene opens.
 
+![The scene window, paused on the first shot with its narration as a subtitle, and the project's levels below.](/docs/img/scene-player.webp)
+
 ### Play it
 
 Choose **Play**, then **Pause** or **Resume**. Drag the position slider to jump. Narration shows as subtitles over the pictures. A note lists anything still missing, such as lines not voiced yet, recitation lines without a recording, a scene with no ambience bed, or shots with no picture. A recitation line without a recording holds 8 seconds of quiet in its place.

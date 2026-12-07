@@ -26,6 +26,8 @@ You use your own account at each company and pay it directly. Noor never charges
 
 Press {kbd:Mod+,} to open **Settings**, then choose the **Media providers** tab.
 
+![The Media providers tab, with a card for each key and the workspace's model choices below.](/docs/img/settings-media.webp)
+
 ### Add a Google Gemini key
 
 Create a key in [Google AI Studio](https://aistudio.google.com/apikey). Image generation needs billing turned on for the key's Google Cloud project. Paste the key into **Google Gemini API key** and save it.

@@ -56,6 +56,8 @@ A new project's **Script** tab starts with **Write or paste the script**.
 
 Write in the box, or paste a script you already have. Open **How Noor reads a script** for a summary of the layout below.
 
+![A new project's Script tab with a two-scene script pasted into the box.](/docs/img/script-import.webp "Headings start scenes, NAME: lines are dialogue, and AMBIENCE: and [SFX: ...] lines are sound.")
+
 ### Choose Break into scenes
 
 Choose **Break into scenes**, or press {kbd:Mod+Enter}. With a model connected, the model reads the script, keeps your words, and plans the shots. Without one, Noor reads the script's own layout.
