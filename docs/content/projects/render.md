@@ -29,10 +29,10 @@ In the first release, a render runs on your computer and makes three files in th
 | **WAV** | The final sound mix on its own, for music platforms, podcasts or further editing. |
 | **SRT** | Subtitles made from the narration timings, ready to upload alongside the video. |
 
-The sound is mixed so speech always sits on top: ambience and music dip under narration and further under recitation, and the whole mix is levelled to a standard loudness for online video.
+The sound is mixed so speech always sits on top: ambience and music dip under narration and recitation, and the whole mix is levelled to a standard loudness for online video.
 
 You'll see the render's progress in the project. You can keep working while it runs.
 
 ## Preview a scene first {soon}
 
-Before you render the whole story, you'll be able to play a single scene in the Storyboard: its pictures with every sound layer at its level, with a volume slider for each layer. Levels you set there are used in the render.
+Before you render the whole story, choose **Play scene** on a scene in the **Storyboard** tab to watch its pictures with every sound layer playing. Levels you save there are used in the render. See [Play a scene and set its sound](/docs/sound/ambience-and-effects/#play-a-scene-and-set-its-sound).

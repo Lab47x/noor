@@ -41,7 +41,7 @@ With music set to **Generated**, ask the coordinator, for example:
 
 > Sketch a score for the storm scene. Piano and low strings, nothing busy.
 
-The coordinator starts a **Music** thread for the Composer. In the mix, music always sits well under speech and dips further under recitation.
+The coordinator starts a **Music** thread for the Composer. In the mix, music sits well under the voice and dips further whenever narration or recitation plays.
 
 > [!NOTE] When music is off
 > If you ask for music while the project's music is **None**, the coordinator explains that music is off and doesn't start a thread. If music is **Imported tracks only**, it asks you to upload a track instead. Change the setting on the project's Rules tab if you want music after all.

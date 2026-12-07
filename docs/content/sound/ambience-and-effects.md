@@ -36,33 +36,63 @@ The Sound designer follows two rules on its own: it places no effects on a recit
 
 ## How the mix is built {soon}
 
-In the first release, scene sound is built and mixed like this:
+In the first release, Noor builds each scene's sound from the script like this:
+
+- **The narration sets the clock.** Each line is placed at its voiced length, with 0.4 seconds of air after it. A line that isn't voiced yet is timed from its word count.
+- **The place comes first.** About 0.6 seconds of ambience plays before the first line, and about a second of quiet follows the last one.
+- **One looping bed per scene.** The ambience bed loops under the whole scene and crossfades into the next scene's bed over one second.
+- **Effects land on their lines.** A sound cue's effect plays when the next spoken line starts. You can move it earlier or later.
+- **Shots follow the lines.** Each shot starts with its first line and stays on screen for at least 3 seconds.
+
+### Starting levels
+
+| Layer | Starting level |
+| --- | --- |
+| Narration and dialogue | 0 dB, the reference. |
+| Recitation | 0 dB, the same as narration. No effects are placed on it. |
+| Ambience | −10 dB, dipping 8 dB further under speech. |
+| Effects | −8 dB, adjustable for each effect. |
+| Music | −12 dB, dipping under speech like the ambience. Only when the project allows music. |
+
+## Play a scene and set its sound {soon}
+
+In the first release, you can hear a scene with all its layers before you render.
 
 :::steps
-### The narration sets the clock
+### Open the scene
 
-Every narration line is voiced first, and its real length times the scene.
+Choose **Play scene** on a scene's header in the **Storyboard** tab, or **Play** next to a scene's title in the **Script** tab. A window named after the scene opens.
 
-### One looping bed per scene
+### Play it
 
-The ambience bed is 20 to 30 seconds long and loops seamlessly for the length of the scene, with a one-second crossfade into the next scene.
+Choose **Play**, then **Pause** or **Resume**. Drag the position slider to jump. Narration shows as subtitles over the pictures. A note lists anything still missing, such as lines not voiced yet, recitation lines without a recording, a scene with no ambience bed, or shots with no picture. A recitation line without a recording holds 8 seconds of quiet in its place.
 
-### Effects land on their lines
+### Set the levels
 
-Each spot effect starts with the line it belongs to. You can nudge it earlier or later.
+Under **Levels for the whole project**, move the sliders for **Narration and dialogue**, **Recitation**, **Ambience**, **Effects**, **Music** and **Dip under speech** while it plays. Choose **Save levels** to keep them, or **Reset** to go back. The render uses the same levels.
 
-### Levels keep speech clear
+### Adjust this scene's sounds
 
-| Layer | Level |
-| --- | --- |
-| Narration | The reference level. |
-| Recitation | The same as narration. Ambience and music dip further underneath, and no effects are placed on it. |
-| Ambience bed | Low between lines, lower again under speech. |
-| Spot effects | A little louder than the bed, adjustable per effect. |
-| Music | Well under speech. |
+Under **Sounds in this scene** you'll find the **Ambience bed** and each sound cue:
+
+- **This scene's ambience** sets the bed's level for this scene only.
+- Each cue has its own **Level**, and **Start … s from its line** moves it from 5 seconds earlier to 10 seconds later.
+- **Make** or **Make again** asks for a new sound, and the new one plays. **Version** switches between the sounds you've made or imported.
+- Each sound is labelled **Placeholder**, **Generated**, **Imported** or **Your recording**.
 :::
 
-You'll also be able to **import your own sounds**, such as a field recording of a real café, and use them as a bed or an effect, and to **preview a scene** with every layer playing before you render.
+You can work on a scene's sound even after the script is locked.
+
+### Import your own sounds
+
+Choose **Import** on the ambience bed or a cue to use a sound of your own, such as a field recording of a real café:
+
+1. Pick a WAV, MP3, M4A, OGG or FLAC file, up to 50 MB.
+2. Choose **I recorded it** or **From a sound library**. A library sound needs a **Credit**.
+3. Tick **I have the right to use this sound in this project.**, then choose **Import sound**.
+
+> [!RULE] Recitation has its own recordings
+> Recitation is never imported here. Recitation lines keep their own **Record** and **Upload** buttons in the Script tab. See [Recitation recordings](/docs/sound/recitation/).
 
 ## Sound providers {soon}
 

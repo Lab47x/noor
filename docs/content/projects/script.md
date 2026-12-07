@@ -85,6 +85,7 @@ With a model connected, looser scripts work too.
 - Hover a line and choose **Edit line** to change its kind, speaker, recitation reference, text or direction, or to **Delete line**. A recitation line that already has a recording can't be deleted.
 - Choose **Add a line after** on a line, or **Add a line** at the end of a scene.
 - The **Ambience** row under each scene heading describes the scene's sound bed. Choose **Edit** or **Add** to change it. You can change it even after the script is locked.
+- **Play** next to a scene's title plays the scene with its pictures and sound. See [Play a scene and set its sound](/docs/sound/ambience-and-effects/#play-a-scene-and-set-its-sound).
 
 If the script is locked, breaking down a new one asks once before it makes the next version. The locked version stays in the history.
 
