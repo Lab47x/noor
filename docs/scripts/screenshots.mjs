@@ -143,7 +143,9 @@ async function prepare(step) {
   const made = await api('GET', `/projects/${lm.id}/renders`);
   if ((made.renders ?? made).some(x => x.status === 'succeeded')) { ready.add('lm-built'); return; }
   const sb = await api('GET', `/projects/${lm.id}/storyboard`);
-  if (!(sb.scenes ?? sb).length) await api('POST', `/projects/${lm.id}/script/import`, { text: LM_SCRIPT });
+  // Placeholders only, and the layout reader rather than a model, so retaking pictures costs nothing even with keys added.
+  await api('PUT', '/workspaces/tidewater/media', { image: 'stub', speech: 'stub', sfx: 'stub' });
+  if (!(sb.scenes ?? sb).length) await api('POST', `/projects/${lm.id}/script/import`, { text: LM_SCRIPT, mode: 'layout' });
   const script = await api('GET', `/projects/${lm.id}/script`);
   const board = await api('GET', `/projects/${lm.id}/storyboard`);
   for (const sc of board.scenes ?? board) for (const sh of sc.shots ?? []) {
@@ -161,14 +163,18 @@ async function prepare(step) {
       if (l.kind === 'sfx_cue' && l.text.trim()) await api('POST', `/lines/${l.id}/sound/generate`);
     }
   }
-  await api('POST', `/projects/${lm.id}/renders`, {});
-  for (let i = 0; i < 120; i++) {
+  // Follow only the render started here: an older failed one must not stop the run.
+  const job = await api('POST', `/projects/${lm.id}/renders`, {});
+  if (!job.id || job.status === 'blocked') throw new Error('The Lantern Market render did not start: ' + (job.message ?? job.status));
+  let done = false;
+  for (let i = 0; i < 180 && !done; i++) {
     const r = await api('GET', `/projects/${lm.id}/renders`);
-    const rows = r.renders ?? r;
-    if (rows.some(x => x.status === 'succeeded')) break;
-    if (rows.some(x => x.status === 'failed')) throw new Error('The Lantern Market render failed: ' + rows.find(x => x.status === 'failed').error);
-    await page.waitForTimeout(1000);
+    const row = (r.renders ?? r).find(x => x.id === job.id);
+    if (row?.status === 'failed') throw new Error('The Lantern Market render failed: ' + row.error);
+    done = row?.status === 'succeeded';
+    if (!done) await page.waitForTimeout(1000);
   }
+  if (!done) throw new Error('The Lantern Market render did not finish within 3 minutes.');
   ready.add('lm-built');
 }
 
