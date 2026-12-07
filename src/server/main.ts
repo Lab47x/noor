@@ -3,7 +3,8 @@
 //   NOOR_DATA_DIR        database folder (required)
 //   NOOR_MEDIA_DIR       media library folder (required)
 //   NOOR_MIGRATIONS_DIR  db/migrations (required)
-//   NOOR_SEED_FILE       sample data loaded into an empty database (optional)
+//   NOOR_SEED_FILE       sample data loaded into an empty database at start (optional; development)
+//   NOOR_SAMPLE_FILE     sample data a person can add on first run (optional; the desktop app)
 //   NOOR_STATIC_DIR      the built React app (optional; Vite serves it in development)
 //   NOOR_LAUNCH_SECRET   required unless AUTH_MODE=dev
 //   NOOR_PORT            0 (default) picks a free port
@@ -68,6 +69,7 @@ async function main() {
     MEDIA: new FileBucket(need('NOOR_MEDIA_DIR')),
     AUTH_MODE: authMode,
     DEV_USER_EMAIL: process.env.DEV_USER_EMAIL || undefined,
+    loadSample: process.env.NOOR_SAMPLE_FILE ? () => db.runFile(process.env.NOOR_SAMPLE_FILE!) : undefined,
   };
   const app = createHttpApp({ env, staticDir: process.env.NOOR_STATIC_DIR || undefined, launchSecret });
 

@@ -93,3 +93,20 @@ export const THREAD_TYPE_LABEL: Record<ThreadType, string> = {
   continuity: 'Continuity review', motion: 'Motion', animation: 'Animation', sound: 'Sound design', music: 'Music',
   localization: 'Localization', edit: 'Edit and render', revision: 'Revision', general: 'General',
 };
+
+// ---------------------------------------------------------------- video: built, not launched yet
+
+/**
+ * Video generation (image to video, animation, motion threads) is built but switched off for the offline launch,
+ * which makes still images with narration and sound. Nothing about video is removed: the app shows it as
+ * "Coming soon", the API refuses to start it, and setting this to true turns it all back on.
+ */
+export const VIDEO_ENABLED = false;
+export const COMING_SOON = 'Coming soon';
+export const VIDEO_COMING_SOON = 'Video generation is coming soon. For now Noor makes still images with narration and sound.';
+/** Project modes that need video generation. */
+export const VIDEO_MODES: readonly ProjectMode[] = ['animation', 'hybrid'];
+/** Thread types that need video generation. */
+export const VIDEO_THREAD_TYPES: readonly ThreadType[] = ['motion', 'animation'];
+export const modeComingSoon = (m: ProjectMode) => !VIDEO_ENABLED && VIDEO_MODES.includes(m);
+export const threadTypeComingSoon = (t: ThreadType) => !VIDEO_ENABLED && VIDEO_THREAD_TYPES.includes(t);

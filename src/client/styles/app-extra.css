@@ -105,3 +105,27 @@ label > .nr-check { margin: 0; }
 .preset .pr > div > .icw > .nr-icon { flex: none; margin-top: 3px; }
 /* Storyboard tiles without a keyframe: the icon and the words together, in the middle. */
 .shot .art .missing { display: flex; align-items: center; justify-content: center; gap: 6px; }
+
+/* ---------- first run and Coming soon (offline launch, 2026-12) ---------- */
+
+.welcome { min-height: 100vh; display: grid; place-items: center; padding: 32px 16px; background: var(--bg-surface); }
+.welcome-card { width: min(440px, 100%); display: flex; flex-direction: column; gap: 16px; }
+.welcome-card .t1 { margin: 0; }
+.welcome-card > p { margin: -8px 0 4px; line-height: 1.5; }
+.welcome-card small { font-size: 12.5px; line-height: 1.45; }
+.welcome-card .btn.pri { align-self: flex-start; min-width: 120px; justify-content: center; }
+.welcome-mark { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-ink); }
+.welcome-ws { display: flex; align-items: center; gap: 8px; }
+.welcome-ws .ws-logo { width: 28px; height: 28px; border-radius: 7px; font-size: 11px; }
+.welcome-check { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); cursor: pointer; }
+.welcome-check input { margin-top: 3px; accent-color: var(--accent); }
+.welcome-check span { display: flex; flex-direction: column; gap: 2px; }
+.welcome-check b { font-weight: 500; color: var(--ink-1); }
+
+/* "Coming soon": video features that are built but not launched yet. */
+.soon { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 9px; border: 1px solid var(--line); color: var(--ink-3); font-size: 10.5px; font-weight: 500; letter-spacing: .01em; white-space: nowrap; flex: none; }
+.nav .soon { margin-inline-start: auto; }
+.nav.is-soon > span:not(.soon):not(.ico) { color: var(--ink-3); }
+.soon-note { display: flex; gap: 12px; align-items: flex-start; max-width: 620px; margin: 24px clamp(16px,3.5vw,48px); padding: 14px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-raised); }
+.soon-note b { display: block; color: var(--ink-1); font-weight: 600; margin-bottom: 2px; }
+.soon-note p { margin: 0; color: var(--ink-2); line-height: 1.5; }

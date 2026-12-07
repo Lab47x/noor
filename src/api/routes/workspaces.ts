@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { DEPICTIONS, PROJECT_MODES, UUID_RE, parseThreadRef } from '../../shared/domain';
+import { DEPICTIONS, PROJECT_MODES, UUID_RE, VIDEO_COMING_SOON, modeComingSoon, parseThreadRef } from '../../shared/domain';
 import { RuleSetSchema } from '../../shared/rules';
 import { fail, json, workspaceAccess, type AppEnv } from '../context';
 import { listThreads, threadDetail } from '../queries';
@@ -75,6 +75,7 @@ const NewProject = z.object({
 workspaces.post('/workspaces/:ws/projects', async c => {
   const ws = await workspaceAccess(c, c.req.param('ws'), 'editor');
   const body = await json(c, NewProject);
+  if (modeComingSoon(body.mode)) fail(422, VIDEO_COMING_SOON, 'coming_soon');
   const sql = c.get('sql'), user = c.get('user');
   const [preset] = body.preset_id
     ? await sql`SELECT id, name FROM rule_presets WHERE id = ${body.preset_id} AND workspace_id = ${ws.id}`

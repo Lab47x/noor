@@ -73,7 +73,7 @@ function InUse({ data }: { data: AccountsOverview }) {
       <div>
         <b>{data.active ? `The coordinator and agents use ${NAME[data.active]}` : 'No model connected'}</b>
         <p>{data.active
-          ? 'Media (images, video, voices) still uses stub providers until their keys are added.'
+          ? 'Images, voices and sound still use placeholders until their provider keys are added. Video generation is coming soon.'
           : 'The coordinator runs offline: it routes your asks to threads by keyword, and text work produces placeholders. Connect one below.'}</p>
       </div>
       {connected.length > 1 && (

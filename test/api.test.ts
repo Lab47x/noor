@@ -388,3 +388,58 @@ describe('rules editing', () => {
     expect(msgs.data.at(-1).body).toMatch(/changed the rules/);
   });
 });
+
+describe('video generation (coming soon)', () => {
+  it('will not create animation projects or video threads, and refuses video jobs', async () => {
+    const p = await api(env, 'POST', '/api/workspaces/tidewater/projects', { key: 'ANIM', name: 'Moving pictures', mode: 'animation' });
+    expect(p.status).toBe(422);
+    expect(p.data.code).toBe('coming_soon');
+    const t = await api(env, 'POST', `/api/projects/${lhk.id}/threads`, { title: 'Animate shot 1.1', type: 'animation' });
+    expect(t.status).toBe(422);
+    expect(t.data.error).toMatch(/coming soon/i);
+    const j = await api(env, 'POST', '/api/jobs', { project_id: lhk.id, capability: 'video', request: { prompt: 'Waves', durationMs: 4000 } });
+    expect(j.status).toBe(422);
+    expect(j.data.code).toBe('coming_soon');
+    const providers = await api(env, 'GET', '/api/providers');
+    expect(providers.data.providers.find((x: any) => x.capability === 'video').coming_soon).toBe(true);
+  });
+
+  it('the coordinator says video is coming soon instead of starting an animation thread', async () => {
+    const r = await api(env, 'POST', `/api/projects/${lhk.id}/messages`, { body: 'Animate the opening shot' });
+    expect(r.data.created).toHaveLength(0);
+    expect(r.data.reply).toMatch(/coming soon/i);
+  });
+
+  it('an existing animation thread waits instead of running', async () => {
+    const [anim] = await sql`SELECT id FROM agent_definitions WHERE slug = 'animator'`;
+    const [t] = await sql`INSERT INTO threads (project_id, type, title, agent_id) VALUES (${lhk.id}, 'animation', 'Animate 1.1', ${anim.id}) RETURNING id`;
+    const r = await api(env, 'POST', `/api/threads/${t.id}/run`);
+    expect(r.data.status).toBe('idle');
+    const [{ n }] = await sql`SELECT count(*)::int AS n FROM jobs WHERE thread_id = ${t.id}`;
+    expect(n).toBe(0);
+  });
+});
+
+describe('workspaces', () => {
+  it('creates a workspace with the built-in presets, owned by the caller, ready for a project', async () => {
+    const r = await api(env, 'POST', '/api/workspaces', { name: 'Harbour Stories' });
+    expect(r.status).toBe(201);
+    expect(r.data.slug).toBe('harbour-stories');
+    const again = await api(env, 'POST', '/api/workspaces', { name: 'Harbour Stories' });
+    expect(again.data.slug).toBe('harbour-stories-2');
+    const me = await api(env, 'GET', '/api/me');
+    expect(me.data.workspaces.find((w: any) => w.slug === 'harbour-stories').role).toBe('owner');
+    const presets = await api(env, 'GET', '/api/workspaces/harbour-stories/presets');
+    expect(presets.data.map((p: any) => p.name)).toEqual(expect.arrayContaining(['Open fiction', 'Narrated Quran story', 'Documentary']));
+    expect(presets.data.filter((p: any) => p.is_default)).toHaveLength(1);
+    const p = await api(env, 'POST', '/api/workspaces/harbour-stories/projects', { key: 'CAFE', name: 'The coffee shop' });
+    expect(p.status).toBe(201);
+    expect((await api(env, 'POST', '/api/workspaces', { name: '' })).status).toBe(422);
+  });
+
+  it('first-run setup is refused once a workspace exists', async () => {
+    expect((await api(env, 'GET', '/api/setup')).data.needed).toBe(false);
+    const r = await api(env, 'POST', '/api/setup', { name: 'Sam', workspace_name: 'Sam studio' });
+    expect(r.status).toBe(409);
+  });
+});

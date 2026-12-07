@@ -6,6 +6,8 @@ Everything a creator makes stays on their computer: the database lives in the ap
 
 ## What works now
 
+- **First run.** A new install starts empty. The welcome screen asks for your name and your first workspace, and can add the sample projects to look around in. There is no account: the person at this computer owns everything. More workspaces come from the workspace menu, each with the built-in rule presets.
+- **Video generation: coming soon.** The offline launch makes still images with narration and sound. Everything built for video stays in the code and shows as Coming soon: the Video generation page, the Animation and Hybrid project modes, motion and animation threads, the Animator agent. The API refuses to start any of it, and `VIDEO_ENABLED` in `src/shared/domain.ts` turns it all back on.
 - **Workspaces and projects.** Projects pick a rule preset and can override it. Each project has a coordinator chat, threads, a script, a storyboard, memory files and rules.
 - **Threads.** Status, checklist, event feed, outputs, decision cards, dependencies, review (approve or ask for changes), pause and resume. Follow-ups in the project chat go to the open thread already on that work.
 - **Decisions.** A script-lock approval locks the script, and every answer is written to the project's `decisions.md`.
@@ -15,7 +17,7 @@ Everything a creator makes stays on their computer: the database lives in the ap
 - **Accounts (Settings, Accounts).** Connect the model the coordinator and agents write with: Claude Code on this computer, an Anthropic API key, Continue with ChatGPT, or an OpenAI API key. With one connected, the coordinator answers in the project chat and starts the threads it picks (the project rules still decide what may start), and text threads (script, research, revisions) produce a real draft. Without one it runs offline, routing by keyword.
 - **Stub providers.** Until their keys are added, image, video, speech, sound, music and render providers return placeholders, so the full loop runs end to end. Press **Run** in a thread to do one pass.
 
-On first launch the database starts with the sample workspaces from the first build. Not built yet: creating your own workspace, real multi-step agents and media providers, the timeline player, renders to MP4, code signing and auto-update.
+Not built yet: real media providers (images, narration, ambience and effects), turning a script into scenes and shots, the timeline player, renders to MP4, real multi-step agents, code signing and auto-update. The phase one plan covers them in that order.
 
 ## How the app is put together
 
@@ -34,6 +36,7 @@ You need Node 22 or later. No database install is needed.
 npm install
 npm run dev          # backend on 127.0.0.1:8787 and the app on http://127.0.0.1:5173
 npm run dev:reset    # the same, starting again from the sample data
+npm run dev:fresh    # the same, starting again from an empty database (the first-run screen)
 npm run app          # build, then open the desktop app
 ```
 
@@ -89,8 +92,8 @@ src/server/           desktop backend: database, media files, HTTP and launch se
 src/api/              Hono API, job layer, coordinator, thread runner, providers
 src/shared/           domain constants, rules and the job policy (used by the API and the app)
 src/client/           React app: shell, views, design system
-db/migrations/        schema, triggers and guards
-db/seed/              sample data (three example projects across two workspaces)
+db/migrations/        schema, triggers and guards, and the platform agents
+db/seed/              sample data (three example projects across two workspaces), offered on first run
 build/                app icon and macOS entitlements
 scripts/              build, dev server, SQL helpers
 test/                 vitest tests, browser and desktop smoke tests

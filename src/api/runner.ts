@@ -2,6 +2,7 @@
 // (thread → jobs → policy → provider → assets → review) runs end to end. Text work uses the language model
 // connected in Settings, Accounts; media providers are stubs until their keys arrive.
 // The agent runtime replaces this one-pass runner; the job layer and rules stay the same.
+import { threadTypeComingSoon, VIDEO_COMING_SOON, type ThreadType } from '../shared/domain';
 import { RECITATION_RULE } from '../shared/rules';
 import type { Env, Sql } from './context';
 import { loadRules, runJob, threadEvent, type JobOutcome } from './jobs';
@@ -22,6 +23,12 @@ const sceneNumberFrom = (s: string) => { const m = /scene\s+(\d+)/i.exec(s); ret
 export async function runThread(sql: Sql, env: Env, t: ThreadCtx, userId: string): Promise<{ status: string; outcomes: JobOutcome[] }> {
   const outcomes: JobOutcome[] = [];
   const base = { workspaceId: t.workspace_id, projectId: t.project_id, threadId: t.id, userId };
+  if (threadTypeComingSoon(t.type as ThreadType)) {
+    // Kept for when video generation is turned on; until then the thread waits instead of running.
+    await threadEvent(sql, t.id, 'message', `${VIDEO_COMING_SOON} This thread waits until it is turned on.`, {}, { kind: 'system' });
+    await setState(sql, t.id, 'idle', [{ text: 'Wait for video generation', state: 'todo' }], 0, VIDEO_COMING_SOON);
+    return { status: 'idle', outcomes };
+  }
   await sql`UPDATE threads SET status = 'working', progress = 10 WHERE id = ${t.id}`;
   await threadEvent(sql, t.id, 'system', 'Run started (stub providers).', {}, { kind: 'system' });
 

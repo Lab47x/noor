@@ -4,7 +4,7 @@ import { Counts, Empty, ErrorBox, Header, Icon, Loading, Modal, ProjectMark, Thr
 import { ApiError, invalidate, post, useApi } from '../lib/api';
 import { dateShort, duration, rel, usd } from '../lib/format';
 import { Link, href, navigate } from '../lib/router';
-import { MODE_LABEL, PROJECT_MODES, PROJECT_STATUS_LABEL, type ProjectMode, type ProjectStatus } from '../../shared/domain';
+import { MODE_LABEL, PROJECT_MODES, PROJECT_STATUS_LABEL, modeComingSoon, type ProjectMode, type ProjectStatus } from '../../shared/domain';
 
 export function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: [T, string, string?][]; onChange: (v: T) => void; label: string }) {
   return (
@@ -107,7 +107,7 @@ function NewProjectModal({ onClose }: { onClose: () => void }) {
       </div>
       <div className="field" style={{ marginTop: 12 }}><label htmlFor="np-desc">What is it?</label><textarea id="np-desc" className="inp" value={f.description} onChange={e => set('description', e.target.value)} placeholder="One or two sentences for every thread to read." /></div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12, marginTop: 12 }}>
-        <div className="field"><label htmlFor="np-mode">Mode</label><select id="np-mode" className="inp" value={f.mode} onChange={e => set('mode', e.target.value)}>{PROJECT_MODES.map(m => <option key={m} value={m}>{MODE_LABEL[m]}</option>)}</select></div>
+        <div className="field"><label htmlFor="np-mode">Mode</label><select id="np-mode" className="inp" value={f.mode} onChange={e => set('mode', e.target.value)}>{PROJECT_MODES.map(m => <option key={m} value={m} disabled={modeComingSoon(m)}>{MODE_LABEL[m]}{modeComingSoon(m) ? ' (coming soon)' : ''}</option>)}</select></div>
         <div className="field"><label htmlFor="np-preset">Rule preset</label><select id="np-preset" className="inp" value={f.preset_id} onChange={e => set('preset_id', e.target.value)}>
           <option value="">Workspace default</option>{(presets.data || []).map(p => <option key={p.id} value={p.id}>{p.name}{p.is_default ? ' (default)' : ''}</option>)}</select></div>
         <div className="field"><label htmlFor="np-ar">Aspect ratio</label><select id="np-ar" className="inp" value={f.aspect_ratio} onChange={e => set('aspect_ratio', e.target.value)}>{['16:9', '9:16', '1:1', '4:5', '21:9'].map(a => <option key={a}>{a}</option>)}</select></div>

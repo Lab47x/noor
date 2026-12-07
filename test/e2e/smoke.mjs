@@ -159,6 +159,28 @@ await step('workspace pages render', async () => {
   }
 });
 
+await step('video generation shows Coming soon and cannot be started', async () => {
+  await page.goto(`${BASE}/w/al-noor-studio/media/video`);
+  await page.locator('.soon-note', { hasText: 'coming soon' }).waitFor();
+  await page.locator('.sb .nav.is-soon', { hasText: 'Video generation' }).locator('.soon').waitFor();
+  await shot('10-video-coming-soon');
+  await page.goto(`${BASE}/w/al-noor-studio/projects`);
+  await page.getByRole('button', { name: 'New project' }).click();
+  if (!(await page.locator('#np-mode option[value="animation"]').isDisabled())) throw new Error('Animation mode can still be picked');
+  await page.keyboard.press('Escape');
+});
+
+await step('a new workspace from the workspace menu', async () => {
+  await page.goto(`${BASE}/w/al-noor-studio/inbox`);
+  await page.locator('.ws-btn').click();
+  await page.getByRole('menuitem', { name: 'New workspace' }).click();
+  await page.fill('#nw-name', 'Coffee House');
+  await page.getByRole('button', { name: 'Create workspace' }).click();
+  await page.waitForURL(/\/w\/coffee-house(-\d+)?\/projects$/);
+  await page.locator('.ws-btn', { hasText: 'Coffee House' }).waitFor();
+  await shot('11-new-workspace');
+});
+
 await step('command menu and keyboard', async () => {
   await page.goto(BASE + '/w/al-noor-studio/inbox');
   await page.locator('.nrow').first().waitFor();

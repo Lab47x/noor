@@ -66,8 +66,8 @@ function startBackend(): Promise<number> {
       NOOR_DATA_DIR: path.join(app.getPath('userData'), 'database'),
       NOOR_MEDIA_DIR: path.join(library, 'media'),
       NOOR_MIGRATIONS_DIR: path.join(files, 'db', 'migrations'),
-      // First build: an empty database starts with the sample workspaces. Creating your own comes later.
-      NOOR_SEED_FILE: path.join(files, 'db', 'seed', 'dev_seed.sql'),
+      // A new install starts empty: the first-run screen makes the person's workspace and can add these samples.
+      NOOR_SAMPLE_FILE: path.join(files, 'db', 'seed', 'dev_seed.sql'),
       NOOR_STATIC_DIR: path.join(files, 'dist'),
     },
   });

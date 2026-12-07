@@ -1,7 +1,7 @@
 // Picks the provider for a capability. The language model comes from the person's connected account
 // (Settings, Accounts: Claude Code, an Anthropic key, ChatGPT or an OpenAI key). Image, video and voice
 // providers register here when their keys arrive. Stubs are the fallback.
-import type { Capability } from '../../shared/domain';
+import { VIDEO_ENABLED, type Capability } from '../../shared/domain';
 import type { Env } from '../context';
 import type { Provider } from './types';
 import { stubImage, stubLlm, stubMusic, stubRender, stubSfx, stubSpeech, stubVideo } from './stub';
@@ -34,6 +34,6 @@ export function providerFor(capability: Capability, env?: Env): Provider {
 export function providerStatus(env?: Env) {
   return (Object.keys(STUBS) as Capability[]).map(cap => {
     const p = providerFor(cap, env);
-    return { capability: cap, provider: p.id, model: p.model, stub: p.id === 'stub' };
+    return { capability: cap, provider: p.id, model: p.model, stub: p.id === 'stub', coming_soon: cap === 'video' && !VIDEO_ENABLED };
   });
 }

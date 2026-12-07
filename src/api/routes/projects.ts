@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { AGENT_FOR_TYPE, PROJECT_STATUSES, THREAD_TYPES, UUID_RE, parseThreadRef } from '../../shared/domain';
+import { AGENT_FOR_TYPE, PROJECT_STATUSES, THREAD_TYPES, THREAD_TYPE_LABEL, UUID_RE, VIDEO_COMING_SOON, parseThreadRef, threadTypeComingSoon } from '../../shared/domain';
 import { RuleOverridesSchema, RuleSetSchema, effectiveRules } from '../../shared/rules';
 import { dbRuleError, fail, json, projectAccess, type AppEnv } from '../context';
 import { reply } from '../coordinator';
@@ -95,6 +95,7 @@ const NewThread = z.object({
 projects.post('/projects/:id/threads', async c => {
   const p = await projectAccess(c, c.req.param('id'), 'editor');
   const b = await json(c, NewThread);
+  if (threadTypeComingSoon(b.type)) fail(422, `${THREAD_TYPE_LABEL[b.type]} threads need video generation. ${VIDEO_COMING_SOON}`, 'coming_soon');
   const sql = c.get('sql'), user = c.get('user');
   const [agent] = await sql<{ id: string; model: string; default_budget_usd: number }[]>`
     SELECT id, model, default_budget_usd::float8 AS default_budget_usd FROM agent_definitions

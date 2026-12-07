@@ -3,7 +3,7 @@
 // AI never generates Quran recitation, in any project, and that is enforced here, in the job
 // layer and in the database (see db/migrations/0001_core.sql).
 import { z } from 'zod';
-import type { Capability, LineKind } from './domain';
+import { VIDEO_COMING_SOON, VIDEO_ENABLED, type Capability, type LineKind } from './domain';
 
 export const GATES = ['sources', 'script_lock', 'cast_style', 'board', 'final'] as const;
 export type Gate = (typeof GATES)[number];
@@ -82,7 +82,7 @@ const RECITATION_WORDS = /\b(recit(e|es|ed|ing|ation|ations)|tilawa(h)?|tajw[ie]
 
 export type PolicyResult =
   | { ok: true }
-  | { ok: false; code: 'recitation_never_generated' | 'music_not_enabled' | 'speech_needs_line' | 'speech_line_kind'; message: string };
+  | { ok: false; code: 'recitation_never_generated' | 'music_not_enabled' | 'speech_needs_line' | 'speech_line_kind' | 'coming_soon'; message: string };
 
 export interface JobPolicyInput {
   capability: Capability;
@@ -100,6 +100,9 @@ export function checkJobPolicy({ capability, lineKind, rules, prompt }: JobPolic
   const audio = capability === 'speech' || capability === 'music' || capability === 'sfx' || capability === 'voice_design' || capability === 'video';
   if (audio && prompt && RECITATION_WORDS.test(prompt)) {
     return { ok: false, code: 'recitation_never_generated', message: `${RECITATION_RULE} This request asks for recitation audio.` };
+  }
+  if (capability === 'video' && !VIDEO_ENABLED) {
+    return { ok: false, code: 'coming_soon', message: VIDEO_COMING_SOON };
   }
   if (capability === 'speech') {
     if (!lineKind) return { ok: false, code: 'speech_needs_line', message: 'A speech job must name the narration or dialogue line it voices.' };

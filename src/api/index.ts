@@ -6,6 +6,7 @@ import { dbRuleError, withDb, withUser, type AppEnv } from './context';
 import { accounts } from './routes/accounts';
 import { media } from './routes/media';
 import { projects } from './routes/projects';
+import { setup, workspaceCreate } from './routes/setup';
 import { threads } from './routes/threads';
 import { workspaces } from './routes/workspaces';
 
@@ -13,7 +14,11 @@ export const app = new Hono<AppEnv>().basePath('/api');
 
 app.get('/health', c => c.json({ ok: true, service: 'noor', time: new Date().toISOString() }));
 
+// First run happens before there is a user, so its routes answer before withUser runs.
+app.route('/', setup);
+
 app.use('*', withDb, withUser);
+app.route('/', workspaceCreate);
 app.route('/', workspaces);
 app.route('/', projects);
 app.route('/', threads);

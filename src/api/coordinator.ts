@@ -3,7 +3,7 @@
 // answers and picks threads to start; without one, or if its answer can't be read, asks are routed to
 // thread types by keyword (offline mode). Either way the project rules decide what may start.
 import { z } from 'zod';
-import { AGENT_FOR_TYPE, THREAD_TYPES, type ThreadType } from '../shared/domain';
+import { AGENT_FOR_TYPE, THREAD_TYPES, VIDEO_COMING_SOON, VIDEO_ENABLED, threadTypeComingSoon, type ThreadType } from '../shared/domain';
 import { asksForRecitation, MUSIC_LABEL, RECITATION_RULE, type RuleSet } from '../shared/rules';
 import type { Sql } from './context';
 import { loadRules, recordLlmCall } from './jobs';
@@ -16,8 +16,9 @@ const KEYWORDS: [ThreadType, RegExp][] = [
   ['music', /\b(music|score|soundtrack|melody|nasheed|theme tune)\b/i],
   ['sound', /\b(sound ?scape|ambien\w*|sfx|sound effects?|foley|footsteps|wind|storm sound)\b/i],
   ['voice', /\b(voice|voices|narrator take|record(ing)? (the )?narration|read (it|the lines) aloud|tts)\b/i],
-  ['storyboard', /\b(keyframes?|storyboard|frames?|shots?|images?|illustrat\w*|stills?)\b/i],
+  // Animation before storyboard: "animate shot 2" asks for motion, not a new keyframe.
   ['animation', /\b(animat\w*|motion|camera move|image[- ]to[- ]video|clip)\b/i],
+  ['storyboard', /\b(keyframes?|storyboard|frames?|shots?|images?|illustrat\w*|stills?)\b/i],
   ['cast_style', /\b(characters?|cast(ing)?|character sheets?|style frames?|look ?dev|wardrobe)\b/i],
   ['edit', /\b(rough cut|edit|render|assemble|export|final cut|animatic)\b/i],
   ['script', /\b(script|narration|outline|scenes?|dialogue|rewrite|draft|treatment|beat sheet)\b/i],
@@ -109,6 +110,10 @@ async function startThreads(sql: Sql, projectId: string, userId: string, text: s
   const created: { id: string; ref: string }[] = [];
   const routed: string[] = [];
   for (const { type, title, clause } of picks) {
+    if (threadTypeComingSoon(type)) {
+      notes.push(`${VIDEO_COMING_SOON} So I did not start ${type === 'animation' ? 'an animation' : 'a motion'} thread. The edit gives each still a slow camera move.`);
+      continue;
+    }
     if (type === 'music' && rules.music !== 'generated') {
       notes.push(rules.music === 'none'
         ? 'Music is off for this project, so I did not start a music thread. You can turn it on in the project rules.'
@@ -189,7 +194,8 @@ async function askModel(sql: Sql, llm: Provider<'llm'>, projectId: string, userI
     `You are the coordinator of the story project "${p.name}" in Noor, a desktop app where a creator makes a story with AI agents. You talk with the creator in the project chat and start threads. Each thread is one piece of work that an agent does.`,
     p.description && `About the project: ${p.description}`,
     p.instructions && `The creator's instructions for this project:\n${p.instructions.slice(0, 4000)}`,
-    'Thread types: script (outline, narration, dialogue, rewrites), research (sources and fact checks), cast_style (characters, style frames), storyboard (shots, keyframes, stills), animation (image to video, motion), voice (narration and dialogue voices), sound (ambience, sound effects), music (score), localization (translation, subtitles, dubs), edit (assembly, render), continuity, revision, general.',
+    `Thread types: script (outline, narration, dialogue, rewrites), research (sources and fact checks), cast_style (characters, style frames), storyboard (shots, keyframes, stills),${VIDEO_ENABLED ? ' animation (image to video, motion),' : ''} voice (narration and dialogue voices), sound (ambience, sound effects), music (score), localization (translation, subtitles, dubs), edit (assembly, render), continuity, revision, general.`,
+    !VIDEO_ENABLED && `${VIDEO_COMING_SOON} Never start animation or motion threads; if the creator asks for video or animation, say it is coming soon. Stills get a slow camera move in the edit.`,
     `Project rules: music is ${MUSIC_LABEL[rules.music].toLowerCase()}; source review is ${rules.source_review.enabled ? 'on' : 'off'}.${rules.depiction_notes.length ? ` Depiction: ${rules.depiction_notes.join(' ')}` : ''}`,
     `A fixed rule you never break: ${RECITATION_RULE} Never write out Quran verses for recitation, in Arabic or in translation. Refer to a verse by its reference (for example 18:10), and say that a person records or imports the recitation.`,
     open.length ? `Open threads:\n${open.map(t => `${t.ref} ${t.title} (${t.type}, ${t.status.replace(/_/g, ' ')})`).join('\n')}` : 'There are no open threads.',

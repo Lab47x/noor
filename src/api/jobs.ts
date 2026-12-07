@@ -5,8 +5,8 @@
 //   4. record the job, call the provider, store outputs as media files and assets with provenance
 // Today providers answer synchronously (stubs). Async providers will move steps 4+ into a background
 // job queue in the desktop backend (submit, poll or wait, copy the file to the library) without changing this contract.
-import type { Capability, LineKind } from '../shared/domain';
-import { checkJobPolicy, RuleSetSchema, type RuleSet } from '../shared/rules';
+import { VIDEO_COMING_SOON, VIDEO_ENABLED, type Capability, type LineKind } from '../shared/domain';
+import { checkJobPolicy, RuleSetSchema, type PolicyResult, type RuleSet } from '../shared/rules';
 import type { Env, Sql } from './context';
 import { providerFor } from './providers/registry';
 import type { RequestFor } from './providers/types';
@@ -61,9 +61,11 @@ export async function runJob<C extends Capability>(sql: Sql, env: Env, input: Jo
   const rules = input.projectId ? await loadRules(sql, input.projectId) : null;
 
   // 2. policy
-  const policy = rules
+  const policy: PolicyResult = rules
     ? checkJobPolicy({ capability: input.capability, lineKind, rules, prompt: promptOf(input.request) })
-    : { ok: true as const };
+    : input.capability === 'video' && !VIDEO_ENABLED
+      ? { ok: false, code: 'coming_soon', message: VIDEO_COMING_SOON }
+      : { ok: true };
   const estimate = provider.estimate(input.request as never);
 
   const insertJob = (status: string, error: string | null) => sql<{ id: string }[]>`

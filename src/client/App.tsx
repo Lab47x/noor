@@ -16,6 +16,8 @@ import { RulesView } from './views/Rules';
 import { SettingsView } from './views/Settings';
 import { ThreadView } from './views/Thread';
 import { NewThreadModal } from './views/NewThread';
+import { NewWorkspaceModal, Welcome } from './views/Welcome';
+import { COMING_SOON, VIDEO_ENABLED } from '../shared/domain';
 
 export interface Workspace {
   id: string; slug: string; name: string; initials: string; color: string; role: string;
@@ -39,7 +41,9 @@ export function App() {
 function Shell() {
   const path = usePath();
   const route = parse(path);
-  const me = useApi<Me>('/api/me');
+  // A new install has no workspace yet: the first-run screen makes one.
+  const setup = useApi<{ needed: boolean; sample: boolean }>('/api/setup');
+  const me = useApi<Me>(setup.data && !setup.data.needed ? '/api/me' : null);
   const wsSlug = 'ws' in route ? route.ws : null;
   const ws = useApi<Workspace>(wsSlug ? `/api/workspaces/${wsSlug}` : null);
 
@@ -47,7 +51,9 @@ function Shell() {
     if (route.name === 'home' && me.data?.workspaces[0]) navigate(href.inbox(me.data.workspaces[0].slug), true);
   }, [route.name, me.data]);
 
-  if (me.error) return <div className="app"><main className="main" style={{ margin: 8 }}><ErrorBox error={me.error} /></main></div>;
+  const fail = setup.error || me.error;
+  if (fail) return <div className="app"><main className="main" style={{ margin: 8 }}><ErrorBox error={fail} /></main></div>;
+  if (setup.data?.needed) return <Welcome sampleAvailable={setup.data.sample} />;
   if (!me.data || (wsSlug && !ws.data && !ws.error)) return <div className="app"><aside className="sb" /><main className="main"><Loading /></main></div>;
   if (ws.error || !ws.data) return <div className="app"><aside className="sb" /><main className="main"><ErrorBox error={ws.error || { message: 'Workspace not found' }} /></main></div>;
   return (
@@ -109,10 +115,11 @@ function Frame({ route }: { route: Route }) {
 function Sidebar({ route, openCmdk, newThread, keys }: { route: Route; openCmdk: () => void; newThread: () => void; keys: () => void }) {
   const { ws, me } = useWs();
   const [menu, setMenu] = useState(false);
+  const [newWs, setNewWs] = useState(false);
   const theme = useTheme();
-  const nav = (name: string, icon: string, label: string, extra?: React.ReactNode) => {
+  const nav = (name: string, icon: string, label: string, extra?: React.ReactNode, soon = false) => {
     const cur = route.name === name || (route.name === 'media' && name === `media/${route.kind}`);
-    return <Link key={name} className={`nav${cur ? ' cur' : ''}`} to={`/w/${ws.slug}/${name}`} aria-current={cur ? 'page' : undefined}><span className="ico"><Icon name={icon} sm /></span><span>{label}</span>{extra}</Link>;
+    return <Link key={name} className={`nav${cur ? ' cur' : ''}${soon ? ' is-soon' : ''}`} to={`/w/${ws.slug}/${name}`} aria-current={cur ? 'page' : undefined}><span className="ico"><Icon name={icon} sm /></span><span>{label}</span>{extra}</Link>;
   };
   const curProject = route.name === 'project' ? route.key : route.name === 'thread' ? route.ref.split('-')[0] : null;
   const pct = ws.monthly_budget_usd ? Math.min(100, Math.round(ws.spent_this_month_usd / ws.monthly_budget_usd * 100)) : 0;
@@ -133,10 +140,12 @@ function Sidebar({ route, openCmdk, newThread, keys }: { route: Route; openCmdk:
               <span className="ws-logo" style={{ background: w.color }}>{w.initials}</span>{w.name}<span className="k">{w.role}</span>
             </button>
           ))}
+          <button className="it" role="menuitem" onClick={() => { setMenu(false); setNewWs(true); }}><Icon name="plus" sm />New workspace</button>
           <div className="sep" />
-          <div className="gh">Signed in as {me.user.display_name} (development sign-in)</div>
+          <div className="gh">{me.user.display_name} on this computer</div>
         </div>
       )}
+      {newWs && <NewWorkspaceModal onClose={() => setNewWs(false)} />}
       {nav('inbox', 'inbox', 'Inbox', ws.counts.needs_you ? <span className="cnt">{ws.counts.needs_you}</span> : null)}
       {nav('running', 'layers', 'Running', ws.counts.working ? <span className="cnt">{ws.counts.working}</span> : null)}
       <div className="sb-h">Workspace</div>
@@ -144,7 +153,7 @@ function Sidebar({ route, openCmdk, newThread, keys }: { route: Route; openCmdk:
       {nav('scripts', 'file-text', 'Scripts')}
       {nav('characters', 'users', 'Characters')}
       {nav('media/images', 'image', 'Image generation')}
-      {nav('media/video', 'clapperboard', 'Video generation')}
+      {nav('media/video', 'clapperboard', 'Video generation', VIDEO_ENABLED ? null : <span className="soon">{COMING_SOON}</span>, !VIDEO_ENABLED)}
       {nav('media/audio', 'audio-lines', 'Audio')}
       {nav('agents', 'bot', 'Agents')}
       {nav('rules', 'sliders-horizontal', 'Rules')}

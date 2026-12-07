@@ -6,7 +6,7 @@ import { AgentAvatar, AudioPlayer, DepictionBadge, Empty, ErrorBox, Header, Icon
 import { ApiError, invalidate, mediaUrl, patch, post, put, request, useApi } from '../lib/api';
 import { duration, lang, ms, rel, usd } from '../lib/format';
 import { Link, href } from '../lib/router';
-import { DEPICTION_LABEL, MODE_LABEL, PROJECT_STATUS_LABEL, uiState, type Depiction, type ProjectMode, type ProjectStatus, type ThreadStatus } from '../../shared/domain';
+import { COMING_SOON, DEPICTION_LABEL, MODE_LABEL, PROJECT_STATUS_LABEL, VIDEO_COMING_SOON, modeComingSoon, uiState, type Depiction, type ProjectMode, type ProjectStatus, type ThreadStatus } from '../../shared/domain';
 import { GATES, GATE_LABEL, MUSIC_LABEL, MUSIC_SETTINGS, type Gate, type MusicSetting, type RuleOverrides, type RuleSet } from '../../shared/rules';
 import { Seg, useView } from './Lists';
 
@@ -80,7 +80,7 @@ function Overview({ p }: { p: ProjectDetail }) {
           {p.description && <p className="lead" style={{ marginTop: 14 }}>{p.description}</p>}
           <div className="prop-row">
             <span className={`nr-pill nr-pill--${p.status === 'delivered' ? 'done' : 'working'}`}>{PROJECT_STATUS_LABEL[p.status]}</span>
-            <span className="chip"><Icon name={p.mode === 'animation' ? 'film' : 'image'} sm />{MODE_LABEL[p.mode]}</span>
+            <span className="chip" title={modeComingSoon(p.mode) ? VIDEO_COMING_SOON : undefined}><Icon name={p.mode === 'animation' ? 'film' : 'image'} sm />{MODE_LABEL[p.mode]}{modeComingSoon(p.mode) && <span className="soon">{COMING_SOON}</span>}</span>
             <span className="chip"><Icon name="clock" sm />{duration(p.target_duration_s)}</span>
             <span className="chip">{p.aspect_ratio}</span>
             <span className="chip" title={langs.map(lang).join(', ')}><Icon name="languages" sm />{lang(p.source_language)}{langs.length > 1 ? ` + ${langs.length - 1} dub${langs.length === 2 ? '' : 's'}` : ''}{p.subtitle_languages.length ? ` · ${p.subtitle_languages.length} subtitles` : ''}</span>
@@ -338,7 +338,7 @@ function StoryboardTab({ p }: { p: ProjectDetail }) {
         <span className="chip"><StateIcon state="done" />{n('approved') + n('done')} approved</span>
         {n('keyframe') > 0 && <span className="chip"><StateIcon state="review" />{n('keyframe')} to pick</span>}
         {n('planned') > 0 && <span className="chip"><StateIcon state="queued" />{n('planned')} planned</span>}
-        <span className="grow" /><span className="dimmer hide-sm" style={{ fontSize: 12.5 }}>{p.mode === 'animation' ? 'Animation: each shot becomes a clip' : 'Stills: each shot gets a slow camera move'}</span>
+        <span className="grow" /><span className="dimmer hide-sm" style={{ fontSize: 12.5 }}>{modeComingSoon(p.mode) ? 'Animation is coming soon: for now each shot is a still with a slow camera move' : p.mode === 'animation' ? 'Animation: each shot becomes a clip' : 'Stills: each shot gets a slow camera move'}</span>
       </div>
       <div className="body">
         {data.map(sc => (

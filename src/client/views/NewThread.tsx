@@ -3,7 +3,7 @@ import { useWs } from '../App';
 import { Icon, Modal, useToast, type ThreadRowData } from '../components/ui';
 import { ApiError, invalidate, post, useApi } from '../lib/api';
 import { href, navigate } from '../lib/router';
-import { THREAD_TYPES, THREAD_TYPE_LABEL, type ThreadType } from '../../shared/domain';
+import { THREAD_TYPES, THREAD_TYPE_LABEL, threadTypeComingSoon, type ThreadType } from '../../shared/domain';
 import { keyName } from '../lib/platform';
 
 /** Start a thread by hand. Most threads come from the coordinator; this is for when you know exactly what you want. */
@@ -40,7 +40,7 @@ export function NewThreadModal({ onClose, defaultProjectId }: { onClose: () => v
           <div className="field"><label htmlFor="nt-proj">Project</label>
             <select id="nt-proj" className="inp" value={projectId} onChange={e => { setProjectId(e.target.value); setDeps([]); }}>{ws.projects.map(p => <option key={p.id} value={p.id}>{p.name} ({p.key})</option>)}</select></div>
           <div className="field"><label htmlFor="nt-type">Kind of work</label>
-            <select id="nt-type" className="inp" value={type} onChange={e => setType(e.target.value as ThreadType)}>{THREAD_TYPES.map(t => <option key={t} value={t}>{THREAD_TYPE_LABEL[t]}</option>)}</select></div>
+            <select id="nt-type" className="inp" value={type} onChange={e => setType(e.target.value as ThreadType)}>{THREAD_TYPES.map(t => <option key={t} value={t} disabled={threadTypeComingSoon(t)}>{THREAD_TYPE_LABEL[t]}{threadTypeComingSoon(t) ? ' (coming soon)' : ''}</option>)}</select></div>
         </div>
         <div className="field"><label htmlFor="nt-title">Title</label><input id="nt-title" className="inp" autoFocus value={title} onChange={e => setTitle(e.target.value)} placeholder="Keyframes for scene 4" /></div>
         <div className="field"><label htmlFor="nt-brief">Brief</label><textarea id="nt-brief" className="inp" value={brief} onChange={e => setBrief(e.target.value)} placeholder="What to make, what to read first, and what done looks like." style={{ minHeight: 96 }} /></div>

@@ -27,6 +27,8 @@ export interface Env {
   DEV_USER_EMAIL?: string;
   /** Model connections (Settings, Accounts). Only the desktop backend sets it; without it the coordinator runs offline. */
   ACCOUNTS?: AccountsService;
+  /** Loads the sample workspaces into the database, when the app ships them (first run, src/api/routes/setup.ts). */
+  loadSample?: () => Promise<void>;
 }
 
 export interface CurrentUser {
@@ -83,8 +85,8 @@ export const withUser: MiddlewareHandler<AppEnv> = async (c, next) => {
     : await sql<CurrentUser[]>`
         SELECT u.id, u.email, u.display_name, u.initials, u.color FROM users u
         JOIN workspace_members m ON m.user_id = u.id AND m.role = 'owner'
-        ORDER BY u.created_at LIMIT 1`;
-  if (!rows[0]) fail(401, 'No user. Seed the database or send x-noor-user.', 'no_user');
+        ORDER BY (u.auth_user_id = 'local:owner') DESC NULLS LAST, u.created_at LIMIT 1`;
+  if (!rows[0]) fail(401, 'Noor is not set up on this computer yet.', 'no_user');
   c.set('user', rows[0]);
   await next();
 };

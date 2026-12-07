@@ -31,11 +31,22 @@ page.on('pageerror', e => problems.push(`pageerror: ${e.message}`));
 page.on('console', m => { if (m.type() === 'error' && !/favicon|status of 422/.test(m.text())) problems.push(`console: ${m.text()}`); });
 let origin = '';
 
-await step('the window opens on the inbox with the sample workspaces', async () => {
-  await page.waitForURL(/\/w\/al-noor-studio\/inbox$/, { timeout: 30000 });
-  await page.locator('.nrow', { hasText: 'Recitation recordings for scene 6' }).waitFor();
+await step('a new install opens on the welcome screen and sets up a workspace with the samples', async () => {
+  await page.locator('.welcome').waitFor({ timeout: 30000 });
   origin = new URL(page.url()).origin;
   if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)) throw new Error(`unexpected origin ${origin}`);
+  await page.screenshot({ path: `${OUT}/app-00-welcome.png` });
+  await page.fill('#wl-name', 'Sam');
+  await page.fill('#wl-ws', 'Coffee House');
+  await page.check('.welcome-check input');
+  await page.click('.welcome .btn.pri');
+  await page.waitForURL(/\/w\/coffee-house\/projects$/, { timeout: 30000 });
+  await page.locator('.ws-btn', { hasText: 'Coffee House' }).waitFor();
+});
+
+await step('the sample workspaces open on the inbox', async () => {
+  await page.goto(origin + '/w/al-noor-studio/inbox');
+  await page.locator('.nrow', { hasText: 'Recitation recordings for scene 6' }).waitFor();
   await page.screenshot({ path: `${OUT}/app-01-inbox.png` });
 });
 
