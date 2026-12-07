@@ -95,3 +95,32 @@ export async function readiness(sql: Sql, projectId: string) {
   if (shots.total && shots.ready < shots.total) warnings.push(`${shots.total - shots.ready} of ${shots.total} shots are not approved.`);
   return { ready: blockers.length === 0, blockers, warnings, script: script ?? null, shots };
 }
+
+/**
+ * The memory a thread or the coordinator reads before it works: the project's files (MEMORY.md first, then by path),
+ * then the workspace's shared files, cut to fit `budget` characters. Empty when there is none.
+ */
+export async function memoryForPrompt(sql: Sql, projectId: string, budget = 12000): Promise<string> {
+  const files = await sql<{ path: string; content: string; shared: boolean }[]>`
+    SELECT m.path, m.content, m.project_id IS NULL AS shared
+    FROM memory_files m JOIN projects p ON p.id = ${projectId}
+    WHERE (m.project_id = p.id OR (m.project_id IS NULL AND m.workspace_id = p.workspace_id)) AND btrim(m.content) <> ''
+    ORDER BY m.project_id IS NULL, m.path = 'MEMORY.md' DESC, m.path`;
+  if (!files.length) return '';
+  const parts: string[] = [];
+  const left: string[] = [];
+  let room = budget;
+  for (const f of files) {
+    const name = f.shared ? `workspace/${f.path}` : f.path;
+    if (room < 200) { left.push(name); continue; }
+    const body = f.content.trim();
+    const text = body.length > room ? `${body.slice(0, room)}\n[cut to fit]` : body;
+    parts.push(`--- ${name} ---\n${text}`);
+    room -= text.length;
+  }
+  return [
+    "The project's memory: notes the creator approved, shared by every thread. Follow them: they hold the project's settled decisions (style, characters, continuity, sources). Only the coordinator changes them, after the creator approves.",
+    ...parts,
+    left.length ? `Left out for length: ${left.join(', ')}.` : '',
+  ].filter(Boolean).join('\n\n');
+}

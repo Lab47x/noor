@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AccountsService } from '../src/api/accounts';
 import { parseModelAnswer } from '../src/api/coordinator';
+import { memoryForPrompt } from '../src/api/queries';
 import type { LlmRequest, Provider } from '../src/api/providers/types';
 import { api, db, makeEnv, resetDb } from './helpers';
 
@@ -289,6 +290,12 @@ describe('coordinator with a connected model', () => {
     expect(m.calls[0].system).toMatch(/never generates Quran recitation/);
     expect(m.calls[0].system).toMatch(/music is off/i);
     expect(m.calls[0].system).toMatch(/CAVE-14 Narration for scenes 4 to 6/);
+    // It reads the project memory, MEMORY.md first, and the workspace's shared files after the project's own.
+    const sys = m.calls[0].system ?? '';
+    expect(sys).toMatch(/--- MEMORY\.md ---\n# The Sleepers of the Cave/);
+    expect(sys).toMatch(/One silver coin|one silver coin/);
+    expect(sys.indexOf('--- MEMORY.md ---')).toBeLessThan(sys.indexOf('--- continuity.md ---'));
+    expect(sys.indexOf('--- continuity.md ---')).toBeLessThan(sys.indexOf('--- workspace/house-style.md ---'));
     const [job] = await sql`SELECT provider, status, cost_usd::float8 AS cost FROM jobs WHERE project_id = ${cave.id} AND request->>'purpose' = 'coordinator'`;
     expect(job).toMatchObject({ provider: 'anthropic', status: 'succeeded', cost: 0.02 });
   });
@@ -308,6 +315,15 @@ describe('coordinator with a connected model', () => {
     expect(r.data.reply).toMatch(/could not reach the language model \(Claude Code is not signed in/);
   });
 
+  it('cuts the memory to fit and lists what it left out', async () => {
+    const full = await memoryForPrompt(sql, cave.id);
+    expect(full).toMatch(/^The project's memory/);
+    const short = await memoryForPrompt(sql, cave.id, 600);
+    expect(short.length).toBeLessThan(1200);
+    expect(short).toMatch(/--- MEMORY\.md ---/);
+    expect(short).toMatch(/Left out for length: .*workspace\/house-style\.md/);
+  });
+
   it('runs a text thread through the model and posts the draft for review', async () => {
     const m = withModel(req => `Scene 4 narration draft. (${req.prompt.split('\n')[0]})`);
     const created = await api(m.env, 'POST', `/api/projects/${lhk.id}/threads`, { title: 'Rewrite the lighthouse opening', type: 'script' });
@@ -316,6 +332,8 @@ describe('coordinator with a connected model', () => {
     const [e] = await sql`SELECT body, data FROM thread_events WHERE thread_id = ${created.data.id} AND kind = 'message' ORDER BY id DESC LIMIT 1`;
     expect(e.body).toBe('Scene 4 narration draft. (Rewrite the lighthouse opening)');
     expect(m.calls[0].system).toMatch(/never generates Quran recitation/);
+    // The thread reads the project memory before it writes.
+    expect(m.calls[0].system).toMatch(/--- style\.md ---\n# Style\n\n- Painterly 2D animation, warm amber inside the lighthouse/);
     const failing = withModel(() => new Error('OpenAI did not accept this API key.'));
     const t2 = await api(failing.env, 'POST', `/api/projects/${lhk.id}/threads`, { title: 'Tighten scene 2', type: 'script' });
     const r2 = await api(failing.env, 'POST', `/api/threads/${t2.data.id}/run`);

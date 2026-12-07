@@ -8,7 +8,7 @@ import type { Env, Sql } from './context';
 import { loadRules, runJob, threadEvent, workspaceMedia, type JobOutcome } from './jobs';
 import { connectedLlm, placeholderReason, providerStatus } from './providers/registry';
 import type { MediaCapability } from '../shared/media';
-import { missingRecitations, readiness } from './queries';
+import { memoryForPrompt, missingRecitations, readiness } from './queries';
 import { startRender } from './render';
 
 interface ThreadCtx { id: string; type: string; project_id: string; workspace_id: string; status: string; title: string; brief: string }
@@ -258,20 +258,23 @@ export async function runThread(sql: Sql, env: Env, t: ThreadCtx, userId: string
   return { status: 'ready_for_review', outcomes };
 }
 
-/** The agent's instructions, the project, its rules and the fixed recitation rule, for a text pass. */
+/** The agent's instructions, the project, its memory, its rules and the fixed recitation rule, for a text pass. */
 async function threadSystemPrompt(sql: Sql, t: ThreadCtx): Promise<string> {
-  const [ctx] = await sql<{ project: string; description: string; instructions: string; agent: string | null; agent_prompt: string | null }[]>`
-    SELECT p.name AS project, p.description, p.instructions, a.name AS agent, a.system_prompt AS agent_prompt
+  const [ctx] = await sql<{ project: string; description: string; instructions: string; agent: string | null; agent_prompt: string | null; memory_access: string | null }[]>`
+    SELECT p.name AS project, p.description, p.instructions, a.name AS agent, a.system_prompt AS agent_prompt, a.memory_access
     FROM threads th JOIN projects p ON p.id = th.project_id LEFT JOIN agent_definitions a ON a.id = th.agent_id
     WHERE th.id = ${t.id}`;
   const rules = await loadRules(sql, t.project_id);
   const scenes = await sql<{ number: number; title: string }[]>`
     SELECT sc.number, sc.title FROM scenes sc JOIN current_scripts cs ON cs.id = sc.script_id
     WHERE cs.project_id = ${t.project_id} ORDER BY sc.number LIMIT 40`;
+  // Threads read the project memory unless their agent is set to no memory.
+  const memory = ctx.memory_access === 'none' ? '' : await memoryForPrompt(sql, t.project_id);
   return [
     ctx.agent_prompt || `You are ${ctx.agent ?? 'an agent'} working on a story in Noor.`,
     `Project: ${ctx.project}.${ctx.description ? ` ${ctx.description}` : ''}`,
     ctx.instructions && `The creator's instructions for this project:\n${ctx.instructions.slice(0, 4000)}`,
+    memory,
     scenes.length ? `Scenes in the working script: ${scenes.map(s => `${s.number}. ${s.title}`).join('; ')}.` : '',
     rules.depiction_notes.length ? `Depiction rules: ${rules.depiction_notes.join(' ')}` : '',
     `A fixed rule you never break: ${RECITATION_RULE} Never write out Quran verses for recitation, in Arabic or in translation. Refer to a verse by its reference (for example 18:10); a person records or imports the recitation.`,

@@ -8,7 +8,7 @@ import { asksForRecitation, MUSIC_LABEL, RECITATION_RULE, type RuleSet } from '.
 import type { Sql } from './context';
 import { loadRules, recordLlmCall } from './jobs';
 import type { Provider } from './providers/types';
-import { missingRecitations } from './queries';
+import { memoryForPrompt, missingRecitations } from './queries';
 
 const KEYWORDS: [ThreadType, RegExp][] = [
   ['research', /\b(sources?|verse map|fact[- ]?check|check (the )?(script|narration|lines)|citations?)\b/i],
@@ -190,10 +190,12 @@ async function askModel(sql: Sql, llm: Provider<'llm'>, projectId: string, userI
     SELECT author_kind, body FROM coordinator_messages WHERE project_id = ${projectId} ORDER BY created_at DESC, id DESC LIMIT 9`;
   const history = recent.reverse().slice(0, -1) // the last one is the message being answered
     .map(m => `${m.author_kind === 'user' ? 'Creator' : 'Coordinator'}: ${m.body.slice(0, 600)}`).join('\n');
+  const memory = await memoryForPrompt(sql, projectId);
   const system = [
     `You are the coordinator of the story project "${p.name}" in Noor, a desktop app where a creator makes a story with AI agents. You talk with the creator in the project chat and start threads. Each thread is one piece of work that an agent does.`,
     p.description && `About the project: ${p.description}`,
     p.instructions && `The creator's instructions for this project:\n${p.instructions.slice(0, 4000)}`,
+    memory,
     `Thread types: script (outline, narration, dialogue, rewrites), research (sources and fact checks), cast_style (characters, style frames), storyboard (shots, keyframes, stills),${VIDEO_ENABLED ? ' animation (image to video, motion),' : ''} voice (narration and dialogue voices), sound (ambience, sound effects), music (score), localization (translation, subtitles, dubs), edit (assembly, render), continuity, revision, general.`,
     !VIDEO_ENABLED && `${VIDEO_COMING_SOON} Never start animation or motion threads; if the creator asks for video or animation, say it is coming soon. Stills get a slow camera move in the edit.`,
     `Project rules: music is ${MUSIC_LABEL[rules.music].toLowerCase()}; source review is ${rules.source_review.enabled ? 'on' : 'off'}.${rules.depiction_notes.length ? ` Depiction: ${rules.depiction_notes.join(' ')}` : ''}`,
