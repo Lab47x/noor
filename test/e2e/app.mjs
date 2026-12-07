@@ -158,7 +158,7 @@ await step('render a story to MP4, WAV and subtitles with the FFmpeg the app shi
   if (await row.locator('.render-err').count()) throw new Error(`render failed: ${await row.locator('.render-err').textContent()}`);
   // The packaged app must use the system's own H.264 encoder.
   if (executablePath && process.platform === 'darwin' && !/VideoToolbox/.test(meta)) throw new Error(`not encoded with VideoToolbox: ${meta}`);
-  if (executablePath && process.platform === 'win32' && !/H\.264/.test(meta)) throw new Error(`not encoded as H.264: ${meta}`);
+  if (executablePath && process.platform === 'win32' && !/Media Foundation/.test(meta)) throw new Error(`not encoded with Media Foundation: ${meta}`);
   const files = fs.readdirSync(library, { recursive: true }).map(String);
   if (!files.some(f => /render[\\/][^\\/]+\.mp4$/.test(f))) throw new Error(`no MP4 in ${library}`);
   await page.screenshot({ path: `${OUT}/app-02c-render.png` });

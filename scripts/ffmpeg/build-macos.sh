@@ -1,19 +1,18 @@
 #!/usr/bin/env bash
 # Builds the FFmpeg that the macOS app ships: LGPL only (no x264 or other GPL parts), with Apple's own
 # VideoToolbox H.264 encoder and AudioToolbox, for Apple silicon and Intel, joined into one universal binary.
+# The source is FFmpeg's signed release (see source.sh); the build stops if the signature does not check out.
 # Output: vendor/ffmpeg/ffmpeg, plus its licence and the exact source and options, as the LGPL asks.
-# Usage: scripts/ffmpeg/build-macos.sh   (needs Xcode command line tools; nasm for the Intel half)
+# Usage: scripts/ffmpeg/build-macos.sh   (needs Xcode command line tools, gnupg, and nasm for the Intel half)
 set -euo pipefail
-VERSION="${FFMPEG_VERSION:-8.1}"
-ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$HERE/../.." && pwd)"
+source "$HERE/source.sh"
 OUT="$ROOT/vendor/ffmpeg"
 WORK="${RUNNER_TEMP:-/tmp}/ffmpeg-build"
-mkdir -p "$WORK" "$OUT"
+rm -rf "$OUT" && mkdir -p "$WORK" "$OUT"
+fetch_source "$WORK"
 cd "$WORK"
-if [ ! -d "ffmpeg-$VERSION" ]; then
-  curl -fsSL "https://ffmpeg.org/releases/ffmpeg-$VERSION.tar.xz" -o "ffmpeg-$VERSION.tar.xz"
-  tar xf "ffmpeg-$VERSION.tar.xz"
-fi
 OPTIONS=(
   --disable-gpl --disable-nonfree --disable-autodetect
   --enable-static --disable-shared --disable-doc --disable-debug --disable-ffplay --disable-ffprobe --disable-network
@@ -36,6 +35,7 @@ cp "ffmpeg-$VERSION/COPYING.LGPLv2.1" "$OUT/COPYING.LGPLv2.1"
 cat > "$OUT/README.txt" <<TXT
 FFmpeg $VERSION (https://ffmpeg.org), licensed under the GNU LGPL version 2.1 or later (COPYING.LGPLv2.1).
 Noor runs it as a separate program to render stories. Source: https://ffmpeg.org/releases/ffmpeg-$VERSION.tar.xz
+(signature checked against FFmpeg's release signing key $FFMPEG_KEY_FPR)
 Built with: ${OPTIONS[*]} (arm64 and x86_64, joined with lipo)
 TXT
 "$OUT/ffmpeg" -hide_banner -version | head -1

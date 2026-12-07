@@ -62,10 +62,10 @@ Set `TEST_DATABASE_URL` to run `npm test` against another local Postgres instead
 
 The app ships its own FFmpeg in `Resources/ffmpeg` (passed to the backend as `NOOR_FFMPEG`): an LGPL build, with no x264 or other GPL parts, that encodes H.264 with the system's own encoder (VideoToolbox on a Mac, Media Foundation on Windows). CI makes it before packaging, into `vendor/ffmpeg` (not committed):
 
-- macOS: `scripts/ffmpeg/build-macos.sh` builds FFmpeg from source for Apple silicon and Intel and joins them into one universal binary (needs `nasm`).
-- Windows: `scripts/ffmpeg/fetch-windows.sh` takes BtbN's LGPL build.
+- macOS: `scripts/ffmpeg/build-macos.sh` builds it for Apple silicon and Intel and joins them into one universal binary (needs `nasm` and `gnupg`).
+- Windows: `scripts/ffmpeg/build-windows.sh` builds one static `ffmpeg.exe` with MSYS2's UCRT64 compiler (CI sets MSYS2 up).
 
-Each writes the licence and the exact source next to the binary. In development, and in a build without `vendor/ffmpeg`, Noor uses the `ffmpeg` on the PATH. The renderer picks the first video encoder that works on the computer (`h264_videotoolbox`, `h264_mf`, `libx264`, `libopenh264`, then `mpeg4`).
+Both build the same FFmpeg release from source (`scripts/ffmpeg/source.sh` names the version). The source is used only if FFmpeg's release signing key signed it: the key's fingerprint is pinned in that file, so a changed tarball, signature or key stops the build. Each writes the licence and the exact source next to the binary. In development, and in a build without `vendor/ffmpeg`, Noor uses the `ffmpeg` on the PATH. The renderer picks the first video encoder that works on the computer (`h264_videotoolbox`, `h264_mf`, `libx264`, `libopenh264`, then `mpeg4`).
 
 ## Build installers
 
