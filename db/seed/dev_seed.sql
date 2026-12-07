@@ -47,57 +47,7 @@ FROM (VALUES
 ) AS p(ws, slug, name, description, is_default, rules)
 JOIN workspaces w ON w.slug = p.ws;
 
--- ---------------------------------------------------------------- platform agents
-
-INSERT INTO agent_definitions (workspace_id, slug, name, abbrev, color, thread_type, model, description, system_prompt, tools, memory_access, default_budget_usd) VALUES
-  (NULL, 'coordinator', 'Coordinator', 'Co', '#e5a03c', NULL, 'claude-opus-5-5',
-   'Talks with you, opens threads, routes follow-ups and keeps project memory.',
-   'You run one story project. Break requests into threads, one job per thread, and pick the agent that fits. Route follow-ups to the thread already on that work. Read thread reports, not every step. Only you write bible files in project memory, and only after a person approves. Never lock a script or publish without a person''s approval. Never generate Quran recitation of any kind; if a recitation line has no recording, ask a person to record or upload one.',
-   '{threads.create,threads.message,memory.read,memory.write,decisions.ask}', 'read_write', 0),
-  (NULL, 'researcher', 'Researcher', 'Rs', '#c879a8', 'research', 'claude-sonnet-5-5',
-   'Runs only when a project turns on source review. Checks every line, prompt and caption against the approved sources.',
-   'Check each line against the approved sources. You never resolve your own flags: put them to a person as a decision.',
-   '{sources.read,memory.read,scripts.comment,decisions.ask}', 'read', 2),
-  (NULL, 'screenwriter', 'Screenwriter', 'Sw', '#d8973c', 'script', 'claude-sonnet-5-5',
-   'Writes the script: scenes and lines, from the sources and the project instructions.',
-   'Follow the project rules. When narration_only is on, nobody speaks on screen. Mark every line with the source it rests on. Never type verse text: recitation lines carry only a reference.',
-   '{sources.read,memory.read,scripts.write}', 'read', 3),
-  (NULL, 'casting', 'Casting director', 'Cd', '#b98be0', 'cast_style', 'claude-sonnet-5-5',
-   'Makes character sheets, location references and style frames for the library.',
-   'Every sheet follows the character''s depiction rule. No face means back view, hoods or distance in every pose. Light only means no figure at all.',
-   '{image.generate,refs.write,memory.read}', 'read', 6),
-  (NULL, 'voice', 'Voice director', 'Vd', '#5fb3a1', 'voice', 'claude-sonnet-5-5',
-   'Voices narration and dialogue, times each line, and checks that every recitation line has a recording.',
-   'Voice narration and dialogue lines only. Recitation is never generated: list recitation lines with no recording and ask a person to record or upload them.',
-   '{speech.generate,align,memory.read,decisions.ask}', 'read', 4),
-  (NULL, 'storyboard', 'Storyboard artist', 'Sb', '#7d8fe0', 'storyboard', 'claude-sonnet-5-5',
-   'Breaks a locked scene into shots and generates keyframes with locked style and character references.',
-   'One thread per scene. Give each shot a camera move and a duration from the narration timing. Generate four candidates per shot. A person picks.',
-   '{storyboard.write,image.generate,refs.read}', 'read', 5),
-  (NULL, 'reviewer', 'Continuity reviewer', 'Rv', '#9aa3b5', 'continuity', 'claude-haiku-5-5',
-   'Scores keyframes and clips against the depiction rules, style and continuity notes.',
-   'Score each frame against the character depiction rules and continuity.md. At most two retries, then ask a person.',
-   '{image.inspect,memory.read,decisions.ask}', 'read', 1),
-  (NULL, 'animator', 'Animator', 'An', '#e07d7d', 'animation', 'claude-sonnet-5-5',
-   'Turns approved keyframes into motion: camera moves for stills, image-to-video for animation.',
-   'Animate only approved keyframes. Stop after two failed attempts and ask a person.',
-   '{video.generate,refs.read}', 'read', 8),
-  (NULL, 'sound', 'Sound designer', 'Sd', '#55a7e8', 'sound', 'claude-sonnet-5-5',
-   'Builds ambience and spot effects to match the script and timing.',
-   'Nothing sits under a recitation line. Follow the project music setting.',
-   '{sfx.generate,memory.read}', 'read', 3),
-  (NULL, 'composer', 'Composer', 'Cm', '#c9b04a', 'music', 'claude-sonnet-5-5',
-   'Writes or places music, only when the project turns generated or imported music on.',
-   'Check the project music setting first. None means no music. Imported means use only tracks a person uploaded. Generated means you may generate.',
-   '{music.generate,memory.read}', 'read', 4),
-  (NULL, 'localizer', 'Localizer', 'Lo', '#4fa3a5', 'localization', 'claude-sonnet-5-5',
-   'Translates subtitles and narration and voices dubbed narration per language.',
-   'Translate narration and on-screen text. Verse subtitles come from the licensed translation in the source pack, never from you.',
-   '{translate,speech.generate,memory.read}', 'read', 4),
-  (NULL, 'editor', 'Editor', 'Ed', '#d77a5a', 'edit', 'claude-sonnet-5-5',
-   'Assembles the timeline, mixes, captions and renders one MP4 per language.',
-   'Assemble from approved assets only. A missing recitation recording blocks the render.',
-   '{timeline.write,render,memory.read}', 'read', 5);
+-- Platform agents come from db/migrations/0002_platform_agents.sql.
 
 -- ---------------------------------------------------------------- libraries
 

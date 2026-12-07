@@ -78,7 +78,8 @@ export const stubSfx: Provider<'sfx'> = {
   estimate: () => 0.02,
   async run(r) {
     const ms = Math.min(r.durationMs, 30000);
-    return ok([{ kind: 'audio_sfx', role: 'ambience', mime: 'audio/wav', ext: 'wav', body: noiseBed(ms, hash(r.prompt) % 97), durationMs: ms, meta: { stub: true } }], 0.02);
+    return ok([{ kind: 'audio_sfx', role: r.loop === false || (r.loop === undefined && ms <= 6000) ? 'effect' : 'ambience', mime: 'audio/wav', ext: 'wav',
+      body: noiseBed(ms, hash(r.prompt) % 97), durationMs: ms, meta: { stub: true, loop: !!r.loop } }], 0.02);
   },
 };
 

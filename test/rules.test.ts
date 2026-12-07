@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseThreadRef, uiState } from '../src/shared/domain';
+import { modeComingSoon, parseThreadRef, threadTypeComingSoon, uiState } from '../src/shared/domain';
 import { PRESET_TEMPLATES, RuleOverridesSchema, asksForRecitation, checkJobPolicy, effectiveRules, type RuleSet } from '../src/shared/rules';
 
 const open: RuleSet = PRESET_TEMPLATES.find(p => p.slug === 'open-fiction')!.rules;
@@ -89,5 +89,23 @@ describe('helpers', () => {
     expect(uiState('waiting_on_you')).toBe('input');
     expect(uiState('queued', true)).toBe('blocked');
     expect(uiState('resolved')).toBe('done');
+  });
+});
+
+describe('video generation (coming soon)', () => {
+  it('refuses video jobs while video is off, with a plain message', () => {
+    const r = checkJobPolicy({ capability: 'video', rules: open, prompt: 'Slow push in on the harbour' });
+    expect(r.ok).toBe(false);
+    if (!r.ok) { expect(r.code).toBe('coming_soon'); expect(r.message).toMatch(/coming soon/i); }
+    expect(checkJobPolicy({ capability: 'image', rules: open, prompt: 'The harbour at dawn' }).ok).toBe(true);
+  });
+
+  it('marks animation modes and motion threads as coming soon, never stills', () => {
+    expect(modeComingSoon('animation')).toBe(true);
+    expect(modeComingSoon('hybrid')).toBe(true);
+    expect(modeComingSoon('stills_audio')).toBe(false);
+    expect(threadTypeComingSoon('animation')).toBe(true);
+    expect(threadTypeComingSoon('motion')).toBe(true);
+    expect(threadTypeComingSoon('storyboard')).toBe(false);
   });
 });

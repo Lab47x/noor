@@ -5,11 +5,12 @@ import { RECITATION_RULE } from '../../shared/rules';
 import { dbRuleError, fail, json, projectAccess, workspaceAccess, type AppEnv } from '../context';
 import { runJob } from '../jobs';
 import { providerStatus } from '../providers/registry';
+import { workspaceSettings } from './mediaProviders';
 
 export const media = new Hono<AppEnv>();
 
-const MAX_RECORDING_BYTES = 50 * 1024 * 1024;
-const AUDIO_TYPES = /^audio\/(webm|ogg|mpeg|mp3|mp4|aac|wav|x-wav|wave|flac|x-m4a|m4a)(;.*)?$/;
+export const MAX_RECORDING_BYTES = 50 * 1024 * 1024;
+export const AUDIO_TYPES = /^audio\/(webm|ogg|mpeg|mp3|mp4|aac|wav|x-wav|wave|flac|x-m4a|m4a)(;.*)?$/;
 
 /**
  * Attach a recitation recording to a recitation line. This is the only way recitation audio enters Noor:
@@ -104,16 +105,26 @@ media.get('/assets/:id/file', async c => {
   if (!a) fail(404, 'Asset not found');
   await workspaceAccess(c, a.workspace_id);
   if (!a.r2_key) fail(404, 'This asset has no stored file');
-  const obj = await c.env.MEDIA.get(a.r2_key!);
+  // Video players ask for parts of a file (Range: bytes=start-end) to seek.
+  const m = /^bytes=(\d+)-(\d*)$/.exec(c.req.header('range') || '');
+  const range = m ? { offset: Number(m[1]), length: m[2] ? Number(m[2]) - Number(m[1]) + 1 : undefined } : undefined;
+  const obj = await c.env.MEDIA.get(a.r2_key!, range && (range.length === undefined || range.length > 0) ? { range } : undefined);
   if (!obj) fail(404, 'The file is missing from storage (seed data has metadata only)');
-  return new Response(obj!.body, {
-    headers: {
-      'content-type': obj!.httpMetadata?.contentType || a.mime_type || 'application/octet-stream',
-      'cache-control': 'private, max-age=3600',
-      'x-content-type-options': 'nosniff',
-      'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
-    },
-  });
+  const headers: Record<string, string> = {
+    'content-type': obj!.httpMetadata?.contentType || a.mime_type || 'application/octet-stream',
+    'cache-control': 'private, max-age=3600',
+    'x-content-type-options': 'nosniff',
+    'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+    'accept-ranges': 'bytes',
+  };
+  if (obj!.range) {
+    const { offset, length } = obj!.range;
+    headers['content-range'] = `bytes ${offset}-${offset + length - 1}/${obj!.size}`;
+    headers['content-length'] = String(length);
+    return new Response(obj!.body, { status: 206, headers });
+  }
+  if (obj!.size) headers['content-length'] = String(obj!.size);
+  return new Response(obj!.body, { headers });
 });
 
 const JobBody = z.object({
@@ -158,4 +169,10 @@ media.post('/jobs', async c => {
   }
 });
 
-media.get('/providers', c => c.json({ providers: providerStatus(c.env), recitation_rule: RECITATION_RULE }));
+/** Which provider each job type would use: this computer's keys plus, with ?ws=, that workspace's choices. */
+media.get('/providers', async c => {
+  const ref = c.req.query('ws');
+  const settings = ref ? (await workspaceSettings(c, ref)).settings : undefined;
+  await c.env.MEDIA_KEYS?.whenReady();
+  return c.json({ providers: providerStatus(c.env, settings), recitation_rule: RECITATION_RULE });
+});

@@ -12,3 +12,4 @@ dist-server/
 dist-electron/
 release/
 .noor-dev/
+vendor/

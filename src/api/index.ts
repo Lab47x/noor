@@ -5,7 +5,12 @@ import { AccountError } from './accounts';
 import { dbRuleError, withDb, withUser, type AppEnv } from './context';
 import { accounts } from './routes/accounts';
 import { media } from './routes/media';
+import { mediaProviders } from './routes/mediaProviders';
 import { projects } from './routes/projects';
+import { script } from './routes/script';
+import { sound } from './routes/sound';
+import { renders } from './routes/renders';
+import { setup, workspaceCreate } from './routes/setup';
 import { threads } from './routes/threads';
 import { workspaces } from './routes/workspaces';
 
@@ -13,12 +18,20 @@ export const app = new Hono<AppEnv>().basePath('/api');
 
 app.get('/health', c => c.json({ ok: true, service: 'noor', time: new Date().toISOString() }));
 
+// First run happens before there is a user, so its routes answer before withUser runs.
+app.route('/', setup);
+
 app.use('*', withDb, withUser);
+app.route('/', workspaceCreate);
 app.route('/', workspaces);
 app.route('/', projects);
+app.route('/', script);
+app.route('/', sound);
+app.route('/', renders);
 app.route('/', threads);
 app.route('/', media);
 app.route('/', accounts);
+app.route('/', mediaProviders);
 
 app.notFound(c => c.json({ error: 'Not found' }, 404));
 

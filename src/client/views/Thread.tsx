@@ -47,7 +47,7 @@ function ThreadPage({ t }: { t: ThreadDetail }) {
     finally { setBusy(''); }
   };
   const transition = (action: string, note?: string) => act(action, () => post(`/api/threads/${t.id}/transition`, { action, note }));
-  const run = () => act('run', () => post(`/api/threads/${t.id}/run`), `${t.ref} ran one pass with the stub providers`);
+  const run = () => act('run', () => post(`/api/threads/${t.id}/run`), `${t.ref} ran one pass`);
   const send = () => {
     const body = msg.trim(); if (!body) return;
     act('send', () => post(`/api/threads/${t.id}/messages`, { body }).then(() => setMsg('')));
@@ -63,7 +63,7 @@ function ThreadPage({ t }: { t: ThreadDetail }) {
   const controls = canEdit && (
     <>
       {['queued', 'working', 'failed', 'waiting_on_you'].includes(t.status) && !pending.length && !t.blocked &&
-        <button className="btn sm pri" disabled={!!busy} onClick={run} title="Run one pass of this thread with the stub providers"><Icon name="play" sm />{busy === 'run' ? 'Running…' : 'Run'}</button>}
+        <button className="btn sm pri" disabled={!!busy} onClick={run} title="Run one pass of this thread with the providers in Settings, Media providers"><Icon name="play" sm />{busy === 'run' ? 'Running…' : 'Run'}</button>}
       {(t.status === 'working' || t.status === 'queued') && <button className="btn sm" disabled={!!busy} onClick={() => transition('pause')}><Icon name="pause" sm />Pause</button>}
       {t.status === 'idle' && <button className="btn sm" disabled={!!busy} onClick={() => transition('resume')}><Icon name="play" sm />Resume</button>}
       {t.status === 'resolved' && <button className="btn sm" disabled={!!busy} onClick={() => transition('reopen')}><Icon name="rotate-ccw" sm />Reopen</button>}
@@ -92,7 +92,7 @@ function ThreadPage({ t }: { t: ThreadDetail }) {
               <div className="approve" style={{ borderColor: 'var(--line)', background: 'var(--bg-raised)', marginTop: 14 }}>
                 <StateIcon state={s} />
                 <div className="grow"><b style={{ fontWeight: 500 }}>{t.wait_reason || (s === 'blocked' ? `Waits on ${t.depends_on.filter(d => d.status !== 'resolved').map(d => d.ref).join(', ')}` : s === 'queued' ? 'Queued' : 'Idle')}</b>
-                  <div className="dim" style={{ fontSize: 12.5 }}>{s === 'blocked' ? 'It can start once the threads it depends on are resolved.' : 'Until real agents are connected, press Run to do one pass with stub providers.'}</div></div>
+                  <div className="dim" style={{ fontSize: 12.5 }}>{s === 'blocked' ? 'It can start once the threads it depends on are resolved.' : 'Press Run to do one pass. Media comes from Settings, Media providers, or placeholders when no key is set.'}</div></div>
               </div>
             )}
             {t.checklist.length > 0 && (

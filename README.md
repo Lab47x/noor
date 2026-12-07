@@ -6,6 +6,8 @@ Everything a creator makes stays on their computer: the database lives in the ap
 
 ## What works now
 
+- **First run.** A new install starts empty. The welcome screen asks for your name and your first workspace, and can add the sample projects to look around in. There is no account: the person at this computer owns everything. More workspaces come from the workspace menu, each with the built-in rule presets.
+- **Video generation: coming soon.** The offline launch makes still images with narration and sound. Everything built for video stays in the code and shows as Coming soon: the Video generation page, the Animation and Hybrid project modes, motion and animation threads, the Animator agent. The API refuses to start any of it, and `VIDEO_ENABLED` in `src/shared/domain.ts` turns it all back on.
 - **Workspaces and projects.** Projects pick a rule preset and can override it. Each project has a coordinator chat, threads, a script, a storyboard, memory files and rules.
 - **Threads.** Status, checklist, event feed, outputs, decision cards, dependencies, review (approve or ask for changes), pause and resume. Follow-ups in the project chat go to the open thread already on that work.
 - **Decisions.** A script-lock approval locks the script, and every answer is written to the project's `decisions.md`.
@@ -13,9 +15,13 @@ Everything a creator makes stays on their computer: the database lives in the ap
 - **One fixed rule.** AI never generates Quran recitation. Recitation lines take only a recording a person makes in the app or imports with a credit. The coordinator refuses such requests, the job layer refuses speech and music jobs on recitation lines, the database rejects generated recitation assets, and a render is blocked while any recitation line has no recording.
 - **Job layer.** Every provider call goes through a policy check, then budget checks for the thread and the project, then the provider. Outputs are stored as files in the library folder and as assets with provenance (provider, model, prompt, cost, thread).
 - **Accounts (Settings, Accounts).** Connect the model the coordinator and agents write with: Claude Code on this computer, an Anthropic API key, Continue with ChatGPT, or an OpenAI API key. With one connected, the coordinator answers in the project chat and starts the threads it picks (the project rules still decide what may start), and text threads (script, research, revisions) produce a real draft. Without one it runs offline, routing by keyword.
-- **Stub providers.** Until their keys are added, image, video, speech, sound, music and render providers return placeholders, so the full loop runs end to end. Press **Run** in a thread to do one pass.
+- **Media providers (Settings, Media providers).** The creator's own keys make the media: Google Gemini or OpenAI for images, ElevenLabs for narration, scene ambience and spot effects. Each workspace picks a model per kind of media (or Automatic, or free placeholders), the narrator voice from the creator's ElevenLabs account, and how many image candidates to draw per shot (two by default). Storyboard threads send each shot's cast reference images and depiction rules with the prompt, at the project's frame. Voice threads narrate with the lines before and after for continuous delivery and keep word timings. Sound threads make a looping 30-second ambience bed per scene plus a spot effect for each sound cue (a cup set down, footsteps, a door).
+- **Script to scenes.** On a project's Script tab, write or paste a script and press **Break into scenes**. With a model connected, the model breaks it down, keeping the creator's words, and plans the shots; without one, Noor reads the script's layout (`## Scene` or `INT. PLACE - TIME` headings, `NAME: line` dialogue, `AMBIENCE:` for the scene's sound bed, `[SFX: ...]` for spot effects, `RECITATION (18:25)` for recitation a person records, `[MUSIC: ...]`, `[ON SCREEN: ...]`) and plans about one shot per 8 seconds of narration. Each import is a new script version; earlier versions and their shots stay in the history. Lines can be edited, added and deleted by hand (changing a voiced line sets its old voice aside), **Edit as text** imports an edited copy as the next version, a scene's ambience can be edited even after the script is locked, and a shot's prompt can be edited and drawn again from the Storyboard.
+- **Sound design and Play scene.** Each scene has an ambience bed that loops under it (made from the scene's ambience, or imported), and each sound cue line has its spot effect, placed where the next line starts and moved earlier or later by its offset. **Play scene** on the Storyboard (or **Play** next to a scene on the Script tab) plays the scene the way the render will: the narration sets the clock (voiced lengths, or an estimate from the word count until a line is voiced, with 0.4 s of air between lines), each shot holds at least 3 s with a slow camera move, subtitles show the line being spoken, and ambience and music dip under speech. Levels per layer (narration, recitation, ambience, effects, music, and the dip) change live and **Save levels** keeps them on the project's timeline; each scene's ambience and each cue have their own level too. Every sound can be made again, imported (your own recording, or a library sound with its credit), or switched back to an earlier version. The timeline is built in `src/api/timeline.ts` and the rules are in `src/shared/timeline.ts`.
+- **Render.** **Render** (in the project header) makes the finished story on this computer with FFmpeg: the MP4 (1080p at 30 fps in the project's frame, each shot's image with its slow camera move, the mix in AAC and the subtitles as a track), the WAV mix brought to -14 LUFS (two-pass loudness normalisation, -1.5 dB true peak) and the SRT subtitles. It lays everything out exactly as Play scene plays it (`src/api/renderPlan.ts` from the same timeline; the mix in `src/api/mix.ts`; FFmpeg in `src/server/render.ts`). Renders run in the background, one at a time; the Overview shows the progress, then **Watch**, **Save MP4**, **Save WAV mix** and **Save subtitles** (the desktop app asks where to save, starting in Documents/Noor/Renders). A missing recitation recording still blocks the render.
+- **Placeholders.** Without a key (or when a workspace picks placeholders), image, speech, sound, music and render jobs return placeholders, so the full loop runs end to end and each thread says why. Press **Run** in a thread to do one pass.
 
-On first launch the database starts with the sample workspaces from the first build. Not built yet: creating your own workspace, real multi-step agents and media providers, the timeline player, renders to MP4, code signing and auto-update.
+Not built yet: dubbed and subtitled versions in other languages, burned-in on-screen text, real multi-step agents, code signing and auto-update.
 
 ## How the app is put together
 
@@ -34,6 +40,7 @@ You need Node 22 or later. No database install is needed.
 npm install
 npm run dev          # backend on 127.0.0.1:8787 and the app on http://127.0.0.1:5173
 npm run dev:reset    # the same, starting again from the sample data
+npm run dev:fresh    # the same, starting again from an empty database (the first-run screen)
 npm run app          # build, then open the desktop app
 ```
 
@@ -49,7 +56,16 @@ npm run test:e2e     # browser smoke test with Playwright; screenshots in test-o
 npm run build && npm run test:app   # the desktop app itself (on Linux without a display: xvfb-run -a node test/e2e/app.mjs)
 ```
 
-Set `TEST_DATABASE_URL` to run `npm test` against another local Postgres instead.
+Set `TEST_DATABASE_URL` to run `npm test` against another local Postgres instead. The render test runs a real render when `ffmpeg` is on the PATH and is skipped otherwise.
+
+## FFmpeg
+
+The app ships its own FFmpeg in `Resources/ffmpeg` (passed to the backend as `NOOR_FFMPEG`): an LGPL build, with no x264 or other GPL parts, that encodes H.264 with the system's own encoder (VideoToolbox on a Mac, Media Foundation on Windows). CI makes it before packaging, into `vendor/ffmpeg` (not committed):
+
+- macOS: `scripts/ffmpeg/build-macos.sh` builds it for Apple silicon and Intel and joins them into one universal binary (needs `nasm` and `gnupg`).
+- Windows: `scripts/ffmpeg/build-windows.sh` builds one static `ffmpeg.exe` with MSYS2's UCRT64 compiler (CI sets MSYS2 up).
+
+Both build the same FFmpeg release from source (`scripts/ffmpeg/source.sh` names the version). The source is used only if FFmpeg's release signing key signed it: the key's fingerprint is pinned in that file, so a changed tarball, signature or key stops the build. Each writes the licence and the exact source next to the binary. In development, and in a build without `vendor/ffmpeg`, Noor uses the `ffmpeg` on the PATH. The renderer picks the first video encoder that works on the computer (`h264_videotoolbox`, `h264_mf`, `libx264`, `libopenh264`, then `mpeg4`).
 
 ## Build installers
 
@@ -79,18 +95,29 @@ Settings, Accounts (`src/server/accounts`) has four connections. The first one c
 
 Keys and sign-in tokens are sealed (AES-256-GCM) in `secrets.json` in the app's user data folder. The sealing key is kept by the system keychain through Electron's `safeStorage` (Keychain on macOS, DPAPI on Windows) and reaches the backend over its private message port, never the environment, so programs the backend starts (such as Claude Code) never see it. `npm run dev` uses a development key file in `.noor-dev/` instead.
 
-Image, video and voice providers each sit behind `src/api/providers/types.ts`; add a real one in `registry.ts`.
+## Media providers
+
+Settings, Media providers (`src/server/media.ts`) keeps two keys of its own, sealed the same way: Google Gemini (checked by listing one model) and ElevenLabs (checked by reading the plan; a key limited to some permissions is checked by listing voices). OpenAI images use the OpenAI API key from Settings, Accounts; a ChatGPT sign-in cannot make images. Checks and the voice list are kept in `media.json`. Each workspace's choices live in `workspaces.default_models.media`.
+
+| Kind | Provider and API | Models offered | List price (Dec 2026) |
+| --- | --- | --- | --- |
+| Images | Gemini Interactions API (`POST /v1beta/interactions`, up to 14 reference images) | Nano Banana 2.1 (default), Nano Banana 2 Lite, Nano Banana Pro | $0.034 to $0.134 an image |
+| Images | OpenAI Image API (`/v1/images/generations`, `/v1/images/edits` with references) | GPT Image 2.6 Flare, Sunburst | about $0.04 to $0.05 an image |
+| Narration | ElevenLabs text to speech with timestamps | v4 (default), v4 Turbo, v3, Multilingual v2, Flash v2.5 | $0.04 to $0.08 per 1,000 characters |
+| Ambience and effects | ElevenLabs Sound Effects (`/v1/sound-generation`, looping beds) | Sound Effects v3 | $0.12 a minute |
+
+Every provider sits behind `src/api/providers/types.ts` and `registry.ts` picks one per job. OpenAI's `/v1/audio/speech` models are not used: they shut down on 2027-01-06. Tests run all three against local fakes (`test/fakes.ts`).
 
 ## Layout
 
 ```
 electron/             Electron main process
-src/server/           desktop backend: database, media files, HTTP and launch secret, accounts and secrets
+src/server/           desktop backend: database, media files, HTTP and launch secret, accounts, media keys and secrets
 src/api/              Hono API, job layer, coordinator, thread runner, providers
 src/shared/           domain constants, rules and the job policy (used by the API and the app)
 src/client/           React app: shell, views, design system
-db/migrations/        schema, triggers and guards
-db/seed/              sample data (three example projects across two workspaces)
+db/migrations/        schema, triggers and guards, and the platform agents
+db/seed/              sample data (three example projects across two workspaces), offered on first run
 build/                app icon and macOS entitlements
 scripts/              build, dev server, SQL helpers
 test/                 vitest tests, browser and desktop smoke tests

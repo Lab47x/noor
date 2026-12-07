@@ -3,7 +3,8 @@ import { useWs } from '../App';
 import { AgentAvatar, Empty, ErrorBox, Header, Icon, Loading, Modal } from '../components/ui';
 import { useApi } from '../lib/api';
 import { usd } from '../lib/format';
-import { THREAD_TYPE_LABEL, type ThreadType } from '../../shared/domain';
+import { Link, href } from '../lib/router';
+import { COMING_SOON, THREAD_TYPE_LABEL, VIDEO_COMING_SOON, threadTypeComingSoon, type ThreadType } from '../../shared/domain';
 
 interface Agent {
   id: string; slug: string; name: string; abbrev: string; color: string; thread_type: ThreadType | null; description: string; system_prompt: string;
@@ -13,13 +14,13 @@ interface Agent {
 export function AgentsView() {
   const { ws } = useWs();
   const { data, error } = useApi<Agent[]>(`/api/workspaces/${ws.slug}/agents`);
-  const providers = useApi<{ providers: { capability: string; provider: string; model: string; stub: boolean }[] }>('/api/providers');
+  const providers = useApi<{ providers: { capability: string; provider: string; model: string; stub: boolean; coming_soon?: boolean }[] }>(`/api/providers?ws=${ws.slug}`);
   const [open, setOpen] = useState<Agent | null>(null);
-  const stubs = (providers.data?.providers || []).filter(p => p.stub);
+  const stubs = (providers.data?.providers || []).filter(p => p.stub && !p.coming_soon);
   return (
     <>
       <Header crumbs={['Agents']} />
-      {stubs.length > 0 && <div className="subbar"><Icon name="triangle-alert" sm /><span className="dim" style={{ fontSize: 12.5 }}>Stub providers for {stubs.map(s => s.capability).join(', ')}. Agents run end to end with placeholder media until provider keys are added.</span></div>}
+      {stubs.length > 0 && <div className="subbar"><Icon name="triangle-alert" sm /><span className="dim" style={{ fontSize: 12.5 }}>Placeholders for {stubs.map(s => s.capability).join(', ')}. Agents run end to end with placeholder media until keys are added in <Link to={href.page(ws.slug, 'settings/media')}>Settings, Media providers</Link>.</span></div>}
       <div className="body">
         {error ? <ErrorBox error={error} /> : !data ? <Loading /> : !data.length ? <Empty>No agents.</Empty> : (
           <table className="tbl">
@@ -27,7 +28,7 @@ export function AgentsView() {
             <tbody>
               {data.map(a => (
                 <tr key={a.id} className="r" data-nav="" onClick={() => setOpen(a)}>
-                  <td><span className="pn"><AgentAvatar abbrev={a.abbrev} color={a.color} name={a.name} />{a.name}{!a.platform && <span className="chip">Custom</span>}</span></td>
+                  <td><span className="pn"><AgentAvatar abbrev={a.abbrev} color={a.color} name={a.name} />{a.name}{!a.platform && <span className="chip">Custom</span>}{a.thread_type && threadTypeComingSoon(a.thread_type) && <span className="soon" title={VIDEO_COMING_SOON}>{COMING_SOON}</span>}</span></td>
                   <td className="dim">{a.thread_type ? THREAD_TYPE_LABEL[a.thread_type] : 'The project chat'}</td>
                   <td className="dim mono hide-sm" style={{ fontSize: 12 }}>{a.model}</td>
                   <td className="dim hide-sm">{a.memory_access === 'read_write' ? 'Reads and writes (after approval)' : a.memory_access === 'read' ? 'Reads' : 'None'}</td>
@@ -42,6 +43,7 @@ export function AgentsView() {
       {open && (
         <Modal title={<span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}><AgentAvatar abbrev={open.abbrev} color={open.color} name={open.name} lg />{open.name}</span>} onClose={() => setOpen(null)} wide>
           <p style={{ marginTop: 0 }}>{open.description}</p>
+          {open.thread_type && threadTypeComingSoon(open.thread_type) && <div className="flag" style={{ marginBottom: 12 }}><Icon name="clapperboard" sm /><div>{VIDEO_COMING_SOON}</div></div>}
           <div className="prop-row"><span className="chip mono">{open.model}</span>{open.thread_type && <span className="chip">{THREAD_TYPE_LABEL[open.thread_type]}</span>}<span className="chip">Budget {usd(open.default_budget_usd)} a thread</span></div>
           <h2 className="t2" style={{ fontSize: 13 }}>Instructions</h2>
           <div className="outdoc"><pre style={{ whiteSpace: 'pre-wrap', fontSize: 13 }}>{open.system_prompt}</pre></div>

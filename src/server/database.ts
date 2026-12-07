@@ -23,6 +23,8 @@ export interface Database {
   sql: Sql;
   /** The socket or pipe postgres.js connects to. */
   socket: string;
+  /** Runs a .sql file in one transaction (the sample workspaces, added on first run). */
+  runFile(file: string): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -41,6 +43,10 @@ export async function openDatabase(o: DatabaseOptions): Promise<Database> {
   return {
     sql,
     socket,
+    async runFile(file) {
+      const text = fs.readFileSync(file, 'utf8');
+      await pg.transaction(async tx => { await tx.exec(text); });
+    },
     async close() {
       await sql.end({ timeout: 5 });
       await server.stop();

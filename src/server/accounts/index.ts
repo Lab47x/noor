@@ -204,6 +204,13 @@ export class LocalAccounts implements AccountsService {
     return this.keyConnection(id);
   }
 
+  /** A stored API key and whether its provider last accepted it (Settings, Media providers reuses the OpenAI key for images). */
+  apiKey(id: KeyId): { key: string | null; ok: boolean } {
+    return { key: this.keys[id] ?? null, ok: this.s.keyChecks[id]?.ok !== false };
+  }
+
+  whenReady() { return this.ready; }
+
   // ---- ChatGPT
 
   private async refreshChatGpt(): Promise<ConnectionStatus> {

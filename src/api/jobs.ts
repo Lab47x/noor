@@ -5,11 +5,12 @@
 //   4. record the job, call the provider, store outputs as media files and assets with provenance
 // Today providers answer synchronously (stubs). Async providers will move steps 4+ into a background
 // job queue in the desktop backend (submit, poll or wait, copy the file to the library) without changing this contract.
-import type { Capability, LineKind } from '../shared/domain';
-import { checkJobPolicy, RuleSetSchema, type RuleSet } from '../shared/rules';
+import { UUID_RE, VIDEO_COMING_SOON, VIDEO_ENABLED, type Capability, type LineKind } from '../shared/domain';
+import { mediaSettings, type MediaSettings } from '../shared/media';
+import { checkJobPolicy, RuleSetSchema, type PolicyResult, type RuleSet } from '../shared/rules';
 import type { Env, Sql } from './context';
 import { providerFor } from './providers/registry';
-import type { RequestFor } from './providers/types';
+import type { RequestFor, RunContext } from './providers/types';
 
 export interface JobInput<C extends Capability = Capability> {
   workspaceId: string;
@@ -18,6 +19,8 @@ export interface JobInput<C extends Capability = Capability> {
   lineId?: string | null;
   shotId?: string | null;
   characterId?: string | null;
+  /** The scene an ambience bed belongs to. */
+  sceneId?: string | null;
   capability: C;
   request: RequestFor[C];
   userId?: string | null;
@@ -41,8 +44,32 @@ export async function loadRules(sql: Sql, projectId: string): Promise<RuleSet> {
   return RuleSetSchema.parse(row.rules);
 }
 
+/** The workspace's media choices (Settings, Media providers): which provider and model per job, voice, candidates. */
+export async function workspaceMedia(sql: Sql, workspaceId: string): Promise<MediaSettings> {
+  const [w] = await sql<{ default_models: unknown }[]>`SELECT default_models FROM workspaces WHERE id = ${workspaceId}`;
+  return mediaSettings(w?.default_models);
+}
+
+/** Reference images for an image job: the stored bytes of the named image assets in the same workspace. */
+async function loadRefs(sql: Sql, env: Env, workspaceId: string, ids: unknown): Promise<RunContext['refs']> {
+  const list = Array.isArray(ids) ? ids.filter((x): x is string => typeof x === 'string' && UUID_RE.test(x)).slice(0, 14) : [];
+  if (!list.length) return [];
+  const rows = await sql<{ r2_key: string | null; mime_type: string | null }[]>`
+    SELECT r2_key, mime_type FROM assets WHERE id = ANY (${list}::uuid[]) AND workspace_id = ${workspaceId} AND kind = 'image'`;
+  const refs: NonNullable<RunContext['refs']> = [];
+  for (const r of rows) {
+    // Providers take PNG, JPEG and WebP; placeholder SVGs are skipped.
+    if (!r.r2_key || !/^image\/(png|jpeg|webp)$/.test(r.mime_type ?? '')) continue;
+    const obj = await env.MEDIA.get(r.r2_key);
+    if (obj) refs.push({ mime: r.mime_type!, data: new Uint8Array(await new Response(obj.body).arrayBuffer()) });
+  }
+  return refs;
+}
+
 export async function runJob<C extends Capability>(sql: Sql, env: Env, input: JobInput<C>): Promise<JobOutcome> {
-  const provider = providerFor(input.capability, env);
+  const media = await workspaceMedia(sql, input.workspaceId);
+  await env.MEDIA_KEYS?.whenReady();
+  const provider = providerFor(input.capability, env, media);
 
   if (input.idempotencyKey) {
     const [prev] = await sql<{ id: string; status: string; output_asset_ids: string[]; cost_usd: number; error: string | null }[]>`
@@ -61,9 +88,11 @@ export async function runJob<C extends Capability>(sql: Sql, env: Env, input: Jo
   const rules = input.projectId ? await loadRules(sql, input.projectId) : null;
 
   // 2. policy
-  const policy = rules
+  const policy: PolicyResult = rules
     ? checkJobPolicy({ capability: input.capability, lineKind, rules, prompt: promptOf(input.request) })
-    : { ok: true as const };
+    : input.capability === 'video' && !VIDEO_ENABLED
+      ? { ok: false, code: 'coming_soon', message: VIDEO_COMING_SOON }
+      : { ok: true };
   const estimate = provider.estimate(input.request as never);
 
   const insertJob = (status: string, error: string | null) => sql<{ id: string }[]>`
@@ -107,7 +136,8 @@ export async function runJob<C extends Capability>(sql: Sql, env: Env, input: Jo
   const [job] = await insertJob('running', null);
   let result;
   try {
-    result = await provider.run(input.request as never);
+    const refs = input.capability === 'image' ? await loadRefs(sql, env, input.workspaceId, (input.request as { refs?: unknown }).refs) : [];
+    result = await provider.run(input.request as never, { refs });
   } catch (e) {
     result = { status: 'failed' as const, error: (e as Error).message };
   }
@@ -133,10 +163,10 @@ export async function runJob<C extends Capability>(sql: Sql, env: Env, input: Jo
     };
     await sql`
       INSERT INTO assets (id, workspace_id, project_id, kind, role, r2_key, mime_type, bytes, duration_ms, width, height,
-                          status, line_id, shot_id, character_id, provenance, license, created_by)
+                          status, line_id, shot_id, character_id, scene_id, provenance, license, created_by)
       VALUES (${id}, ${input.workspaceId}, ${input.projectId}, ${out.kind}, ${out.role}, ${key}, ${out.mime}, ${body.byteLength},
               ${out.durationMs ?? null}, ${out.width ?? null}, ${out.height ?? null}, 'candidate',
-              ${input.lineId ?? null}, ${input.shotId ?? null}, ${input.characterId ?? null}, ${sql.json(provenance as never)},
+              ${input.lineId ?? null}, ${input.shotId ?? null}, ${input.characterId ?? null}, ${input.sceneId ?? null}, ${sql.json(provenance as never)},
               'generated', ${input.userId ?? null})`;
     assetIds.push(id);
   }

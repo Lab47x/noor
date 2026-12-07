@@ -1,6 +1,7 @@
 import { useWs } from '../App';
 import { AssetTile, type Asset } from '../components/thread';
-import { Empty, ErrorBox, Header, Loading } from '../components/ui';
+import { Empty, ErrorBox, Header, Icon, Loading } from '../components/ui';
+import { COMING_SOON, VIDEO_COMING_SOON, VIDEO_ENABLED } from '../../shared/domain';
 import { useApi } from '../lib/api';
 
 const TITLE = { images: 'Image generation', video: 'Video generation', audio: 'Audio' } as const;
@@ -10,6 +11,16 @@ const KIND = { images: 'image', video: 'video', audio: 'audio' } as const;
 export function MediaView({ kind }: { kind: 'images' | 'video' | 'audio' }) {
   const { ws } = useWs();
   const { data, error } = useApi<Asset[]>(`/api/workspaces/${ws.slug}/assets?kind=${KIND[kind]}`);
+  if (kind === 'video' && !VIDEO_ENABLED) {
+    return (
+      <>
+        <Header crumbs={[TITLE[kind]]} right={<span className="soon">{COMING_SOON}</span>} />
+        <div className="body">
+          <div className="soon-note" role="status"><Icon name="clapperboard" /><div><b>{COMING_SOON}</b><p>{VIDEO_COMING_SOON} Each still gets a slow camera move in the edit, so scenes still feel alive.</p></div></div>
+        </div>
+      </>
+    );
+  }
   return (
     <>
       <Header crumbs={[TITLE[kind]]} />

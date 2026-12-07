@@ -138,3 +138,97 @@ export async function fakeAnthropic(): Promise<FakeAnthropic> {
   fake.close = () => new Promise(r => { server.closeAllConnections(); server.close(() => r()); });
   return fake;
 }
+
+/** A PNG header with the given size: enough for Noor to read width and height. */
+export function pngOf(width: number, height: number): Buffer {
+  const b = Buffer.alloc(33);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(b, 0);
+  b.writeUInt32BE(13, 8); b.write('IHDR', 12, 'ascii'); b.writeUInt32BE(width, 16); b.writeUInt32BE(height, 20);
+  return b;
+}
+
+/** A JPEG start with a SOF0 frame of the given size. */
+export function jpegOf(width: number, height: number): Buffer {
+  return Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, height >> 8, height & 255, width >> 8, width & 255, 0x03, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xd9]);
+}
+
+export const MP3 = Buffer.from([0xff, 0xfb, 0x90, 0x64, ...Array(60).fill(0)]);
+
+/**
+ * Google Gemini (models, Interactions), OpenAI's Image API and ElevenLabs (subscription, voices, speech, sound
+ * effects) on one local server. Good keys: GEMINI_GOOD, OPENAI_GOOD, ELEVEN_GOOD; ELEVEN_LIMITED lacks user_read.
+ */
+export const GEMINI_GOOD = 'AIzaSy-test-gemini-key-000000000000';
+export const ELEVEN_GOOD = 'sk_test_eleven_key_0000000000000000';
+export const ELEVEN_LIMITED = 'sk_test_eleven_limited_00000000000';
+export const OPENAI_GOOD = 'sk-good-key';
+
+export interface FakeMedia { base: string; seen: Seen[]; geminiSays: string | null; revoked: string[]; close(): Promise<void> }
+
+export async function fakeMedia(): Promise<FakeMedia> {
+  const fake: FakeMedia = { base: '', seen: [], geminiSays: null, revoked: [], close: async () => {} };
+  let interactions = 0;
+  const server = http.createServer(async (req, res) => {
+    const body = await read(req);
+    const url = new URL(req.url ?? '/', 'http://x');
+    fake.seen.push({ method: req.method!, path: url.pathname + url.search, headers: req.headers, body });
+    const json = (status: number, v: unknown) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(v));
+    const p = url.pathname;
+
+    if (p.startsWith('/v1beta/')) {
+      if (req.headers['x-goog-api-key'] !== GEMINI_GOOD || fake.revoked.includes(GEMINI_GOOD)) {
+        return json(400, { error: { code: 400, message: 'API key not valid. Please pass a valid API key.', status: 'INVALID_ARGUMENT' } });
+      }
+      if (p === '/v1beta/models') return json(200, { models: [{ name: 'models/gemini-nano-banana-2.1' }], nextPageToken: 'x' });
+      if (p === '/v1beta/interactions' && req.method === 'POST') {
+        const b = JSON.parse(body);
+        if (fake.geminiSays) return json(200, { id: `int_${++interactions}`, status: 'completed', steps: [{ type: 'model_output', content: [{ type: 'text', text: fake.geminiSays }] }] });
+        const wide = b.response_format?.aspect_ratio === '16:9';
+        const img = wide ? pngOf(1376, 768) : pngOf(1024, 1024);
+        return json(200, { id: `int_${++interactions}`, status: 'completed', model: b.model,
+          steps: [{ type: 'model_output', content: [{ type: 'image', mime_type: 'image/png', data: img.toString('base64') }] }] });
+      }
+    }
+
+    if (p.startsWith('/v1/images/')) {
+      if (req.headers.authorization !== `Bearer ${OPENAI_GOOD}`) return json(401, { error: { message: 'Incorrect API key provided', type: 'invalid_request_error' } });
+      const b = JSON.parse(body);
+      const [w, h] = String(b.size ?? '1024x1024').split('x').map(Number);
+      return json(200, {
+        created: 1, data: Array.from({ length: b.n ?? 1 }, () => ({ b64_json: jpegOf(w, h).toString('base64') })),
+        usage: { input_tokens: 500, output_tokens: 1000 * (b.n ?? 1), input_tokens_details: { text_tokens: 100, image_tokens: 400 } },
+      });
+    }
+
+    if (p === '/preview/voice_narr.mp3') return res.writeHead(200, { 'content-type': 'audio/mpeg' }).end(MP3);
+
+    const key = req.headers['xi-api-key'];
+    if (key !== ELEVEN_GOOD && key !== ELEVEN_LIMITED) return json(401, { detail: { status: 'invalid_api_key', message: 'Invalid API key' } });
+    if (p === '/v1/user/subscription') {
+      if (key === ELEVEN_LIMITED) return json(401, { detail: { status: 'missing_permissions', message: 'The API key you used is missing the permission user_read to execute this operation.' } });
+      return json(200, { tier: 'creator', character_count: 12000, character_limit: 100000, status: 'active' });
+    }
+    if (p === '/v2/voices') {
+      return json(200, { has_more: false, total_count: 2, next_page_token: null, voices: [
+        { voice_id: 'voice_plain', name: 'Omar', category: 'premade', labels: { accent: 'american', gender: 'male' }, description: 'Calm and clear', preview_url: null },
+        { voice_id: 'voice_narr', name: 'Amina', category: 'generated', labels: { accent: 'british', gender: 'female', use_case: 'narrative_story' }, description: 'Warm storyteller', preview_url: `${fake.base}/preview/voice_narr.mp3` },
+      ] });
+    }
+    const tts = /^\/v1\/text-to-speech\/([^/]+)\/with-timestamps$/.exec(p);
+    if (tts && req.method === 'POST') {
+      const b = JSON.parse(body);
+      const chars = [...String(b.text)];
+      return json(200, {
+        audio_base64: MP3.toString('base64'),
+        alignment: { characters: chars, character_start_times_seconds: chars.map((_, i) => i * 0.06), character_end_times_seconds: chars.map((_, i) => (i + 1) * 0.06) },
+        normalized_alignment: null,
+      });
+    }
+    if (p === '/v1/sound-generation' && req.method === 'POST') return res.writeHead(200, { 'content-type': 'audio/mpeg' }).end(MP3);
+    json(404, { detail: { status: 'not_found', message: 'not found' } });
+  });
+  await new Promise<void>(r => server.listen(0, '127.0.0.1', () => r()));
+  fake.base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  fake.close = () => new Promise(r => { server.closeAllConnections(); server.close(() => r()); });
+  return fake;
+}

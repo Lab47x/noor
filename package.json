@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "dev:reset": "node scripts/dev.mjs --reset",
+    "dev:fresh": "node scripts/dev.mjs --fresh",
     "build": "node scripts/build.mjs",
     "app": "node scripts/build.mjs && electron .",
     "dist": "node scripts/build.mjs && electron-builder --publish never",
@@ -69,6 +70,12 @@
       "db/seed/**",
       "package.json",
       "LICENSE-lucide.txt"
+    ],
+    "extraResources": [
+      {
+        "from": "vendor/ffmpeg",
+        "to": "ffmpeg"
+      }
     ],
     "asarUnpack": [
       "dist/**",

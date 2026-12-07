@@ -16,6 +16,8 @@ import { RulesView } from './views/Rules';
 import { SettingsView } from './views/Settings';
 import { ThreadView } from './views/Thread';
 import { NewThreadModal } from './views/NewThread';
+import { NewWorkspaceModal, Welcome } from './views/Welcome';
+import { COMING_SOON, VIDEO_ENABLED } from '../shared/domain';
 
 export interface Workspace {
   id: string; slug: string; name: string; initials: string; color: string; role: string;
@@ -39,7 +41,9 @@ export function App() {
 function Shell() {
   const path = usePath();
   const route = parse(path);
-  const me = useApi<Me>('/api/me');
+  // A new install has no workspace yet: the first-run screen makes one.
+  const setup = useApi<{ needed: boolean; sample: boolean }>('/api/setup');
+  const me = useApi<Me>(setup.data && !setup.data.needed ? '/api/me' : null);
   const wsSlug = 'ws' in route ? route.ws : null;
   const ws = useApi<Workspace>(wsSlug ? `/api/workspaces/${wsSlug}` : null);
 
@@ -47,7 +51,9 @@ function Shell() {
     if (route.name === 'home' && me.data?.workspaces[0]) navigate(href.inbox(me.data.workspaces[0].slug), true);
   }, [route.name, me.data]);
 
-  if (me.error) return <div className="app"><main className="main" style={{ margin: 8 }}><ErrorBox error={me.error} /></main></div>;
+  const fail = setup.error || me.error;
+  if (fail) return <div className="app"><main className="main" style={{ margin: 8 }}><ErrorBox error={fail} /></main></div>;
+  if (setup.data?.needed) return <Welcome sampleAvailable={setup.data.sample} />;
   if (!me.data || (wsSlug && !ws.data && !ws.error)) return <div className="app"><aside className="sb" /><main className="main"><Loading /></main></div>;
   if (ws.error || !ws.data) return <div className="app"><aside className="sb" /><main className="main"><ErrorBox error={ws.error || { message: 'Workspace not found' }} /></main></div>;
   return (
@@ -87,7 +93,7 @@ function Frame({ route }: { route: Route }) {
     case 'characters': view = <CharactersView />; break;
     case 'agents': view = <AgentsView />; break;
     case 'rules': view = <RulesView />; break;
-    case 'settings': view = <SettingsView />; break;
+    case 'settings': view = <SettingsView section={route.section} />; break;
     case 'media': view = <MediaView kind={route.kind} />; break;
     case 'project': view = project ? <ProjectView projectId={project.id} tab={route.tab} key={project.id} /> : <div className="empty">Project {route.key} not found.</div>; break;
     case 'thread': view = <ThreadView refId={route.ref} key={route.ref} />; break;
@@ -109,10 +115,11 @@ function Frame({ route }: { route: Route }) {
 function Sidebar({ route, openCmdk, newThread, keys }: { route: Route; openCmdk: () => void; newThread: () => void; keys: () => void }) {
   const { ws, me } = useWs();
   const [menu, setMenu] = useState(false);
+  const [newWs, setNewWs] = useState(false);
   const theme = useTheme();
-  const nav = (name: string, icon: string, label: string, extra?: React.ReactNode) => {
+  const nav = (name: string, icon: string, label: string, extra?: React.ReactNode, soon = false) => {
     const cur = route.name === name || (route.name === 'media' && name === `media/${route.kind}`);
-    return <Link key={name} className={`nav${cur ? ' cur' : ''}`} to={`/w/${ws.slug}/${name}`} aria-current={cur ? 'page' : undefined}><span className="ico"><Icon name={icon} sm /></span><span>{label}</span>{extra}</Link>;
+    return <Link key={name} className={`nav${cur ? ' cur' : ''}${soon ? ' is-soon' : ''}`} to={`/w/${ws.slug}/${name}`} aria-current={cur ? 'page' : undefined}><span className="ico"><Icon name={icon} sm /></span><span>{label}</span>{extra}</Link>;
   };
   const curProject = route.name === 'project' ? route.key : route.name === 'thread' ? route.ref.split('-')[0] : null;
   const pct = ws.monthly_budget_usd ? Math.min(100, Math.round(ws.spent_this_month_usd / ws.monthly_budget_usd * 100)) : 0;
@@ -133,10 +140,12 @@ function Sidebar({ route, openCmdk, newThread, keys }: { route: Route; openCmdk:
               <span className="ws-logo" style={{ background: w.color }}>{w.initials}</span>{w.name}<span className="k">{w.role}</span>
             </button>
           ))}
+          <button className="it" role="menuitem" onClick={() => { setMenu(false); setNewWs(true); }}><Icon name="plus" sm />New workspace</button>
           <div className="sep" />
-          <div className="gh">Signed in as {me.user.display_name} (development sign-in)</div>
+          <div className="gh">{me.user.display_name} on this computer</div>
         </div>
       )}
+      {newWs && <NewWorkspaceModal onClose={() => setNewWs(false)} />}
       {nav('inbox', 'inbox', 'Inbox', ws.counts.needs_you ? <span className="cnt">{ws.counts.needs_you}</span> : null)}
       {nav('running', 'layers', 'Running', ws.counts.working ? <span className="cnt">{ws.counts.working}</span> : null)}
       <div className="sb-h">Workspace</div>
@@ -144,7 +153,7 @@ function Sidebar({ route, openCmdk, newThread, keys }: { route: Route; openCmdk:
       {nav('scripts', 'file-text', 'Scripts')}
       {nav('characters', 'users', 'Characters')}
       {nav('media/images', 'image', 'Image generation')}
-      {nav('media/video', 'clapperboard', 'Video generation')}
+      {nav('media/video', 'clapperboard', 'Video generation', VIDEO_ENABLED ? null : <span className="soon">{COMING_SOON}</span>, !VIDEO_ENABLED)}
       {nav('media/audio', 'audio-lines', 'Audio')}
       {nav('agents', 'bot', 'Agents')}
       {nav('rules', 'sliders-horizontal', 'Rules')}
@@ -259,8 +268,9 @@ function CommandMenu({ onClose, newThread, project }: { onClose: () => void; new
       { group: 'Go to', label: 'Rules and presets', icon: 'sliders-horizontal', run: go(href.page(ws.slug, 'rules')), hint: 'G U' },
       { group: 'Go to', label: 'Agents', icon: 'bot', run: go(href.page(ws.slug, 'agents')), hint: 'G A' },
       { group: 'Go to', label: 'Settings: accounts and models', icon: 'settings', run: go(href.page(ws.slug, 'settings')), hint: `${keyName('Mod')} ,` },
+      { group: 'Go to', label: 'Settings: media providers (images, narration, sound)', icon: 'settings', run: go(href.page(ws.slug, 'settings/media')) },
       ...ws.projects.map(p => ({ group: 'Projects', label: p.name, icon: p.mode === 'animation' ? 'film' : 'image', run: go(href.project(ws.slug, p.key)), hint: p.key })),
-      ...me.workspaces.filter(w => w.slug !== ws.slug).map(w => ({ group: 'Workspaces', label: `Switch to ${w.name}`, icon: 'layout-dashboard', run: go(href.inbox(w.slug)) })),
+      ...me.workspaces.filter(w => w.slug !== ws.slug).map(w => ({ group: 'Workspaces', label: `Switch to ${w.name}`, icon: 'layout-dashboard', run: go(href.inbox(w.slug)), hint: w.slug })),
     ];
     const ql = q.trim().toLowerCase();
     const filtered = ql ? base.filter(c => c.label.toLowerCase().includes(ql) || (c.hint || '').toLowerCase().includes(ql)) : base;
@@ -289,7 +299,7 @@ function CommandMenu({ onClose, newThread, project }: { onClose: () => void; new
             const head = c.group !== lastGroup ? <div className="gh">{c.group}</div> : null;
             lastGroup = c.group;
             return (
-              <div key={c.group + c.label} style={{ display: 'contents' }}>
+              <div key={`${c.group}-${idx}-${c.label}`} style={{ display: 'contents' }}>
                 {head}
                 <button className={`it${idx === i ? ' on' : ''}`} role="option" aria-selected={idx === i} onMouseEnter={() => setI(idx)} onClick={c.run}>
                   <span className="ico"><Icon name={c.icon} sm /></span><span className="nr-truncate">{c.label}</span>{c.hint && <span className="k">{c.hint}</span>}

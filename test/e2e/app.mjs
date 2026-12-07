@@ -28,14 +28,27 @@ const step = async (name, fn) => {
 const page = await app.firstWindow();
 page.on('pageerror', e => problems.push(`pageerror: ${e.message}`));
 // A 422 is the app refusing input on purpose (step 4); anything else logged as an error is a problem.
-page.on('console', m => { if (m.type() === 'error' && !/favicon|status of 422/.test(m.text())) problems.push(`console: ${m.text()}`); });
+page.on('console', m => { if (m.type() === 'error' && !/favicon|status of 422|status of 404/.test(m.text())) problems.push(`console: ${m.text()}`); });
+// The sample projects' media is metadata only, so their files answer 404; any other 404 is a problem.
+page.on('response', r => { if (r.status() === 404 && !/\/api\/assets\/[0-9a-f-]+\/file$/.test(new URL(r.url()).pathname)) problems.push(`HTTP 404 ${r.url()}`); });
 let origin = '';
 
-await step('the window opens on the inbox with the sample workspaces', async () => {
-  await page.waitForURL(/\/w\/al-noor-studio\/inbox$/, { timeout: 30000 });
-  await page.locator('.nrow', { hasText: 'Recitation recordings for scene 6' }).waitFor();
+await step('a new install opens on the welcome screen and sets up a workspace with the samples', async () => {
+  await page.locator('.welcome').waitFor({ timeout: 30000 });
   origin = new URL(page.url()).origin;
   if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)) throw new Error(`unexpected origin ${origin}`);
+  await page.screenshot({ path: `${OUT}/app-00-welcome.png` });
+  await page.fill('#wl-name', 'Sam');
+  await page.fill('#wl-ws', 'Coffee House');
+  await page.check('.welcome-check input');
+  await page.click('.welcome .btn.pri');
+  await page.waitForURL(/\/w\/coffee-house\/projects$/, { timeout: 30000 });
+  await page.locator('.ws-btn', { hasText: 'Coffee House' }).waitFor();
+});
+
+await step('the sample workspaces open on the inbox', async () => {
+  await page.goto(origin + '/w/al-noor-studio/inbox');
+  await page.locator('.nrow', { hasText: 'Recitation recordings for scene 6' }).waitFor();
   await page.screenshot({ path: `${OUT}/app-01-inbox.png` });
 });
 
@@ -108,6 +121,49 @@ await step('a recitation recording from the microphone is saved to the library f
   await page.screenshot({ path: `${OUT}/app-02-script.png` });
 });
 
+await step('Play scene mixes the ambience bed made on this computer', async () => {
+  await page.goto(origin + '/w/al-noor-studio/p/CAVE/storyboard');
+  await page.locator('.sb-scene').first().getByRole('button', { name: 'Play scene' }).click();
+  const m = page.locator('.modal');
+  await m.locator('[data-sound="ambience"]').getByRole('button', { name: /^Make( again)?$/ }).click();
+  await page.locator('.toast', { hasText: /Ambience bed made/ }).first().waitFor({ timeout: 8000 });
+  await m.getByRole('button', { name: 'Play', exact: true }).click();
+  await m.getByRole('button', { name: 'Pause', exact: true }).waitFor();
+  await page.waitForTimeout(1500);
+  const time = await m.getByTestId('scene-time').textContent();
+  if (/^0:00\.0 /.test(time || '')) throw new Error(`the playhead did not move: ${time}`);
+  const files = fs.readdirSync(library, { recursive: true }).map(String).filter(f => f.includes('audio_sfx'));
+  if (!files.length) throw new Error(`no ambience bed in ${library}`);
+  await page.screenshot({ path: `${OUT}/app-02b-play-scene.png` });
+  await page.keyboard.press('Escape');
+});
+
+await step('render a story to MP4, WAV and subtitles with the FFmpeg the app ships', async () => {
+  await page.goto(origin + '/w/al-noor-studio/projects');
+  await page.getByRole('button', { name: 'New project' }).click();
+  await page.fill('#np-name', 'Render check');
+  await page.fill('#np-key', 'RCHK');
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await page.waitForURL(/\/p\/RCHK$/);
+  await page.locator('.hdr .tabs .tab', { hasText: 'Script' }).click();
+  await page.locator('.script-import textarea').fill(['## Morning', 'AMBIENCE: A quiet café.', '', 'The café opens at seven.', '', '[SFX: A cup on a saucer]', 'The first customer smiles.'].join('\n'));
+  await page.getByRole('button', { name: /Break into scenes/ }).click();
+  await page.locator('.toast', { hasText: /Script version 1/ }).first().waitFor({ timeout: 15000 });
+  await page.locator('.hdr .tabs .tab', { hasText: 'Overview' }).click();
+  await page.locator('.hdr').getByRole('button', { name: 'Render', exact: true }).click();
+  const row = page.locator('.render-row').first();
+  await row.locator('a', { hasText: 'Save MP4' }).or(row.locator('.render-err')).first().waitFor({ timeout: 180000 });
+  const meta = (await row.locator('.render-meta').textContent()) || '';
+  console.log(`   render: ${meta}`);
+  if (await row.locator('.render-err').count()) throw new Error(`render failed: ${await row.locator('.render-err').textContent()}`);
+  // The packaged app must use the system's own H.264 encoder.
+  if (executablePath && process.platform === 'darwin' && !/VideoToolbox/.test(meta)) throw new Error(`not encoded with VideoToolbox: ${meta}`);
+  if (executablePath && process.platform === 'win32' && !/Media Foundation/.test(meta)) throw new Error(`not encoded with Media Foundation: ${meta}`);
+  const files = fs.readdirSync(library, { recursive: true }).map(String);
+  if (!files.some(f => /render[\\/][^\\/]+\.mp4$/.test(f))) throw new Error(`no MP4 in ${library}`);
+  await page.screenshot({ path: `${OUT}/app-02c-render.png` });
+});
+
 await step('Settings, Accounts lists the four connections and seals keys with the keychain key', async () => {
   await page.goto(origin + '/w/al-noor-studio/settings');
   for (const id of ['claude_code', 'anthropic_key', 'chatgpt', 'openai_key']) await page.locator(`[data-connection="${id}"]`).waitFor();
@@ -122,6 +178,16 @@ await step('Settings, Accounts lists the four connections and seals keys with th
   await page.locator('[data-connection="openai_key"] button', { hasText: 'Save key' }).click();
   await page.locator('.toast', { hasText: /start with sk-/ }).first().waitFor({ timeout: 8000 });
   await page.screenshot({ path: `${OUT}/app-03-accounts.png` });
+});
+
+await step('Settings, Media providers shows the three provider keys and this workspace\'s models', async () => {
+  await page.goto(origin + '/w/al-noor-studio/settings/media');
+  for (const id of ['gemini_key', 'elevenlabs_key', 'openai_key']) await page.locator(`[data-connection="${id}"]`).waitFor();
+  for (const cap of ['image', 'speech', 'sfx', 'voice']) await page.locator(`[data-capability="${cap}"]`).waitFor();
+  await page.selectOption('#media-speech', 'stub');
+  await page.locator('[data-capability="speech"] .media-now', { hasText: 'This workspace uses placeholders' }).waitFor();
+  await page.selectOption('#media-speech', 'auto');
+  await page.screenshot({ path: `${OUT}/app-04-media-providers.png` });
 });
 
 await step('links to other sites never open inside the window', async () => {

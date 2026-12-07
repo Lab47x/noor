@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AccountsService } from '../src/api/accounts';
 import { parseModelAnswer } from '../src/api/coordinator';
+import { memoryForPrompt } from '../src/api/queries';
 import type { LlmRequest, Provider } from '../src/api/providers/types';
 import { api, db, makeEnv, resetDb } from './helpers';
 
@@ -289,6 +290,12 @@ describe('coordinator with a connected model', () => {
     expect(m.calls[0].system).toMatch(/never generates Quran recitation/);
     expect(m.calls[0].system).toMatch(/music is off/i);
     expect(m.calls[0].system).toMatch(/CAVE-14 Narration for scenes 4 to 6/);
+    // It reads the project memory, MEMORY.md first, and the workspace's shared files after the project's own.
+    const sys = m.calls[0].system ?? '';
+    expect(sys).toMatch(/--- MEMORY\.md ---\n# The Sleepers of the Cave/);
+    expect(sys).toMatch(/One silver coin|one silver coin/);
+    expect(sys.indexOf('--- MEMORY.md ---')).toBeLessThan(sys.indexOf('--- continuity.md ---'));
+    expect(sys.indexOf('--- continuity.md ---')).toBeLessThan(sys.indexOf('--- workspace/house-style.md ---'));
     const [job] = await sql`SELECT provider, status, cost_usd::float8 AS cost FROM jobs WHERE project_id = ${cave.id} AND request->>'purpose' = 'coordinator'`;
     expect(job).toMatchObject({ provider: 'anthropic', status: 'succeeded', cost: 0.02 });
   });
@@ -308,6 +315,15 @@ describe('coordinator with a connected model', () => {
     expect(r.data.reply).toMatch(/could not reach the language model \(Claude Code is not signed in/);
   });
 
+  it('cuts the memory to fit and lists what it left out', async () => {
+    const full = await memoryForPrompt(sql, cave.id);
+    expect(full).toMatch(/^The project's memory/);
+    const short = await memoryForPrompt(sql, cave.id, 600);
+    expect(short.length).toBeLessThan(1200);
+    expect(short).toMatch(/--- MEMORY\.md ---/);
+    expect(short).toMatch(/Left out for length: .*workspace\/house-style\.md/);
+  });
+
   it('runs a text thread through the model and posts the draft for review', async () => {
     const m = withModel(req => `Scene 4 narration draft. (${req.prompt.split('\n')[0]})`);
     const created = await api(m.env, 'POST', `/api/projects/${lhk.id}/threads`, { title: 'Rewrite the lighthouse opening', type: 'script' });
@@ -316,6 +332,8 @@ describe('coordinator with a connected model', () => {
     const [e] = await sql`SELECT body, data FROM thread_events WHERE thread_id = ${created.data.id} AND kind = 'message' ORDER BY id DESC LIMIT 1`;
     expect(e.body).toBe('Scene 4 narration draft. (Rewrite the lighthouse opening)');
     expect(m.calls[0].system).toMatch(/never generates Quran recitation/);
+    // The thread reads the project memory before it writes.
+    expect(m.calls[0].system).toMatch(/--- style\.md ---\n# Style\n\n- Painterly 2D animation, warm amber inside the lighthouse/);
     const failing = withModel(() => new Error('OpenAI did not accept this API key.'));
     const t2 = await api(failing.env, 'POST', `/api/projects/${lhk.id}/threads`, { title: 'Tighten scene 2', type: 'script' });
     const r2 = await api(failing.env, 'POST', `/api/threads/${t2.data.id}/run`);
@@ -358,7 +376,7 @@ describe('stub runner', () => {
     expect(run.status).toBe(200);
     expect(run.data.status).toBe('ready_for_review');
     const t = await api(env, 'GET', `/api/threads/${created.data.id}`);
-    expect(t.data.outputs.length).toBeGreaterThanOrEqual(4);
+    expect(t.data.outputs.length).toBeGreaterThanOrEqual(2);
   });
 
   it('will not run a thread whose inputs are not resolved', async () => {
@@ -386,5 +404,60 @@ describe('rules editing', () => {
     expect(p.data.rules.music).toBe('imported');
     const msgs = await api(env, 'GET', `/api/projects/${cave.id}/messages`);
     expect(msgs.data.at(-1).body).toMatch(/changed the rules/);
+  });
+});
+
+describe('video generation (coming soon)', () => {
+  it('will not create animation projects or video threads, and refuses video jobs', async () => {
+    const p = await api(env, 'POST', '/api/workspaces/tidewater/projects', { key: 'ANIM', name: 'Moving pictures', mode: 'animation' });
+    expect(p.status).toBe(422);
+    expect(p.data.code).toBe('coming_soon');
+    const t = await api(env, 'POST', `/api/projects/${lhk.id}/threads`, { title: 'Animate shot 1.1', type: 'animation' });
+    expect(t.status).toBe(422);
+    expect(t.data.error).toMatch(/coming soon/i);
+    const j = await api(env, 'POST', '/api/jobs', { project_id: lhk.id, capability: 'video', request: { prompt: 'Waves', durationMs: 4000 } });
+    expect(j.status).toBe(422);
+    expect(j.data.code).toBe('coming_soon');
+    const providers = await api(env, 'GET', '/api/providers');
+    expect(providers.data.providers.find((x: any) => x.capability === 'video').coming_soon).toBe(true);
+  });
+
+  it('the coordinator says video is coming soon instead of starting an animation thread', async () => {
+    const r = await api(env, 'POST', `/api/projects/${lhk.id}/messages`, { body: 'Animate the opening shot' });
+    expect(r.data.created).toHaveLength(0);
+    expect(r.data.reply).toMatch(/coming soon/i);
+  });
+
+  it('an existing animation thread waits instead of running', async () => {
+    const [anim] = await sql`SELECT id FROM agent_definitions WHERE slug = 'animator'`;
+    const [t] = await sql`INSERT INTO threads (project_id, type, title, agent_id) VALUES (${lhk.id}, 'animation', 'Animate 1.1', ${anim.id}) RETURNING id`;
+    const r = await api(env, 'POST', `/api/threads/${t.id}/run`);
+    expect(r.data.status).toBe('idle');
+    const [{ n }] = await sql`SELECT count(*)::int AS n FROM jobs WHERE thread_id = ${t.id}`;
+    expect(n).toBe(0);
+  });
+});
+
+describe('workspaces', () => {
+  it('creates a workspace with the built-in presets, owned by the caller, ready for a project', async () => {
+    const r = await api(env, 'POST', '/api/workspaces', { name: 'Harbour Stories' });
+    expect(r.status).toBe(201);
+    expect(r.data.slug).toBe('harbour-stories');
+    const again = await api(env, 'POST', '/api/workspaces', { name: 'Harbour Stories' });
+    expect(again.data.slug).toBe('harbour-stories-2');
+    const me = await api(env, 'GET', '/api/me');
+    expect(me.data.workspaces.find((w: any) => w.slug === 'harbour-stories').role).toBe('owner');
+    const presets = await api(env, 'GET', '/api/workspaces/harbour-stories/presets');
+    expect(presets.data.map((p: any) => p.name)).toEqual(expect.arrayContaining(['Open fiction', 'Narrated Quran story', 'Documentary']));
+    expect(presets.data.filter((p: any) => p.is_default)).toHaveLength(1);
+    const p = await api(env, 'POST', '/api/workspaces/harbour-stories/projects', { key: 'CAFE', name: 'The coffee shop' });
+    expect(p.status).toBe(201);
+    expect((await api(env, 'POST', '/api/workspaces', { name: '' })).status).toBe(422);
+  });
+
+  it('first-run setup is refused once a workspace exists', async () => {
+    expect((await api(env, 'GET', '/api/setup')).data.needed).toBe(false);
+    const r = await api(env, 'POST', '/api/setup', { name: 'Sam', workspace_name: 'Sam studio' });
+    expect(r.status).toBe(409);
   });
 });

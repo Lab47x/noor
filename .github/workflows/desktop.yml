@@ -40,6 +40,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # The render test uses FFmpeg from the system (the app ships its own, see the build job).
+      - name: Install FFmpeg
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg
       - run: npm run typecheck
       - run: npm test
 
@@ -70,6 +74,40 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      # The FFmpeg the app renders with: an LGPL build (no GPL parts), with the system's own H.264 encoder.
+      - name: Cache FFmpeg
+        id: ffmpeg-cache
+        uses: actions/cache@v5
+        with:
+          path: vendor/ffmpeg
+          key: ffmpeg-${{ matrix.name }}-${{ hashFiles('scripts/ffmpeg/*.sh') }}
+      # Both are built from FFmpeg's signed source release; the scripts stop if the signature does not check out.
+      - name: Build FFmpeg (macOS, LGPL, VideoToolbox, universal)
+        if: matrix.name == 'macOS' && steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          brew install nasm gnupg
+          scripts/ffmpeg/build-macos.sh
+      - name: Set up MSYS2 (Windows FFmpeg build)
+        if: matrix.name == 'Windows' && steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            make diffutils curl gnupg tar xz
+            mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-nasm mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-zlib
+      - name: Build FFmpeg (Windows, LGPL, Media Foundation, static)
+        if: matrix.name == 'Windows' && steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        shell: msys2 {0}
+        run: scripts/ffmpeg/build-windows.sh
+      - name: Show the bundled FFmpeg
+        shell: bash
+        run: |
+          ls -la vendor/ffmpeg
+          f=vendor/ffmpeg/ffmpeg; [ -f "$f.exe" ] && f="$f.exe"
+          "$f" -hide_banner -version | head -1
+          "$f" -hide_banner -encoders | grep -E 'h264|aac ' || true
       - name: Package
         shell: bash
         run: |

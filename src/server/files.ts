@@ -9,7 +9,7 @@ import type { MediaBucket } from '../api/context';
 const TYPES: Record<string, string> = {
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml',
   mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg', webm: 'audio/webm', m4a: 'audio/mp4', aac: 'audio/aac', flac: 'audio/flac',
-  mp4: 'video/mp4', mov: 'video/quicktime', json: 'application/json', txt: 'text/plain',
+  mp4: 'video/mp4', mov: 'video/quicktime', json: 'application/json', txt: 'text/plain', srt: 'text/plain; charset=utf-8',
 };
 
 export class FileBucket implements MediaBucket {
@@ -41,15 +41,38 @@ export class FileBucket implements MediaBucket {
     return {};
   }
 
-  async get(key: string) {
+  /** The file for a key when it exists, for tools that read files in place (FFmpeg). */
+  existing(key: string): string | null {
+    try {
+      const file = this.file(key);
+      return fs.statSync(file).isFile() ? file : null;
+    } catch { return null; }
+  }
+
+  /** Moves (or copies, across disks) a finished file into the library. */
+  async putFile(key: string, from: string) {
+    const file = this.file(key);
+    await fsp.mkdir(path.dirname(file), { recursive: true });
+    try { await fsp.rename(from, file); }
+    catch { await fsp.copyFile(from, `${file}.${process.pid}.tmp`); await fsp.rename(`${file}.${process.pid}.tmp`, file); }
+  }
+
+  async get(key: string, o: { range?: { offset: number; length?: number } } = {}) {
     const file = this.file(key);
     let size: number;
     try { size = (await fsp.stat(file)).size; } catch { return null; }
     const ext = path.extname(file).slice(1).toLowerCase();
+    let range: { offset: number; length: number } | undefined;
+    if (o.range && size > 0 && o.range.offset < size) {
+      const length = Math.min(o.range.length ?? size - o.range.offset, size - o.range.offset);
+      range = { offset: o.range.offset, length };
+    }
+    const stream = range ? fs.createReadStream(file, { start: range.offset, end: range.offset + range.length - 1 }) : fs.createReadStream(file);
     return {
-      body: Readable.toWeb(fs.createReadStream(file)) as unknown as ReadableStream,
+      body: Readable.toWeb(stream) as unknown as ReadableStream,
       httpMetadata: { contentType: TYPES[ext] },
       size,
+      range,
     };
   }
 }

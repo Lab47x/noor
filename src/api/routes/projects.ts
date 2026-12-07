@@ -1,8 +1,8 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { AGENT_FOR_TYPE, PROJECT_STATUSES, THREAD_TYPES, UUID_RE, parseThreadRef } from '../../shared/domain';
+import { AGENT_FOR_TYPE, PROJECT_STATUSES, THREAD_TYPES, THREAD_TYPE_LABEL, UUID_RE, VIDEO_COMING_SOON, parseThreadRef, threadTypeComingSoon } from '../../shared/domain';
 import { RuleOverridesSchema, RuleSetSchema, effectiveRules } from '../../shared/rules';
-import { dbRuleError, fail, json, projectAccess, type AppEnv } from '../context';
+import { fail, json, projectAccess, type AppEnv } from '../context';
 import { reply } from '../coordinator';
 import { connectedLlm } from '../providers/registry';
 import { listThreads, readiness } from '../queries';
@@ -95,6 +95,7 @@ const NewThread = z.object({
 projects.post('/projects/:id/threads', async c => {
   const p = await projectAccess(c, c.req.param('id'), 'editor');
   const b = await json(c, NewThread);
+  if (threadTypeComingSoon(b.type)) fail(422, `${THREAD_TYPE_LABEL[b.type]} threads need video generation. ${VIDEO_COMING_SOON}`, 'coming_soon');
   const sql = c.get('sql'), user = c.get('user');
   const [agent] = await sql<{ id: string; model: string; default_budget_usd: number }[]>`
     SELECT id, model, default_budget_usd::float8 AS default_budget_usd FROM agent_definitions
@@ -125,9 +126,10 @@ projects.get('/projects/:id/script', async c => {
   const [script] = await sql`
     SELECT s.id, s.version, s.title, s.status, s.language, s.logline, s.source_ref, s.locked_at, u.display_name AS locked_by
     FROM current_scripts s LEFT JOIN users u ON u.id = s.locked_by_user_id WHERE s.project_id = ${p.id}`;
-  if (!script) return c.json({ script: null, scenes: [] });
+  if (!script) return c.json({ script: null, scenes: [], versions: 0 });
+  const [{ versions }] = await sql<{ versions: number }[]>`SELECT count(*)::int AS versions FROM scripts WHERE project_id = ${p.id}`;
   const scenes = await sql`
-    SELECT sc.id, sc.number, sc.title, sc.slug, sc.summary, sc.time_of_day, sc.target_duration_s,
+    SELECT sc.id, sc.number, sc.title, sc.slug, sc.summary, sc.time_of_day, sc.target_duration_s, sc.ambience,
       coalesce((SELECT json_agg(json_build_object(
         'id', l.id, 'ord', l.ord, 'kind', l.kind, 'speaker', l.speaker_label, 'text', l.text, 'direction', l.direction,
         'source_ref', l.source_ref,
@@ -139,7 +141,7 @@ projects.get('/projects/:id/script', async c => {
                   ORDER BY a.created_at DESC LIMIT 1)
       ) ORDER BY l.ord) FROM lines l WHERE l.scene_id = sc.id), '[]') AS lines
     FROM scenes sc WHERE sc.script_id = ${script.id} ORDER BY sc.number`;
-  return c.json({ script, scenes });
+  return c.json({ script, scenes, versions });
 });
 
 projects.get('/projects/:id/storyboard', async c => {
@@ -230,29 +232,6 @@ projects.post('/projects/:id/messages', async c => {
 projects.get('/projects/:id/readiness', async c => {
   const p = await projectAccess(c, c.req.param('id'));
   return c.json(await readiness(c.get('sql'), p.id));
-});
-
-projects.post('/projects/:id/renders', async c => {
-  const p = await projectAccess(c, c.req.param('id'), 'editor');
-  const sql = c.get('sql'), user = c.get('user');
-  const { language } = await json(c, z.object({ language: z.string().min(2).max(10).optional() }));
-  const r = await readiness(sql, p.id);
-  const [proj] = await sql<{ source_language: string }[]>`SELECT source_language FROM projects WHERE id = ${p.id}`;
-  const lang = language || proj.source_language;
-  if (!r.ready) {
-    const [row] = await sql`
-      INSERT INTO renders (project_id, language, status, blocked_reason, requested_by)
-      VALUES (${p.id}, ${lang}, 'blocked', ${sql.json({ blockers: r.blockers } as never)}, ${user.id}) RETURNING id`;
-    return c.json({ id: row.id, status: 'blocked', blockers: r.blockers, message: 'Render blocked: recitation recordings are missing.' }, 409);
-  }
-  try {
-    const [row] = await sql`INSERT INTO renders (project_id, language, status, requested_by) VALUES (${p.id}, ${lang}, 'queued', ${user.id}) RETURNING id`;
-    return c.json({ id: row.id, status: 'queued' }, 201);
-  } catch (e) {
-    const rule = dbRuleError(e);
-    if (rule) return c.json({ status: 'blocked', code: rule.code, message: rule.message }, rule.status);
-    throw e;
-  }
 });
 
 projects.get('/projects/:id/assets', async c => {

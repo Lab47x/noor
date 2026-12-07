@@ -72,7 +72,7 @@ await step('the coordinator opens a new thread for new work', async () => {
   await last.locator('.tref', { hasText: /narration for scene 2/i }).waitFor();
 });
 
-await step('run a thread with stub providers and see candidates', async () => {
+await step('run a thread with placeholder images and see two candidates', async () => {
   await page.goto(BASE + '/w/al-noor-studio/t/CAVE-15');
   await page.locator('.feed .ev', { hasText: 'keep the sun on the right' }).waitFor();
   await page.locator('.hdr button', { hasText: 'Run' }).click();
@@ -87,7 +87,7 @@ await step('pick a keyframe on the storyboard', async () => {
   const s = page.locator('.shot', { has: page.locator('.l1 .mono', { hasText: '3.2' }) });
   await s.locator('.nr-pill', { hasText: 'Pick a keyframe' }).waitFor();
   await s.click();
-  await page.locator('.modal .imgs .tile').nth(2).click();
+  await page.locator('.modal .imgs .tile').nth(1).click();
   await toast(/Keyframe picked/);
   await page.keyboard.press('Escape');
   await s.locator('.nr-pill', { hasText: 'Approved' }).waitFor();
@@ -157,6 +157,123 @@ await step('workspace pages render', async () => {
     await page.locator('#main', { hasText: text }).waitFor();
     await shot('09-' + path.replace('/', '-'));
   }
+});
+
+await step('video generation shows Coming soon and cannot be started', async () => {
+  await page.goto(`${BASE}/w/al-noor-studio/media/video`);
+  await page.locator('.soon-note', { hasText: 'coming soon' }).waitFor();
+  await page.locator('.sb .nav.is-soon', { hasText: 'Video generation' }).locator('.soon').waitFor();
+  await shot('10-video-coming-soon');
+  await page.goto(`${BASE}/w/al-noor-studio/projects`);
+  await page.getByRole('button', { name: 'New project' }).click();
+  if (!(await page.locator('#np-mode option[value="animation"]').isDisabled())) throw new Error('Animation mode can still be picked');
+  await page.keyboard.press('Escape');
+});
+
+await step('Settings, Media providers: keys on this computer and per-workspace models', async () => {
+  await page.goto(`${BASE}/w/al-noor-studio/settings`);
+  await page.locator('.hdr .tabs .tab', { hasText: 'Media providers' }).click();
+  await page.waitForURL(/\/settings\/media$/);
+  for (const id of ['gemini_key', 'elevenlabs_key', 'openai_key']) await page.locator(`[data-connection="${id}"]`).waitFor();
+  await page.locator('[data-capability="image"] .media-now', { hasText: 'Placeholders for now' }).waitFor();
+  // A key too short to be real cannot even be sent.
+  await page.locator('#key-gemini_key').fill('short');
+  if (!(await page.locator('[data-connection="gemini_key"] button', { hasText: 'Save key' }).isDisabled())) throw new Error('a short key can be saved');
+  await page.selectOption('#media-candidates', '1');
+  await page.selectOption('#media-image', 'stub');
+  await page.locator('[data-capability="image"] .media-now', { hasText: 'This workspace uses placeholders' }).waitFor();
+  await page.reload();
+  if (await page.locator('#media-candidates').inputValue() !== '1') throw new Error('images per shot did not stay');
+  await shot('11-media-providers');
+  await page.selectOption('#media-image', 'auto');
+  await page.selectOption('#media-candidates', '2');
+  await page.locator('[data-capability="image"] .media-now', { hasText: 'Add a Google Gemini or OpenAI key' }).waitFor();
+});
+
+await step('a new workspace from the workspace menu', async () => {
+  await page.goto(`${BASE}/w/al-noor-studio/inbox`);
+  await page.locator('.ws-btn').click();
+  await page.getByRole('menuitem', { name: 'New workspace' }).click();
+  await page.fill('#nw-name', 'Coffee House');
+  await page.getByRole('button', { name: 'Create workspace' }).click();
+  await page.waitForURL(/\/w\/coffee-house(-\d+)?\/projects$/);
+  await page.locator('.ws-btn', { hasText: 'Coffee House' }).waitFor();
+  await shot('11-new-workspace');
+});
+
+await step('write a script, break it into scenes, edit a line, and see the planned shots', async () => {
+  await page.goto(`${BASE}/w/al-noor-studio/projects`);
+  await page.getByRole('button', { name: 'New project' }).click();
+  await page.fill('#np-name', 'The Corner Café');
+  await page.fill('#np-key', 'CAFE');
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await page.waitForURL(/\/p\/CAFE$/);
+  await page.locator('.hdr .tabs .tab', { hasText: 'Script' }).click();
+  await page.locator('h1', { hasText: 'Write or paste the script' }).waitFor();
+  await page.locator('.script-import textarea').fill([
+    'Title: The Corner Café', '', '## Morning rush', 'INT. CORNER CAFÉ - MORNING',
+    'AMBIENCE: Murmured conversation, an espresso machine, cups on saucers, footsteps on tiles.', '',
+    'The café opens at seven. By ten past, the line reaches the door.', '', '[SFX: The door bell rings]',
+    'MAYA: One flat white, please.', '', '## Closing time', 'The last customer leaves.',
+  ].join('\n'));
+  await page.getByRole('button', { name: /Break into scenes/ }).click();
+  await toast(/Script version 1: 2 scenes/);
+  await page.locator('.script .amb', { hasText: 'espresso machine' }).waitFor();
+  await page.locator('.script .fx', { hasText: 'The door bell rings' }).waitFor();
+  await shot('12-script-imported');
+  const first = page.locator('.script .ln-wrap', { hasText: 'The café opens at seven' });
+  await first.hover();
+  await first.getByRole('button', { name: /Edit line/ }).click();
+  await page.fill('#ln-text', 'The café opens at six. By ten past, the line reaches the door.');
+  await page.getByRole('button', { name: 'Save line' }).click();
+  await page.locator('.script .ln', { hasText: 'opens at six' }).waitFor();
+  await page.locator('.hdr .tabs .tab', { hasText: 'Storyboard' }).click();
+  await page.locator('.shot', { hasText: '1.1' }).first().waitFor();
+  await page.locator('.shot').first().click();
+  await page.locator('.modal .shot-prompt textarea').waitFor();
+  await page.locator('.modal').getByRole('button', { name: /^Draw( again)?$/ }).click();
+  await toast(/2 new candidates/);
+  await page.locator('.modal .imgs .tile').nth(1).waitFor();
+  await shot('13-storyboard-planned');
+  await page.keyboard.press('Escape');
+});
+
+await step('play a scene: make its ambience and a cue sound, play it, and save levels', async () => {
+  await page.locator('.sb-scene', { hasText: 'Morning rush' }).getByRole('button', { name: 'Play scene' }).click();
+  const m = page.locator('.modal', { hasText: 'Scene 1. Morning rush' });
+  await m.locator('.sp-stage img').waitFor();
+  await m.locator('.sp-notes', { hasText: 'No ambience bed yet' }).waitFor();
+  await m.locator('[data-sound="ambience"]').getByRole('button', { name: 'Make', exact: true }).click();
+  await toast(/Ambience bed made/);
+  await m.locator('[data-sound="ambience"] .nr-pill', { hasText: 'Placeholder' }).waitFor();
+  await m.locator('[data-sound="effect"]', { hasText: 'The door bell rings' }).getByRole('button', { name: 'Make', exact: true }).click();
+  await toast(/Sound made/);
+  await m.getByRole('button', { name: 'Play', exact: true }).click();
+  await m.getByRole('button', { name: 'Pause', exact: true }).waitFor();
+  await page.waitForTimeout(1800);
+  const time = await m.getByTestId('scene-time').textContent();
+  if (/^0:00\.0 /.test(time || '')) throw new Error(`the playhead did not move: ${time}`);
+  await m.locator('.sp-sub').waitFor();
+  await shot('14-play-scene');
+  await m.getByRole('button', { name: 'Pause', exact: true }).click();
+  await m.locator('#lv-ambience').fill('-14');
+  await m.getByRole('button', { name: 'Save levels' }).click();
+  await toast(/Levels saved/);
+  await page.keyboard.press('Escape');
+});
+
+await step('render the story: MP4, WAV mix and subtitles', async () => {
+  await page.locator('.hdr .tabs .tab', { hasText: 'Overview' }).click();
+  await page.locator('.hdr').getByRole('button', { name: 'Render', exact: true }).click();
+  await toast(/Rendering started/);
+  const row = page.locator('.render-row').first();
+  await row.locator('a', { hasText: 'Save MP4' }).waitFor({ timeout: 90000 });
+  const meta = await row.locator('.render-meta').textContent();
+  if (!/LUFS/.test(meta || '')) throw new Error(`no loudness shown: ${meta}`);
+  await row.getByRole('button', { name: 'Watch' }).click();
+  await page.waitForFunction(() => { const v = document.querySelector('video.render-video'); return v && v.readyState >= 2 && v.duration > 1; }, null, { timeout: 15000 });
+  await shot('15-render');
+  await row.getByRole('button', { name: 'Close' }).click();
 });
 
 await step('command menu and keyboard', async () => {
