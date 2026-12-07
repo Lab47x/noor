@@ -258,14 +258,16 @@ export class LocalMediaKeys implements MediaKeysService {
 
   async voicePreview(id: string): Promise<{ body: Uint8Array; type: string } | null> {
     await this.ready;
-    // Only preview addresses ElevenLabs gave us for this account are fetched.
+    // Only preview addresses ElevenLabs gave us for this account are fetched, and only from ElevenLabs' own hosts.
+    const ep = this.endpoints.elevenlabs;
     const v = (await this.loadVoices()).find(x => x.id === id);
-    if (!v?.previewUrl || !/^https?:\/\//.test(v.previewUrl)) return null;
-    const res = await this.endpoints.elevenlabs.fetch(v.previewUrl, { signal: AbortSignal.timeout(20_000) }).catch(() => null);
+    if (!v?.previewUrl || !previewAllowed(v.previewUrl, ep.base)) return null;
+    const res = await ep.fetch(v.previewUrl, { signal: AbortSignal.timeout(20_000), redirect: 'error' }).catch(() => null);
     if (!res?.ok) return null;
     const type = res.headers.get('content-type') ?? 'audio/mpeg';
     if (!/^audio\//.test(type)) return null;
-    return { body: new Uint8Array(await res.arrayBuffer()), type };
+    const body = await readCapped(res, MAX_PREVIEW_BYTES);
+    return body ? { body, type } : null;
   }
 
   async defaultVoice(): Promise<{ id: string; name: string } | null> {
@@ -275,4 +277,42 @@ export class LocalMediaKeys implements MediaKeysService {
     const pick = list.find(v => /narrat|audiobook|storytell/i.test(`${v.labels.use_case ?? ''} ${v.description}`)) ?? list[0];
     return pick ? { id: pick.id, name: pick.name } : null;
   }
+}
+
+/** A voice preview is a short clip: anything larger is refused. */
+export const MAX_PREVIEW_BYTES = 10 * 1024 * 1024;
+
+/**
+ * True for a preview address on ElevenLabs' own hosts: its API's address, https on elevenlabs.io, or its public
+ * bucket on Google Cloud Storage (where its voice previews live). Nothing else is fetched, so a preview address can
+ * never point the backend at this computer or the local network.
+ */
+export function previewAllowed(raw: string, apiBase: string): boolean {
+  let u: URL;
+  try { u = new URL(raw); } catch { return false; }
+  if (u.username || u.password) return false;
+  if (u.origin === new URL(apiBase).origin) return true;
+  if (u.protocol !== 'https:' || u.port) return false;
+  const host = u.hostname.toLowerCase();
+  return host === 'elevenlabs.io' || host.endsWith('.elevenlabs.io') || (host === 'storage.googleapis.com' && u.pathname.startsWith('/eleven-'));
+}
+
+/** Reads a response body, or null when it is larger than `max` bytes. */
+export async function readCapped(res: Response, max: number): Promise<Uint8Array | null> {
+  if (Number(res.headers.get('content-length') || 0) > max) { await res.body?.cancel().catch(() => undefined); return null; }
+  if (!res.body) return new Uint8Array(await res.arrayBuffer());
+  const reader = res.body.getReader();
+  const parts: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) { await reader.cancel().catch(() => undefined); return null; }
+    parts.push(value);
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const p of parts) { out.set(p, at); at += p.byteLength; }
+  return out;
 }

@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { LocalMediaKeys } from '../src/server/media';
+import { LocalMediaKeys, previewAllowed, readCapped } from '../src/server/media';
 import { FileSecretStore } from '../src/server/store';
 import { api, db, makeEnv, resetDb } from './helpers';
 import { ELEVEN_GOOD, ELEVEN_LIMITED, GEMINI_GOOD, OPENAI_GOOD, fakeMedia, pngOf, type FakeMedia } from './fakes';
@@ -85,6 +85,20 @@ describe('media keys on this computer', () => {
     expect(clip?.body.byteLength).toBeGreaterThan(10);
     expect(await k.voicePreview('voice_plain')).toBeNull();
     expect(await k.voicePreview('not-a-voice')).toBeNull();
+  });
+
+  it('fetches a voice preview only from ElevenLabs hosts, and only a short clip', async () => {
+    const api_ = 'https://api.elevenlabs.io';
+    expect(previewAllowed('https://storage.googleapis.com/eleven-public-prod/premade/voices/x/y.mp3', api_)).toBe(true);
+    expect(previewAllowed('https://api.elevenlabs.io/v1/voices/x/preview', api_)).toBe(true);
+    expect(previewAllowed('http://127.0.0.1:4545/preview/x.mp3', 'http://127.0.0.1:4545')).toBe(true); // the API's own address
+    for (const bad of ['http://storage.googleapis.com/eleven-public-prod/a.mp3', 'https://storage.googleapis.com/other-bucket/a.mp3',
+      'http://127.0.0.1:8545/clip', 'https://elevenlabs.io.evil.example/a.mp3', 'https://api.elevenlabs.io:8443/a.mp3',
+      'https://user:pw@api.elevenlabs.io/a.mp3', 'file:///etc/hosts', 'not a url']) {
+      expect(previewAllowed(bad, api_)).toBe(false);
+    }
+    expect(await readCapped(new Response(new Uint8Array(20)), 10)).toBeNull();
+    expect((await readCapped(new Response(new Uint8Array(8)), 10))?.byteLength).toBe(8);
   });
 
   it('OpenAI images share the OpenAI key from Settings, Accounts', async () => {
