@@ -1,0 +1,21 @@
+// The Noor user docs, served at https://noor.labmise.com/docs by the "noor-docs" Worker.
+// `npm run build` writes the site to dist/. assets.base_path serves dist/index.html at /docs/ (Wrangler 4.148+),
+// and worker.js answers everything outside /docs/. Deploy: `npm run deploy` (see README.md).
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "noor-docs",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-07",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "base_path": "/docs",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  },
+  // Cloudflare creates the DNS record and certificate for the custom domain. The labmise.com zone must be in the
+  // same Cloudflare account as the deploy token. To share the host with another site later, replace this with a
+  // route: { "pattern": "noor.labmise.com/docs*", "zone_name": "labmise.com" }.
+  "routes": [{ "pattern": "noor.labmise.com", "custom_domain": true }],
+  "workers_dev": false
+}

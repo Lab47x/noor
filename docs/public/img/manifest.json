@@ -1,0 +1,114 @@
+{
+  "agents.webp": [
+    1036,
+    800
+  ],
+  "character-sheet.webp": [
+    720,
+    574
+  ],
+  "characters.webp": [
+    1036,
+    800
+  ],
+  "command-menu.webp": [
+    672,
+    592
+  ],
+  "coordinator-chat.webp": [
+    300,
+    738
+  ],
+  "decision-card.webp": [
+    633,
+    236
+  ],
+  "inbox.webp": [
+    1280,
+    800
+  ],
+  "media-audio.webp": [
+    1036,
+    800
+  ],
+  "media-images.webp": [
+    1036,
+    800
+  ],
+  "memory.webp": [
+    1036,
+    800
+  ],
+  "new-project.webp": [
+    720,
+    536
+  ],
+  "new-thread.webp": [
+    720,
+    488
+  ],
+  "project-overview.webp": [
+    1280,
+    800
+  ],
+  "project-rules.webp": [
+    1036,
+    800
+  ],
+  "project-threads.webp": [
+    1036,
+    800
+  ],
+  "projects.webp": [
+    1036,
+    800
+  ],
+  "record-recitation.webp": [
+    560,
+    314
+  ],
+  "running.webp": [
+    1036,
+    800
+  ],
+  "script-dialogue.webp": [
+    1036,
+    800
+  ],
+  "script-recitation.webp": [
+    1036,
+    800
+  ],
+  "settings-accounts.webp": [
+    1036,
+    800
+  ],
+  "shortcuts.webp": [
+    560,
+    465
+  ],
+  "shot-candidates.webp": [
+    720,
+    387
+  ],
+  "storyboard.webp": [
+    1036,
+    800
+  ],
+  "thread-failed.webp": [
+    1036,
+    800
+  ],
+  "thread-review.webp": [
+    1036,
+    800
+  ],
+  "thread-waiting.webp": [
+    1036,
+    800
+  ],
+  "workspace-rules.webp": [
+    1036,
+    800
+  ]
+}
