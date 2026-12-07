@@ -3,6 +3,7 @@ import { useWs } from '../App';
 import { AgentAvatar, Empty, ErrorBox, Header, Icon, Loading, Modal } from '../components/ui';
 import { useApi } from '../lib/api';
 import { usd } from '../lib/format';
+import { Link, href } from '../lib/router';
 import { COMING_SOON, THREAD_TYPE_LABEL, VIDEO_COMING_SOON, threadTypeComingSoon, type ThreadType } from '../../shared/domain';
 
 interface Agent {
@@ -13,13 +14,13 @@ interface Agent {
 export function AgentsView() {
   const { ws } = useWs();
   const { data, error } = useApi<Agent[]>(`/api/workspaces/${ws.slug}/agents`);
-  const providers = useApi<{ providers: { capability: string; provider: string; model: string; stub: boolean; coming_soon?: boolean }[] }>('/api/providers');
+  const providers = useApi<{ providers: { capability: string; provider: string; model: string; stub: boolean; coming_soon?: boolean }[] }>(`/api/providers?ws=${ws.slug}`);
   const [open, setOpen] = useState<Agent | null>(null);
   const stubs = (providers.data?.providers || []).filter(p => p.stub && !p.coming_soon);
   return (
     <>
       <Header crumbs={['Agents']} />
-      {stubs.length > 0 && <div className="subbar"><Icon name="triangle-alert" sm /><span className="dim" style={{ fontSize: 12.5 }}>Stub providers for {stubs.map(s => s.capability).join(', ')}. Agents run end to end with placeholder media until provider keys are added.</span></div>}
+      {stubs.length > 0 && <div className="subbar"><Icon name="triangle-alert" sm /><span className="dim" style={{ fontSize: 12.5 }}>Placeholders for {stubs.map(s => s.capability).join(', ')}. Agents run end to end with placeholder media until keys are added in <Link to={href.page(ws.slug, 'settings/media')}>Settings, Media providers</Link>.</span></div>}
       <div className="body">
         {error ? <ErrorBox error={error} /> : !data ? <Loading /> : !data.length ? <Empty>No agents.</Empty> : (
           <table className="tbl">

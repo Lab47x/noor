@@ -129,3 +129,15 @@ label > .nr-check { margin: 0; }
 .soon-note { display: flex; gap: 12px; align-items: flex-start; max-width: 620px; margin: 24px clamp(16px,3.5vw,48px); padding: 14px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-raised); }
 .soon-note b { display: block; color: var(--ink-1); font-weight: 600; margin-bottom: 2px; }
 .soon-note p { margin: 0; color: var(--ink-2); line-height: 1.5; }
+
+/* Settings, Media providers */
+.media-ws .acct-row { grid-template-columns: 150px minmax(0, 1fr) auto; }
+.media-ws .media-choice + .media-choice { border-top: 1px solid var(--line-faint); margin-top: 10px; }
+.media-ws .media-choice .acct-note { margin-top: 6px; margin-inline-start: 158px; }
+.media-ws > .acct-note { margin-inline-start: 158px; }
+.media-now { display: flex; gap: 6px; align-items: flex-start; }
+.media-now .nr-icon { flex: none; margin-top: 1px; }
+@media (max-width: 640px) {
+  .media-ws .acct-row { grid-template-columns: minmax(0, 1fr); }
+  .media-ws .media-choice .acct-note, .media-ws > .acct-note { margin-inline-start: 0; }
+}

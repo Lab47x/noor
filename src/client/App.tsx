@@ -93,7 +93,7 @@ function Frame({ route }: { route: Route }) {
     case 'characters': view = <CharactersView />; break;
     case 'agents': view = <AgentsView />; break;
     case 'rules': view = <RulesView />; break;
-    case 'settings': view = <SettingsView />; break;
+    case 'settings': view = <SettingsView section={route.section} />; break;
     case 'media': view = <MediaView kind={route.kind} />; break;
     case 'project': view = project ? <ProjectView projectId={project.id} tab={route.tab} key={project.id} /> : <div className="empty">Project {route.key} not found.</div>; break;
     case 'thread': view = <ThreadView refId={route.ref} key={route.ref} />; break;
@@ -268,8 +268,9 @@ function CommandMenu({ onClose, newThread, project }: { onClose: () => void; new
       { group: 'Go to', label: 'Rules and presets', icon: 'sliders-horizontal', run: go(href.page(ws.slug, 'rules')), hint: 'G U' },
       { group: 'Go to', label: 'Agents', icon: 'bot', run: go(href.page(ws.slug, 'agents')), hint: 'G A' },
       { group: 'Go to', label: 'Settings: accounts and models', icon: 'settings', run: go(href.page(ws.slug, 'settings')), hint: `${keyName('Mod')} ,` },
+      { group: 'Go to', label: 'Settings: media providers (images, narration, sound)', icon: 'settings', run: go(href.page(ws.slug, 'settings/media')) },
       ...ws.projects.map(p => ({ group: 'Projects', label: p.name, icon: p.mode === 'animation' ? 'film' : 'image', run: go(href.project(ws.slug, p.key)), hint: p.key })),
-      ...me.workspaces.filter(w => w.slug !== ws.slug).map(w => ({ group: 'Workspaces', label: `Switch to ${w.name}`, icon: 'layout-dashboard', run: go(href.inbox(w.slug)) })),
+      ...me.workspaces.filter(w => w.slug !== ws.slug).map(w => ({ group: 'Workspaces', label: `Switch to ${w.name}`, icon: 'layout-dashboard', run: go(href.inbox(w.slug)), hint: w.slug })),
     ];
     const ql = q.trim().toLowerCase();
     const filtered = ql ? base.filter(c => c.label.toLowerCase().includes(ql) || (c.hint || '').toLowerCase().includes(ql)) : base;
@@ -298,7 +299,7 @@ function CommandMenu({ onClose, newThread, project }: { onClose: () => void; new
             const head = c.group !== lastGroup ? <div className="gh">{c.group}</div> : null;
             lastGroup = c.group;
             return (
-              <div key={c.group + c.label} style={{ display: 'contents' }}>
+              <div key={`${c.group}-${idx}-${c.label}`} style={{ display: 'contents' }}>
                 {head}
                 <button className={`it${idx === i ? ' on' : ''}`} role="option" aria-selected={idx === i} onMouseEnter={() => setI(idx)} onClick={c.run}>
                   <span className="ico"><Icon name={c.icon} sm /></span><span className="nr-truncate">{c.label}</span>{c.hint && <span className="k">{c.hint}</span>}

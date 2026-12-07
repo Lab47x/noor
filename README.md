@@ -15,9 +15,10 @@ Everything a creator makes stays on their computer: the database lives in the ap
 - **One fixed rule.** AI never generates Quran recitation. Recitation lines take only a recording a person makes in the app or imports with a credit. The coordinator refuses such requests, the job layer refuses speech and music jobs on recitation lines, the database rejects generated recitation assets, and a render is blocked while any recitation line has no recording.
 - **Job layer.** Every provider call goes through a policy check, then budget checks for the thread and the project, then the provider. Outputs are stored as files in the library folder and as assets with provenance (provider, model, prompt, cost, thread).
 - **Accounts (Settings, Accounts).** Connect the model the coordinator and agents write with: Claude Code on this computer, an Anthropic API key, Continue with ChatGPT, or an OpenAI API key. With one connected, the coordinator answers in the project chat and starts the threads it picks (the project rules still decide what may start), and text threads (script, research, revisions) produce a real draft. Without one it runs offline, routing by keyword.
-- **Stub providers.** Until their keys are added, image, video, speech, sound, music and render providers return placeholders, so the full loop runs end to end. Press **Run** in a thread to do one pass.
+- **Media providers (Settings, Media providers).** The creator's own keys make the media: Google Gemini or OpenAI for images, ElevenLabs for narration, scene ambience and spot effects. Each workspace picks a model per kind of media (or Automatic, or free placeholders), the narrator voice from the creator's ElevenLabs account, and how many image candidates to draw per shot (two by default). Storyboard threads send each shot's cast reference images and depiction rules with the prompt, at the project's frame. Voice threads narrate with the lines before and after for continuous delivery and keep word timings. Sound threads make a looping 30-second ambience bed per scene plus a spot effect for each sound cue (a cup set down, footsteps, a door).
+- **Placeholders.** Without a key (or when a workspace picks placeholders), image, speech, sound, music and render jobs return placeholders, so the full loop runs end to end and each thread says why. Press **Run** in a thread to do one pass.
 
-Not built yet: real media providers (images, narration, ambience and effects), turning a script into scenes and shots, the timeline player, renders to MP4, real multi-step agents, code signing and auto-update. The phase one plan covers them in that order.
+Not built yet: turning a script into scenes, narration lines, sound cues and shots; sound design per scene with a preview; the timeline player and renders to MP4; real multi-step agents; code signing and auto-update. The phase one plan covers them in that order.
 
 ## How the app is put together
 
@@ -82,13 +83,24 @@ Settings, Accounts (`src/server/accounts`) has four connections. The first one c
 
 Keys and sign-in tokens are sealed (AES-256-GCM) in `secrets.json` in the app's user data folder. The sealing key is kept by the system keychain through Electron's `safeStorage` (Keychain on macOS, DPAPI on Windows) and reaches the backend over its private message port, never the environment, so programs the backend starts (such as Claude Code) never see it. `npm run dev` uses a development key file in `.noor-dev/` instead.
 
-Image, video and voice providers each sit behind `src/api/providers/types.ts`; add a real one in `registry.ts`.
+## Media providers
+
+Settings, Media providers (`src/server/media.ts`) keeps two keys of its own, sealed the same way: Google Gemini (checked by listing one model) and ElevenLabs (checked by reading the plan; a key limited to some permissions is checked by listing voices). OpenAI images use the OpenAI API key from Settings, Accounts; a ChatGPT sign-in cannot make images. Checks and the voice list are kept in `media.json`. Each workspace's choices live in `workspaces.default_models.media`.
+
+| Kind | Provider and API | Models offered | List price (Dec 2026) |
+| --- | --- | --- | --- |
+| Images | Gemini Interactions API (`POST /v1beta/interactions`, up to 14 reference images) | Nano Banana 2.1 (default), Nano Banana 2 Lite, Nano Banana Pro | $0.034 to $0.134 an image |
+| Images | OpenAI Image API (`/v1/images/generations`, `/v1/images/edits` with references) | GPT Image 2.6 Flare, Sunburst | about $0.04 to $0.05 an image |
+| Narration | ElevenLabs text to speech with timestamps | v4 (default), v4 Turbo, v3, Multilingual v2, Flash v2.5 | $0.04 to $0.08 per 1,000 characters |
+| Ambience and effects | ElevenLabs Sound Effects (`/v1/sound-generation`, looping beds) | Sound Effects v3 | $0.12 a minute |
+
+Every provider sits behind `src/api/providers/types.ts` and `registry.ts` picks one per job. OpenAI's `/v1/audio/speech` models are not used: they shut down on 2027-01-06. Tests run all three against local fakes (`test/fakes.ts`).
 
 ## Layout
 
 ```
 electron/             Electron main process
-src/server/           desktop backend: database, media files, HTTP and launch secret, accounts and secrets
+src/server/           desktop backend: database, media files, HTTP and launch secret, accounts, media keys and secrets
 src/api/              Hono API, job layer, coordinator, thread runner, providers
 src/shared/           domain constants, rules and the job policy (used by the API and the app)
 src/client/           React app: shell, views, design system

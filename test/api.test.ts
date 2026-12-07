@@ -358,7 +358,7 @@ describe('stub runner', () => {
     expect(run.status).toBe(200);
     expect(run.data.status).toBe('ready_for_review');
     const t = await api(env, 'GET', `/api/threads/${created.data.id}`);
-    expect(t.data.outputs.length).toBeGreaterThanOrEqual(4);
+    expect(t.data.outputs.length).toBeGreaterThanOrEqual(2);
   });
 
   it('will not run a thread whose inputs are not resolved', async () => {

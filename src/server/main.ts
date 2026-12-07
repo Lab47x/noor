@@ -9,7 +9,7 @@
 //   NOOR_LAUNCH_SECRET   required unless AUTH_MODE=dev
 //   NOOR_PORT            0 (default) picks a free port
 //   AUTH_MODE            "local" (default) or "dev"
-//   NOOR_STATE_DIR       accounts.json and secrets.json (default: the folder above NOOR_DATA_DIR)
+//   NOOR_STATE_DIR       accounts.json, media.json and secrets.json (default: the folder above NOOR_DATA_DIR)
 // The key that seals API keys and sign-in tokens comes from the Electron main process (system keychain)
 // as the first message on parentPort. Without Electron (npm run dev) a development key file is used.
 import { randomBytes } from 'node:crypto';
@@ -21,6 +21,7 @@ import { LocalAccounts } from './accounts';
 import { openDatabase } from './database';
 import { FileBucket } from './files';
 import { createHttpApp } from './http';
+import { LocalMediaKeys } from './media';
 import { FileSecretStore, writeFileAtomic } from './store';
 
 type ParentPort = { postMessage(m: unknown): void; on(e: 'message', f: (m: { data: unknown }) => void): void };
@@ -63,9 +64,11 @@ async function main() {
   });
   const stateDir = process.env.NOOR_STATE_DIR || path.dirname(path.resolve(need('NOOR_DATA_DIR')));
   const secrets = new FileSecretStore(path.join(stateDir, 'secrets.json'), secretKey(stateDir));
+  const accounts = new LocalAccounts({ stateDir, secrets });
   const env: Env = {
     SQL: db.sql,
-    ACCOUNTS: new LocalAccounts({ stateDir, secrets }),
+    ACCOUNTS: accounts,
+    MEDIA_KEYS: new LocalMediaKeys({ stateDir, secrets, openai: () => accounts.apiKey('openai_key'), openaiReady: accounts.whenReady() }),
     MEDIA: new FileBucket(need('NOOR_MEDIA_DIR')),
     AUTH_MODE: authMode,
     DEV_USER_EMAIL: process.env.DEV_USER_EMAIL || undefined,

@@ -72,7 +72,7 @@ await step('the coordinator opens a new thread for new work', async () => {
   await last.locator('.tref', { hasText: /narration for scene 2/i }).waitFor();
 });
 
-await step('run a thread with stub providers and see candidates', async () => {
+await step('run a thread with placeholder images and see two candidates', async () => {
   await page.goto(BASE + '/w/al-noor-studio/t/CAVE-15');
   await page.locator('.feed .ev', { hasText: 'keep the sun on the right' }).waitFor();
   await page.locator('.hdr button', { hasText: 'Run' }).click();
@@ -87,7 +87,7 @@ await step('pick a keyframe on the storyboard', async () => {
   const s = page.locator('.shot', { has: page.locator('.l1 .mono', { hasText: '3.2' }) });
   await s.locator('.nr-pill', { hasText: 'Pick a keyframe' }).waitFor();
   await s.click();
-  await page.locator('.modal .imgs .tile').nth(2).click();
+  await page.locator('.modal .imgs .tile').nth(1).click();
   await toast(/Keyframe picked/);
   await page.keyboard.press('Escape');
   await s.locator('.nr-pill', { hasText: 'Approved' }).waitFor();
@@ -168,6 +168,26 @@ await step('video generation shows Coming soon and cannot be started', async () 
   await page.getByRole('button', { name: 'New project' }).click();
   if (!(await page.locator('#np-mode option[value="animation"]').isDisabled())) throw new Error('Animation mode can still be picked');
   await page.keyboard.press('Escape');
+});
+
+await step('Settings, Media providers: keys on this computer and per-workspace models', async () => {
+  await page.goto(`${BASE}/w/al-noor-studio/settings`);
+  await page.locator('.hdr .tabs .tab', { hasText: 'Media providers' }).click();
+  await page.waitForURL(/\/settings\/media$/);
+  for (const id of ['gemini_key', 'elevenlabs_key', 'openai_key']) await page.locator(`[data-connection="${id}"]`).waitFor();
+  await page.locator('[data-capability="image"] .media-now', { hasText: 'Placeholders for now' }).waitFor();
+  // A key too short to be real cannot even be sent.
+  await page.locator('#key-gemini_key').fill('short');
+  if (!(await page.locator('[data-connection="gemini_key"] button', { hasText: 'Save key' }).isDisabled())) throw new Error('a short key can be saved');
+  await page.selectOption('#media-candidates', '1');
+  await page.selectOption('#media-image', 'stub');
+  await page.locator('[data-capability="image"] .media-now', { hasText: 'This workspace uses placeholders' }).waitFor();
+  await page.reload();
+  if (await page.locator('#media-candidates').inputValue() !== '1') throw new Error('images per shot did not stay');
+  await shot('11-media-providers');
+  await page.selectOption('#media-image', 'auto');
+  await page.selectOption('#media-candidates', '2');
+  await page.locator('[data-capability="image"] .media-now', { hasText: 'Add a Google Gemini or OpenAI key' }).waitFor();
 });
 
 await step('a new workspace from the workspace menu', async () => {

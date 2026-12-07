@@ -135,6 +135,16 @@ await step('Settings, Accounts lists the four connections and seals keys with th
   await page.screenshot({ path: `${OUT}/app-03-accounts.png` });
 });
 
+await step('Settings, Media providers shows the three provider keys and this workspace\'s models', async () => {
+  await page.goto(origin + '/w/al-noor-studio/settings/media');
+  for (const id of ['gemini_key', 'elevenlabs_key', 'openai_key']) await page.locator(`[data-connection="${id}"]`).waitFor();
+  for (const cap of ['image', 'speech', 'sfx', 'voice']) await page.locator(`[data-capability="${cap}"]`).waitFor();
+  await page.selectOption('#media-speech', 'stub');
+  await page.locator('[data-capability="speech"] .media-now', { hasText: 'This workspace uses placeholders' }).waitFor();
+  await page.selectOption('#media-speech', 'auto');
+  await page.screenshot({ path: `${OUT}/app-04-media-providers.png` });
+});
+
 await step('links to other sites never open inside the window', async () => {
   await page.evaluate(() => { location.href = 'https://example.com/'; });
   await page.waitForTimeout(500);

@@ -5,6 +5,7 @@ import { AccountError } from './accounts';
 import { dbRuleError, withDb, withUser, type AppEnv } from './context';
 import { accounts } from './routes/accounts';
 import { media } from './routes/media';
+import { mediaProviders } from './routes/mediaProviders';
 import { projects } from './routes/projects';
 import { setup, workspaceCreate } from './routes/setup';
 import { threads } from './routes/threads';
@@ -24,6 +25,7 @@ app.route('/', projects);
 app.route('/', threads);
 app.route('/', media);
 app.route('/', accounts);
+app.route('/', mediaProviders);
 
 app.notFound(c => c.json({ error: 'Not found' }, 404));
 

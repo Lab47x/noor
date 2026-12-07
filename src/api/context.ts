@@ -1,6 +1,7 @@
 import type { Context, MiddlewareHandler } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { AccountsService } from './accounts';
+import type { MediaKeysService } from './mediaKeys';
 import postgres from 'postgres';
 import { roleRank, type Role, UUID_RE } from '../shared/domain';
 
@@ -27,6 +28,8 @@ export interface Env {
   DEV_USER_EMAIL?: string;
   /** Model connections (Settings, Accounts). Only the desktop backend sets it; without it the coordinator runs offline. */
   ACCOUNTS?: AccountsService;
+  /** Media provider keys (Settings, Media providers). Without it every image, voice and sound is a placeholder. */
+  MEDIA_KEYS?: MediaKeysService;
   /** Loads the sample workspaces into the database, when the app ships them (first run, src/api/routes/setup.ts). */
   loadSample?: () => Promise<void>;
 }

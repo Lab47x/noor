@@ -5,6 +5,7 @@ import { RECITATION_RULE } from '../../shared/rules';
 import { dbRuleError, fail, json, projectAccess, workspaceAccess, type AppEnv } from '../context';
 import { runJob } from '../jobs';
 import { providerStatus } from '../providers/registry';
+import { workspaceSettings } from './mediaProviders';
 
 export const media = new Hono<AppEnv>();
 
@@ -158,4 +159,10 @@ media.post('/jobs', async c => {
   }
 });
 
-media.get('/providers', c => c.json({ providers: providerStatus(c.env), recitation_rule: RECITATION_RULE }));
+/** Which provider each job type would use: this computer's keys plus, with ?ws=, that workspace's choices. */
+media.get('/providers', async c => {
+  const ref = c.req.query('ws');
+  const settings = ref ? (await workspaceSettings(c, ref)).settings : undefined;
+  await c.env.MEDIA_KEYS?.whenReady();
+  return c.json({ providers: providerStatus(c.env, settings), recitation_rule: RECITATION_RULE });
+});

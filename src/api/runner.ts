@@ -5,8 +5,9 @@
 import { threadTypeComingSoon, VIDEO_COMING_SOON, type ThreadType } from '../shared/domain';
 import { RECITATION_RULE } from '../shared/rules';
 import type { Env, Sql } from './context';
-import { loadRules, runJob, threadEvent, type JobOutcome } from './jobs';
-import { connectedLlm } from './providers/registry';
+import { loadRules, runJob, threadEvent, workspaceMedia, type JobOutcome } from './jobs';
+import { connectedLlm, placeholderReason, providerStatus } from './providers/registry';
+import type { MediaCapability } from '../shared/media';
 import { missingRecitations, readiness } from './queries';
 
 interface ThreadCtx { id: string; type: string; project_id: string; workspace_id: string; status: string; title: string; brief: string }
@@ -20,6 +21,43 @@ async function setState(sql: Sql, id: string, status: string, checklist: Check, 
 
 const sceneNumberFrom = (s: string) => { const m = /scene\s+(\d+)/i.exec(s); return m ? Number(m[1]) : null; };
 
+/** Which media job each thread type makes, for the "Run started with ..." line. */
+const MEDIA_FOR_TYPE: Partial<Record<string, MediaCapability>> = { storyboard: 'image', cast_style: 'image', voice: 'speech', localization: 'speech', sound: 'sfx' };
+
+/** The output frame for a project's aspect ratio. */
+const FRAMES: Record<string, { width: number; height: number }> = {
+  '16:9': { width: 1920, height: 1080 }, '9:16': { width: 1080, height: 1920 }, '1:1': { width: 1440, height: 1440 },
+  '4:5': { width: 1152, height: 1440 }, '21:9': { width: 2520, height: 1080 },
+};
+const frameSize = (aspect: string) => FRAMES[aspect] ?? FRAMES['16:9'];
+
+/** The project's frame and look: aspect ratio and the style every keyframe follows. */
+async function projectLook(sql: Sql, projectId: string): Promise<{ aspect: string; style: string }> {
+  const [p] = await sql<{ aspect_ratio: string; style: string | null; style_rules: string | null }[]>`
+    SELECT p.aspect_ratio, s.description AS style, s.rules AS style_rules FROM projects p LEFT JOIN styles s ON s.id = p.style_id WHERE p.id = ${projectId}`;
+  return { aspect: p?.aspect_ratio ?? '16:9', style: [p?.style && `Style: ${p.style}`, p?.style_rules].filter(Boolean).join(' ') };
+}
+
+const DEPICTION_PROMPT: Record<string, string> = {
+  no_face: 'is never shown with a visible face: show them from behind, in shadow, hooded or at a distance',
+  light_only: 'is never shown as a figure: show only soft light where they are',
+  silhouette: 'appears only as a dark silhouette',
+  offscreen: 'is never shown',
+};
+
+/** A shot's cast: depiction rules in words, and their picked reference images (up to 4) to keep faces and wardrobe consistent. */
+async function shotCast(sql: Sql, ids: string[]): Promise<{ rules: string[]; refs: string[] }> {
+  if (!ids?.length) return { rules: [], refs: [] };
+  const cast = await sql<{ id: string; name: string; depiction: string; visual_description: string }[]>`
+    SELECT id, name, depiction, visual_description FROM characters WHERE id = ANY (${ids}::uuid[])`;
+  const rules = cast.map(c => DEPICTION_PROMPT[c.depiction] ? `${c.name} ${DEPICTION_PROMPT[c.depiction]}.` : c.visual_description ? `${c.name}: ${c.visual_description}` : '').filter(Boolean);
+  const refs = await sql<{ id: string }[]>`
+    SELECT a.id FROM assets a JOIN characters c ON c.id = a.character_id
+    WHERE a.character_id = ANY (${ids}::uuid[]) AND a.kind = 'image' AND a.status = 'selected' AND c.depiction IN ('full', 'no_face', 'silhouette')
+    ORDER BY a.created_at DESC LIMIT 4`;
+  return { rules, refs: refs.map(r => r.id) };
+}
+
 export async function runThread(sql: Sql, env: Env, t: ThreadCtx, userId: string): Promise<{ status: string; outcomes: JobOutcome[] }> {
   const outcomes: JobOutcome[] = [];
   const base = { workspaceId: t.workspace_id, projectId: t.project_id, threadId: t.id, userId };
@@ -30,12 +68,16 @@ export async function runThread(sql: Sql, env: Env, t: ThreadCtx, userId: string
     return { status: 'idle', outcomes };
   }
   await sql`UPDATE threads SET status = 'working', progress = 10 WHERE id = ${t.id}`;
-  await threadEvent(sql, t.id, 'system', 'Run started (stub providers).', {}, { kind: 'system' });
+  const media = await workspaceMedia(sql, t.workspace_id);
+  const cap = MEDIA_FOR_TYPE[t.type];
+  const why = cap ? placeholderReason(cap, media, env) : null;
+  const using = cap && !why ? providerStatus(env, media).find(p => p.capability === cap)?.label : null;
+  await threadEvent(sql, t.id, 'system', using ? `Run started with ${using}.` : why ? `Run started with placeholders. ${why}` : 'Run started.', {}, { kind: 'system' });
 
   if (t.type === 'storyboard' || t.type === 'cast_style') {
     const scene = sceneNumberFrom(`${t.title} ${t.brief}`);
-    const shots = await sql<{ id: string; number: string; prompt: string; description: string }[]>`
-      SELECT sh.id, sh.number, sh.prompt, sh.description FROM shots sh JOIN scenes sc ON sc.id = sh.scene_id
+    const shots = await sql<{ id: string; number: string; prompt: string; description: string; character_ids: string[] }[]>`
+      SELECT sh.id, sh.number, sh.prompt, sh.description, sh.character_ids FROM shots sh JOIN scenes sc ON sc.id = sh.scene_id
       WHERE sh.project_id = ${t.project_id} AND sh.status = 'planned' ${scene ? sql`AND sc.number = ${scene}` : sql``}
       ORDER BY sc.number, sh.number LIMIT 2`;
     if (!shots.length) {
@@ -43,13 +85,25 @@ export async function runThread(sql: Sql, env: Env, t: ThreadCtx, userId: string
       await setState(sql, t.id, 'ready_for_review', [{ text: 'Find planned shots', state: 'done' }], 100);
       return { status: 'ready_for_review', outcomes };
     }
+    const n = media.candidates;
+    const words = n === 1 ? 'one candidate' : `${['', 'one', 'two', 'three', 'four'][n]} candidates`;
+    const look = await projectLook(sql, t.project_id);
     for (const sh of shots) {
-      await threadEvent(sql, t.id, 'message', `Generating four candidates for shot ${sh.number}.`);
-      const o = await runJob(sql, env, { ...base, shotId: sh.id, capability: 'image', request: { prompt: sh.prompt || sh.description, count: 4, label: sh.number } });
+      await threadEvent(sql, t.id, 'message', `Generating ${words} for shot ${sh.number}.`);
+      const cast = await shotCast(sql, sh.character_ids);
+      const prompt = [sh.prompt || sh.description, look.style, ...cast.rules].filter(Boolean).join('\n');
+      const o = await runJob(sql, env, { ...base, shotId: sh.id, capability: 'image',
+        request: { prompt, count: n, label: sh.number, aspect: look.aspect, ...frameSize(look.aspect), refs: cast.refs } });
       outcomes.push(o);
       if (o.status === 'succeeded') await sql`UPDATE shots SET status = 'keyframe' WHERE id = ${sh.id}`;
     }
-    const check: Check = [...shots.map(s => ({ text: `Four candidates for ${s.number}`, state: 'done' as const })), { text: 'Hand over for picking', state: 'done' }];
+    const check: Check = [...shots.map(s => ({ text: `${words[0].toUpperCase()}${words.slice(1)} for ${s.number}`, state: 'done' as const })), { text: 'Hand over for picking', state: 'done' }];
+    const made = outcomes.filter(o => o.status === 'succeeded').length;
+    if (!made) {
+      const why = outcomes.map(o => o.status === 'failed' ? o.error : o.status === 'refused' ? o.message : '').find(Boolean) || 'The image provider did not answer.';
+      await setState(sql, t.id, 'failed', check.map(c => ({ ...c, state: 'doing' as const })), 0, why);
+      return { status: 'failed', outcomes };
+    }
     await threadEvent(sql, t.id, 'message', `Candidates are ready for ${shots.map(s => s.number).join(' and ')}. Pick one per shot.`);
     await setState(sql, t.id, 'ready_for_review', check, 100);
     return { status: 'ready_for_review', outcomes };
@@ -57,14 +111,19 @@ export async function runThread(sql: Sql, env: Env, t: ThreadCtx, userId: string
 
   if (t.type === 'voice' || t.type === 'localization') {
     const missing = await missingRecitations(sql, t.project_id);
-    const lines = await sql<{ id: string; text: string; scene: number; ord: number }[]>`
-      SELECT l.id, l.text, sc.number AS scene, l.ord FROM lines l JOIN scenes sc ON sc.id = l.scene_id
+    const lines = await sql<{ id: string; text: string; scene: number; ord: number; prev: string | null; next: string | null }[]>`
+      SELECT l.id, l.text, sc.number AS scene, l.ord,
+             (SELECT p.text FROM lines p WHERE p.scene_id = l.scene_id AND p.ord < l.ord AND p.kind IN ('narration','dialogue') ORDER BY p.ord DESC LIMIT 1) AS prev,
+             (SELECT q.text FROM lines q WHERE q.scene_id = l.scene_id AND q.ord > l.ord AND q.kind IN ('narration','dialogue') ORDER BY q.ord LIMIT 1) AS next
+      FROM lines l JOIN scenes sc ON sc.id = l.scene_id
       JOIN current_scripts cs ON cs.id = sc.script_id
       WHERE cs.project_id = ${t.project_id} AND l.kind IN ('narration','dialogue') AND btrim(l.text) <> ''
         AND NOT EXISTS (SELECT 1 FROM assets a WHERE a.line_id = l.id AND a.kind = 'audio_voice' AND a.status <> 'rejected')
       ORDER BY sc.number, l.ord LIMIT 6`;
     for (const l of lines) {
-      outcomes.push(await runJob(sql, env, { ...base, lineId: l.id, capability: 'speech', request: { text: l.text, wordsPerMinute: 148 } }));
+      // previous and next text keep the narrator's delivery continuous from line to line.
+      outcomes.push(await runJob(sql, env, { ...base, lineId: l.id, capability: 'speech',
+        request: { text: l.text, wordsPerMinute: 148, voiceId: media.narrator_voice?.id, previousText: l.prev ?? undefined, nextText: l.next ?? undefined } }));
     }
     const check: Check = [
       { text: `Voice ${lines.length} narration and dialogue line${lines.length === 1 ? '' : 's'}`, state: 'done' },
@@ -83,13 +142,34 @@ export async function runThread(sql: Sql, env: Env, t: ThreadCtx, userId: string
   }
 
   if (t.type === 'sound') {
-    const scenes = await sql<{ number: number; title: string; time_of_day: string; target_duration_s: number | null }[]>`
-      SELECT sc.number, sc.title, sc.time_of_day, sc.target_duration_s FROM scenes sc JOIN current_scripts cs ON cs.id = sc.script_id
-      WHERE cs.project_id = ${t.project_id} ORDER BY sc.number LIMIT 3`;
+    const scene = sceneNumberFrom(`${t.title} ${t.brief}`);
+    const scenes = await sql<{ id: string; number: number; title: string; slug: string; summary: string; time_of_day: string }[]>`
+      SELECT sc.id, sc.number, sc.title, sc.slug, sc.summary, sc.time_of_day FROM scenes sc JOIN current_scripts cs ON cs.id = sc.script_id
+      WHERE cs.project_id = ${t.project_id} ${scene ? sql`AND sc.number = ${scene}` : sql``} ORDER BY sc.number LIMIT 3`;
+    let beds = 0, effects = 0;
     for (const sc of scenes) {
-      outcomes.push(await runJob(sql, env, { ...base, capability: 'sfx', request: { prompt: `Ambience for scene ${sc.number}, ${sc.title}, ${sc.time_of_day}`, durationMs: 8000 } }));
+      // A bed that loops under the whole scene, then the spot effects its sound cues name (cups, footsteps, a door).
+      const place = [sc.slug, sc.title, sc.time_of_day].filter(Boolean).join(', ');
+      const bed = await runJob(sql, env, { ...base, capability: 'sfx',
+        request: { prompt: `Background ambience of ${place}. ${sc.summary} Natural room tone, distant murmur without clear words, no music.`.slice(0, 450), durationMs: 30000, loop: true } });
+      outcomes.push(bed);
+      if (bed.status === 'succeeded') beds++;
+      const cues = await sql<{ id: string; text: string }[]>`
+        SELECT id, text FROM lines WHERE scene_id = ${sc.id} AND kind = 'sfx_cue' AND btrim(text) <> '' ORDER BY ord LIMIT 6`;
+      for (const cue of cues) {
+        const o = await runJob(sql, env, { ...base, lineId: cue.id, capability: 'sfx', request: { prompt: `${cue.text}, in ${place}. A single clean sound effect, no music.`.slice(0, 450), durationMs: 4000 } });
+        outcomes.push(o);
+        if (o.status === 'succeeded') effects++;
+      }
     }
-    await setState(sql, t.id, 'ready_for_review', [{ text: `Ambience beds for ${scenes.length} scenes`, state: 'done' }], 100);
+    const check: Check = [{ text: `Ambience beds for ${beds} scene${beds === 1 ? '' : 's'}`, state: 'done' }];
+    if (effects) check.push({ text: `${effects} spot effect${effects === 1 ? '' : 's'} from the sound cues`, state: 'done' });
+    if (!beds && !effects && outcomes.length) {
+      const why = outcomes.map(o => o.status === 'failed' ? o.error : o.status === 'refused' ? o.message : '').find(Boolean) || 'The sound provider did not answer.';
+      await setState(sql, t.id, 'failed', check, 0, why);
+      return { status: 'failed', outcomes };
+    }
+    await setState(sql, t.id, 'ready_for_review', check, 100);
     return { status: 'ready_for_review', outcomes };
   }
 
