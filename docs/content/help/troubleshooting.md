@@ -89,9 +89,13 @@ Noor needs permission to use the microphone. {os:Open **System Settings › Priv
 
 At least one recitation line has no recording. Click the button to go to the **Script** tab, then record or upload the missing lines. The project's **Rules** tab also shows how many lines still need one. See [Render](/docs/projects/render/).
 
-### The render finished but there's no video file
+### A render stopped with "Noor was closed during this render"
 
-Rendering to a file arrives with the first release. For now a render records what would be put together. See [Render](/docs/projects/render/).
+Noor was quit while the render was running. Choose **Render** to start it again. See [If a render fails](/docs/projects/render/#if-a-render-fails).
+
+### Where is my video file?
+
+Choose **Save MP4** on the finished render, under **Renders** on the project's Overview. The save window starts in `Documents/Noor/Renders`. See [Watch and save the files](/docs/projects/render/#watch-and-save-the-files).
 
 ## Still stuck?
 

@@ -17,21 +17,59 @@ The **Render** button sits at the top right of a project's Overview, Script and 
 
 ## Render
 
-Choose **Render**. Noor queues the render for the project's source language and the **Editor** assembles it from approved material only.
+Choose **Render**. Noor queues the render for the project's source language, and the **Editor** assembles it from approved material only.
+
+## Follow a render {soon}
+
+In the first release, a render runs on your computer in the background, and you can keep working while it runs. Noor shows **Rendering started** and adds a row under **Renders** on the project's **Overview**.
+
+Each row shows the language and length, such as **English · 0:12**. While the render runs, a progress bar shows its stage:
+
+1. **Waiting to start**: renders run one at a time.
+2. **Laying out the timeline**
+3. **Mixing the sound**
+4. **Setting the loudness**
+5. **Drawing the picture**
+6. **Saving to the library**
+
+When it's done, the row shows the loudness, the video encoder and the file size, for example **−14.0 LUFS · H.264 (VideoToolbox) · 312 MB**. It shows **Silent** if the story has no sound yet.
+
+## Watch and save the files {soon}
+
+On a finished render:
+
+- **Watch** plays the video in Noor. **Close** hides it.
+- **Save MP4**, **Save WAV mix** and **Save subtitles** each ask where to save the file. The save window starts in `Documents/Noor/Renders` and names the file after the project and language, such as `The Lantern Market (English).mp4`.
+
+Noor also keeps every render in its library under `Documents/Noor/media`, so you can save it again later.
 
 ## What a render makes {soon}
 
-In the first release, a render runs on your computer and makes three files in the project's render folder under `Documents/Noor/media`:
-
 | File | What it is |
 | --- | --- |
-| **MP4** | The finished video: every shot's picture with its camera move, short crossfades between shots, and the full sound mix. 1920 × 1080 for 16:9 projects, 1080 × 1920 for 9:16. |
-| **WAV** | The final sound mix on its own, for music platforms, podcasts or further editing. |
-| **SRT** | Subtitles made from the narration timings, ready to upload alongside the video. |
+| **MP4** | The finished video at 1080p and 30 frames a second, in the project's frame. Every shot's picture moves slowly with its camera move, with a short fade in and out. The full sound mix and a subtitle track are included. |
+| **WAV mix** | The final sound mix on its own, at 48 kHz and 24-bit, for podcasts, music platforms or further editing. |
+| **Subtitles (SRT)** | Narration and dialogue timed to the voice, at most two lines of 42 characters at a time. Recitation lines appear only where the line has text. Upload it alongside the video. |
 
-The sound is mixed so speech always sits on top: ambience and music dip under narration and recitation, and the whole mix is levelled to a standard loudness for online video.
+| Frame | Video size |
+| --- | --- |
+| 16:9 | 1920 × 1080 |
+| 9:16 | 1080 × 1920 |
+| 1:1 | 1080 × 1080 |
+| 4:5 | 1080 × 1350 |
+| 21:9 | 2520 × 1080 |
 
-You'll see the render's progress in the project. You can keep working while it runs.
+The sound is mixed so speech always sits on top: ambience and music dip under narration and recitation, and the whole mix is levelled to −14 LUFS, a standard loudness for online video. The levels come from [Play a scene and set its sound](/docs/sound/ambience-and-effects/#play-a-scene-and-set-its-sound).
+
+A few things to know:
+
+- A shot with no picture yet holds a dark frame.
+- On-screen text appears in the subtitles. It isn't drawn onto the picture yet.
+- Video is encoded by your computer's own encoder: VideoToolbox on a Mac, Media Foundation on Windows. Everything needed to render ships with Noor, so there's nothing else to install.
+
+## If a render fails
+
+The row says why. A render that was still running when Noor closed says **Noor was closed during this render. Render again.** Choose **Render** to start it again. If Noor can't render on this computer at all, the Renders section says **Rendering is not available** and gives the reason.
 
 ## Preview a scene first {soon}
 

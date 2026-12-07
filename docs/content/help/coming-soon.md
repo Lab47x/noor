@@ -17,7 +17,7 @@ The first release makes a whole story from **still pictures, a narrator's voice 
 | **Shots from scenes** | The Storyboard artist breaks each scene into shots, timed to the narration. | [Storyboard](/docs/projects/storyboard/#make-shots-from-your-scenes) |
 | **The mix** | Narration, ambience, spot effects and any music, balanced so the voice always stays clear. | [Ambience and effects](/docs/sound/ambience-and-effects/#how-the-mix-is-built) |
 | **Scene preview** | Play one scene with its pictures and sound before you render the whole story. | [Render](/docs/projects/render/#preview-a-scene-first) |
-| **Render to a file** | An MP4 video, a WAV audio file and SRT captions, saved on your computer. | [Render](/docs/projects/render/#what-a-render-makes) |
+| **Render to a file** | An MP4 video, a WAV mix and SRT subtitles, made on your computer with progress you can follow. | [Render](/docs/projects/render/#follow-a-render) |
 
 ## After the first release
 
