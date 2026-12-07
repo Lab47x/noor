@@ -53,9 +53,9 @@ The line shows **Licensed recording** with the credit.
 ## What Noor does with recordings
 
 - **Voices are timed around them.** The Voice director leaves room for each recitation and checks that every one has a recording before it times a scene.
-- **Nothing plays under them.** Ambience, effects and music go silent from 0.4 seconds before a recitation until 0.4 seconds after it, and no sound effects are placed on it. {soon}
-- **The render waits for them.** The project can't render while any recitation line in the working script has no recording. If a recording's file goes missing or can't be read, the render stops and names the verse. {soon}
-- **They belong to their verse.** If you change a line's reference, for example from 18:25 to 18:26, its recording is set aside, because it was for the old verse. A message titled **Reference changed** says so. Record or import the new verse. {soon}
+- **Nothing plays under them.** Ambience, effects and music go silent from 0.4 seconds before a recitation until 0.4 seconds after it, and no sound effects are placed on it.
+- **The render waits for them.** The project can't render while any recitation line in the working script has no recording. If a recording's file goes missing or can't be read, the render stops and names the verse.
+- **They belong to their verse.** If you change a line's reference, for example from 18:25 to 18:26, its recording is set aside, because it was for the old verse. A message titled **Reference changed** says so. Record or import the new verse.
 - **They're kept with their credit** in **Audio** in the sidebar, marked as recorded or imported.
 
 ## What happens if you ask for recitation

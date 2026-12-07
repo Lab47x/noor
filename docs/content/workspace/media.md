@@ -29,7 +29,7 @@ Recitation is only ever recorded or imported. It never appears as generated.
 
 ## Video generation {soon}
 
-Video generation, and the Animation and Hybrid project modes that use it, are coming after the first release. See [Coming soon](/docs/help/coming-soon/).
+Video generation, and the Animation and Hybrid project modes that use it, are on the way. See [Coming soon](/docs/help/coming-soon/).
 
 ## Where the files live
 

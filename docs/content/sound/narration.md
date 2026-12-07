@@ -38,8 +38,8 @@ Change it on the project's **Rules** tab. See [Rule settings](/docs/reference/ru
 
 The **Localizer** translates narration and on-screen text, and voices dubbed narration in each language the project lists. Subtitles come from the same translation. Ask the coordinator, for example "Translate the subtitles into Urdu".
 
-## The narrator's voice {soon}
+## The narrator's voice
 
-In the first release, narration is voiced by **ElevenLabs** with your own key. In **Settings › Media providers**, each workspace picks the narration model and the **narrator voice**: any voice in your ElevenLabs account, with a sample to listen to first. Each line is voiced with the lines around it, so the delivery flows from one line to the next. See [Image and voice providers](/docs/accounts/media-providers/).
+Narration is voiced by **ElevenLabs** with your own key. In **Settings › Media providers**, each workspace picks the narration model and the **narrator voice**: any voice in your ElevenLabs account, with a sample to listen to first. Each line is voiced with the lines around it, so the delivery flows from one line to the next. See [Image and voice providers](/docs/accounts/media-providers/).
 
 Until a key is added, voiced lines are **placeholders**: a tone pattern the length of the line, so timing still works. Hover the {icon:volume-2} speaker on a line to see whether it's a placeholder.

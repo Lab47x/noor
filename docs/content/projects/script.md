@@ -47,9 +47,9 @@ Each time the Screenwriter writes a new draft, it becomes a new version. The pro
 
 When the project uses the **Script lock** gate, the script stays open for changes until a person approves the lock. After that, voice and storyboard work uses the locked version. See [Lock the script](/docs/projects/decisions-and-reviews/#lock-the-script).
 
-## Write or paste your own script {soon}
+## Write or paste your own script
 
-In the first release, a new project's **Script** tab starts with **Write or paste the script**.
+A new project's **Script** tab starts with **Write or paste the script**.
 
 :::steps
 ### Paste or type the script
@@ -89,4 +89,4 @@ With a model connected, looser scripts work too.
 
 If the script is locked, breaking down a new one asks once before it makes the next version. The locked version stays in the history.
 
-Until this arrives, ask the coordinator for a script, or start a **Script** thread and paste your draft into its brief.
+You can also ask the coordinator for a script, or start a **Script** thread and paste your draft into its brief.

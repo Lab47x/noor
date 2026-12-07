@@ -65,12 +65,22 @@ Open **Noor** from the Start menu.
 
 ## The first time you open Noor
 
-Noor opens on the **Inbox** of a sample workspace. The sample projects are there to explore: they show finished scripts, storyboards, threads waiting on you and a project that can't render yet because a recording is missing. Click around freely. Nothing you do there leaves your computer.
+Noor opens on **Welcome to Noor**. There's no account to create, and everything you make stays on your computer.
 
-![The Inbox: threads that need you are listed on the left, and the selected one opens on the right.](/docs/img/inbox.webp "The Inbox lists everything that needs a person. Select a row to see it on the right.")
+![The Welcome to Noor screen, asking for your name and your workspace.](/docs/img/welcome.webp)
 
-> [!SOON] Your own workspace on first launch
-> In the first release, Noor asks you to name your own workspace the first time it opens, and the sample project becomes optional. Until then, you start in the sample workspace and add your projects there.
+1. Enter **Your name**.
+2. Name your **Workspace**, the home for your characters, styles, voices, rules and projects. If you leave it empty, it's named after you, such as "Sam's studio".
+3. Tick **Add the sample projects** if you'd like examples to look around in. You can ignore them later.
+4. Choose **Start**.
+
+Noor opens your workspace's **Projects**, ready for your first project. See [Quickstart: your first story](/docs/get-started/quickstart/).
+
+### The sample projects
+
+The sample projects come in two example workspaces of their own. Switch to them from the workspace menu at the top left of the sidebar. They show finished scripts, storyboards, threads waiting on you and a project that can't render yet because a recording is missing. Click around freely. Nothing you do there leaves your computer.
+
+![The Inbox: threads that need you are listed on the left, and the selected one opens on the right.](/docs/img/inbox.webp "The Inbox in a sample workspace. Select a row to see it on the right.")
 
 ## Where Noor keeps your work
 

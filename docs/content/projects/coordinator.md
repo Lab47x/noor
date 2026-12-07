@@ -57,5 +57,5 @@ Only the coordinator writes to project memory, and only after a person approves.
 
 - **Be specific about scope.** "Keyframes for scene 3" works better than "do the pictures".
 - **Say what done looks like.** "Under a minute", "two candidates per shot", "no dialogue".
-- **Keep lasting notes in memory.** Style notes, names and things never to change belong in the project's memory files. From the first release, every thread reads them before it starts. Until then, repeat must-follow notes in the thread's brief.
+- **Keep lasting notes in memory.** Style notes, names and things never to change belong in the project's memory files. Every thread reads them before it starts.
 - **Use follow-ups.** If a thread is close but not right, reply in that thread or ask the coordinator to change it. The work stays in one place.

@@ -55,7 +55,7 @@ Agents never decide for you. When they need a choice, they ask with a **decision
 
 ## Memory
 
-Project memory is a set of short Markdown files, such as `style.md`, `characters/maren.md` and `decisions.md`. They keep the project consistent: the same faces, the same style, the same facts. From the first release {soon}, every thread reads them before it starts.
+Project memory is a set of short Markdown files, such as `style.md`, `characters/maren.md` and `decisions.md`. They keep the project consistent: the same faces, the same style, the same facts. Every thread reads them before it starts.
 
 Threads never write memory. They report back, and the coordinator updates memory after you approve. You can edit any project file yourself. Read more: [Project memory](/docs/projects/memory/).
 
@@ -76,7 +76,7 @@ A workspace keeps **presets** of these rules. Each project picks one and can ove
 
 ## What a finished story is made of
 
-In Noor's first release, a story is made from:
+Today, a story in Noor is made from:
 
 - **Pictures:** a still image for every shot, each held for a few seconds with a slow camera move.
 - **Narration:** a narrator's voice, one line at a time. The narration sets the timing for everything else.

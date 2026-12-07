@@ -44,7 +44,7 @@ Read the draft in the thread. Then:
 
 If the project uses a **Script lock** gate, the coordinator also asks you to lock the script. That question appears as a **decision card**. Pick an option to answer it. See [Decisions and reviews](/docs/projects/decisions-and-reviews/).
 
-### Build the scenes {soon}
+### Build the scenes
 
 Once the script is locked, it becomes scenes and lines in the **Script** tab: narration lines, any dialogue, and sound cues. Ask the coordinator for the cast and the pictures next:
 

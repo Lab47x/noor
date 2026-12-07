@@ -17,11 +17,11 @@ The **Render** button sits at the top right of a project's Overview, Script and 
 
 ## Render
 
-Choose **Render**. Noor queues the render for the project's source language, and the **Editor** assembles it from approved material only.
+Choose **Render**. Noor renders the project's source language on your computer, in the background, so you can keep working while it runs.
 
-## Follow a render {soon}
+## Follow a render
 
-In the first release, a render runs on your computer in the background, and you can keep working while it runs. Noor shows **Rendering started** and adds a row under **Renders** on the project's **Overview**.
+Noor shows **Rendering started** and adds a row under **Renders** on the project's **Overview**.
 
 Each row shows the language and length, such as **English · 0:12**. While the render runs, a progress bar shows its stage:
 
@@ -34,7 +34,7 @@ Each row shows the language and length, such as **English · 0:12**. While the r
 
 When it's done, the row shows the loudness, the video encoder and the file size, for example **−14.0 LUFS · H.264 (VideoToolbox) · 312 MB**. It shows **Silent** if the story has no sound yet.
 
-## Watch and save the files {soon}
+## Watch and save the files
 
 On a finished render:
 
@@ -43,7 +43,7 @@ On a finished render:
 
 Noor also keeps every render in its library under `Documents/Noor/media`, so you can save it again later.
 
-## What a render makes {soon}
+## What a render makes
 
 | File | What it is |
 | --- | --- |
@@ -63,16 +63,16 @@ The sound is mixed so speech always sits on top: ambience and music dip under na
 
 A few things to know:
 
-- A shot with no picture yet holds a dark frame.
+- Each shot uses its picked keyframe. A shot with candidates but no pick uses its first candidate, and a shot with no picture yet holds a dark frame.
 - On-screen text appears in the subtitles. It isn't drawn onto the picture yet.
 - Video is encoded by your computer's own encoder: VideoToolbox on a Mac, Media Foundation on Windows. Everything needed to render ships with Noor, so there's nothing else to install.
 
-## If a render fails {soon}
+## If a render fails
 
 The row says why. A render that was still running when Noor closed says **Noor was closed during this render. Render again.** Choose **Render** to start it again.
 
 If a recitation recording's file was moved, deleted or damaged, the render stops with a message such as **The recitation recording for 18:25 is missing or cannot be read. Record or import it again, then render.** Record or upload that verse again in the **Script** tab, then choose **Render**. If Noor can't render on this computer at all, the Renders section says **Rendering is not available** and gives the reason.
 
-## Preview a scene first {soon}
+## Preview a scene first
 
 Before you render the whole story, choose **Play scene** on a scene in the **Storyboard** tab to watch its pictures with every sound layer playing. Levels you save there are used in the render. See [Play a scene and set its sound](/docs/sound/ambience-and-effects/#play-a-scene-and-set-its-sound).

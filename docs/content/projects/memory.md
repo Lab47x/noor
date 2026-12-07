@@ -7,10 +7,8 @@ description: Memory is the project's shared notebook of style, characters, sourc
 
 Agents don't remember earlier threads on their own. **Project memory** is the project's shared notebook: a small set of Markdown files with its style, characters, sources, continuity notes and decisions.
 
-> [!SOON] Agents read memory from the first release
-> From the first release, every thread reads the project's memory before it starts: `MEMORY.md` first, then the other project files, then the workspace's shared files. Agents read up to about 12,000 characters and note any file left out, so keep files short. An agent whose memory access is set to **None** doesn't read it. The coordinator reads memory when a model is connected, but not in offline mode.
->
-> Until then, each thread works from its brief, the project's name and description, its rules and depiction notes, and the list of scenes, so put anything a thread must follow in its brief.
+> [!NOTE] What agents read
+> Every thread reads the project's memory before it starts: `MEMORY.md` first, then the other project files, then the workspace's shared files. Agents read up to about 12,000 characters and note any file left out, so keep files short. An agent whose memory access is set to **None** doesn't read it. The coordinator reads memory when a model is connected, but not in offline mode.
 
 ![The Memory tab with the project's files on the left and style.md open on the right.](/docs/img/memory.webp)
 
