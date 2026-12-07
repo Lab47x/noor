@@ -81,10 +81,18 @@
       return index;
     });
   }
+  // While search is open, the page behind it is inert, so Tab and Shift+Tab stay inside the dialog.
+  function setInert(on) {
+    Array.prototype.forEach.call(document.body.children, function (el) {
+      if (el.contains(box)) return;
+      if (on) el.setAttribute('inert', ''); else el.removeAttribute('inert');
+    });
+  }
   function open() {
     if (!box) return;
     lastFocus = document.activeElement;
     box.hidden = false;
+    setInert(true);
     input.value = '';
     render('');
     input.focus();
@@ -92,6 +100,7 @@
   }
   function close() {
     box.hidden = true;
+    setInert(false);
     if (lastFocus && lastFocus.focus) lastFocus.focus();
   }
   function escHtml(s) { return s.replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }

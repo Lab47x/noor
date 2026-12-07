@@ -14,7 +14,7 @@ A **project** is one story: a film, an episode or a short. Each project has:
 - its own **coordinator chat**, where you ask for work,
 - its own **threads**, one per piece of work,
 - a **script**, a **storyboard** and the finished **render**,
-- its own **memory**: notes every agent reads before it starts,
+- its own **memory**: shared notes on style, characters, sources and decisions,
 - **rules** taken from a preset, which you can change for this project only.
 
 Read more: [Workspaces](/docs/workspace/overview/) and [Create a project](/docs/projects/create/).
@@ -55,9 +55,9 @@ Agents never decide for you. When they need a choice, they ask with a **decision
 
 ## Memory
 
-Project memory is a set of short Markdown files, such as `style.md`, `characters/maren.md` and `decisions.md`. Every thread reads the memory before it starts, so agents stay consistent: the same faces, the same style, the same facts.
+Project memory is a set of short Markdown files, such as `style.md`, `characters/maren.md` and `decisions.md`. They keep the project consistent: the same faces, the same style, the same facts. Agents reading these files at the start of every thread is {soon}.
 
-Threads read memory but never write it. They report back, and the coordinator updates memory after you approve. You can edit any project file yourself. Read more: [Project memory](/docs/projects/memory/).
+Threads never write memory. They report back, and the coordinator updates memory after you approve. You can edit any project file yourself. Read more: [Project memory](/docs/projects/memory/).
 
 ## Rules
 

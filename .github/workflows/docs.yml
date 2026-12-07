@@ -6,12 +6,25 @@
 # Without them the deploy step is skipped and the run still passes.
 name: Docs
 
+# The build also reads the app's design tokens and icons, so changes to those rebuild the docs too.
 on:
   push:
     branches: [main]
-    paths: ['docs/**', '.github/workflows/docs.yml']
+    paths:
+      - 'docs/**'
+      - '.github/workflows/docs.yml'
+      - 'src/client/styles/tokens.css'
+      - 'src/client/lib/noor-ds.js'
+      - 'src/client/components/ui.tsx'
+      - 'LICENSE-lucide.txt'
   pull_request:
-    paths: ['docs/**', '.github/workflows/docs.yml']
+    paths:
+      - 'docs/**'
+      - '.github/workflows/docs.yml'
+      - 'src/client/styles/tokens.css'
+      - 'src/client/lib/noor-ds.js'
+      - 'src/client/components/ui.tsx'
+      - 'LICENSE-lucide.txt'
   workflow_dispatch:
 
 concurrency:

@@ -64,7 +64,7 @@ description: Short definitions of the words Noor uses, from agent to workspace.
 : A company that makes pictures or sound for Noor, such as Google, OpenAI or ElevenLabs. See [Image and voice providers](/docs/accounts/media-providers/).
 
 **Memory**
-: A project's shared notes that every thread reads, such as `MEMORY.md` and `decisions.md`. See [Project memory](/docs/projects/memory/).
+: A project's shared notes on style, characters, sources and decisions, such as `MEMORY.md` and `decisions.md`. See [Project memory](/docs/projects/memory/).
 
 **Narration**
 : Lines spoken by the narrator, who tells the story.

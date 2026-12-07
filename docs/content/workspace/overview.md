@@ -13,7 +13,7 @@ description: A workspace holds everything your projects share: characters, style
 | **Pictures, video and audio** made or imported in any project | Image generation, Video generation and Audio. See [Media library](/docs/workspace/media/). |
 | **Agents** and their instructions | Agents. See [Agents](/docs/workspace/agents/). |
 | **Rule presets** | Rules. See [Rules and presets](/docs/workspace/rules/). |
-| **Workspace memory files** every project reads | A project's Memory tab, under From the workspace |
+| **Workspace memory files** shared by every project | A project's Memory tab, under From the workspace |
 | **A monthly budget** | The meter at the bottom of the sidebar |
 
 Use one workspace for everything you make. Start a second when you want a clean set of characters and rules, for example for a client or a separate series.

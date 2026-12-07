@@ -28,6 +28,8 @@ The first release makes a whole story from **still pictures, a narrator's voice 
 | **Motion and Animation threads** | Kinds of work for the **Animator** agent, which animates only approved keyframes. |
 | **Lip sync** | Speaking characters' mouths move with their lines, in projects that allow it. |
 
+Also on the way: agents that read the project's [memory files](/docs/projects/memory/) at the start of every thread.
+
 Everything built for video stays in the app, marked **Coming soon**, so your projects are ready when it arrives.
 
 > [!RULE] Some things will never come

@@ -60,7 +60,7 @@ The **coordinator chat** sits on the right. See [Work with the coordinator](/doc
 Open the project and use its tabs:
 
 - **Rules** to change the preset or override single rules. See [Project rules](/docs/reference/rule-settings/#project-overrides).
-- **Memory** to edit the instructions, style notes and character notes agents read. See [Project memory](/docs/projects/memory/).
+- **Memory** to keep the project's style notes, character notes and decisions. See [Project memory](/docs/projects/memory/).
 
 ## Projects list
 

@@ -3,7 +3,7 @@ title: Work with the coordinator
 description: The coordinator is the one agent you talk to in each project. Ask for work in plain words; it starts the right threads and keeps you posted.
 ---
 
-Every project has its own coordinator. It lives in the chat on the right of the project's **Overview**. It reads the project's memory and rules before it answers, so you don't need to repeat yourself.
+Every project has its own coordinator. It lives in the chat on the right of the project's **Overview**. It reads the project's description, rules and open threads before it answers, so you don't need to repeat yourself.
 
 ![The coordinator chat: your requests, its replies, and links to the threads it started.](/docs/img/coordinator-chat.webp "Each reply links to the threads it started or is talking about. The dot shows each thread's status.")
 
@@ -57,5 +57,5 @@ Only the coordinator writes to project memory, and only after a person approves.
 
 - **Be specific about scope.** "Keyframes for scene 3" works better than "do the pictures".
 - **Say what done looks like.** "Under a minute", "two candidates per shot", "no dialogue".
-- **Put lasting instructions in memory, not the chat.** Style notes, names and things never to change belong in the project's memory files, where every thread reads them.
+- **Repeat must-follow notes in the brief.** Each thread works from its brief, the project's description and its rules. Keep style notes, names and things never to change in the project's memory files too, as the project's record.
 - **Use follow-ups.** If a thread is close but not right, reply in that thread or ask the coordinator to change it. The work stays in one place.

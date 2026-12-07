@@ -48,7 +48,7 @@ When nothing needs you, the Inbox says so.
 | **Threads** | Every thread in the project, as a list or a board. |
 | **Script** | The scenes and lines, with recordings and voices. |
 | **Storyboard** | Every shot and its keyframe. |
-| **Memory** | The notes every agent reads. |
+| **Memory** | The project's notes: style, characters, sources and decisions. |
 | **Rules** | This project's preset and overrides. |
 
 The **Render** button sits at the top right of the Overview, Script and Storyboard tabs.

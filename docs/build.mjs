@@ -7,6 +7,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
+import { spawn } from 'node:child_process';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
@@ -97,7 +98,9 @@ function shortcodes(html) {
 
 // ------------------------------------------------------------------ Markdown
 
-const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/img/manifest.json'), 'utf8'));
+// Read again on every build, so retaken screenshots get their new sizes in the dev server.
+let manifest = {};
+const loadManifest = () => { manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/img/manifest.json'), 'utf8')); };
 const CALLOUT = {
   NOTE: ['note', 'info', 'Note'], TIP: ['tip', 'lightbulb', 'Tip'], WARNING: ['warning', 'triangle-alert', 'Important'],
   RULE: ['rule', 'lock', 'Platform rule'], SOON: ['soon', 'clock', 'Coming soon'],
@@ -326,6 +329,7 @@ function copyDir(from, to) {
 }
 
 function build() {
+  loadManifest();
   const t0 = Date.now();
   fs.rmSync(DIST, { recursive: true, force: true });
   fs.mkdirSync(path.join(DIST, 'assets/fonts'), { recursive: true });
@@ -449,7 +453,7 @@ function checkLinks() {
 function serve() {
   const port = Number(process.env.PORT || 4321);
   const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2', '.xml': 'application/xml', '.txt': 'text/plain' };
-  http.createServer((req, res) => {
+  const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
     if (!u.pathname.startsWith(B)) { res.writeHead(302, { location: `${B}/` }); return res.end(); }
     let file = path.join(DIST, decodeURIComponent(u.pathname.slice(B.length)));
@@ -466,6 +470,17 @@ function serve() {
   for (const d of ['content', 'theme', 'public']) fs.watch(path.join(ROOT, d), { recursive: true }, () => {
     clearTimeout(timer);
     timer = setTimeout(() => { try { build(); } catch (e) { console.error(e.message); } }, 150);
+  });
+  // The navigation, the icons and this script are loaded once, so a change to them restarts the server.
+  const restartOn = [path.join(ROOT, 'site.mjs'), path.join(ROOT, 'build.mjs'), path.join(APP, 'src/client/lib/noor-ds.js'), path.join(APP, 'src/client/components/ui.tsx')];
+  for (const f of restartOn) fs.watch(f, () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      console.log(`${path.basename(f)} changed: restarting`);
+      server.closeAllConnections();
+      server.close();
+      spawn(process.execPath, process.argv.slice(1), { stdio: 'inherit' }).on('exit', code => process.exit(code ?? 0));
+    }, 150);
   });
 }
 

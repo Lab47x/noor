@@ -26,7 +26,7 @@ The middle of the page shows the work:
 - **The title,** the status, the agent doing the work, the model it uses, and who started the thread.
 - **The brief:** what to make, what to read first, and what done looks like.
 - **The checklist:** the agent's plan, with progress.
-- **The feed:** everything that happened, in order. You'll see the agent reading memory or sources, its messages to you, warnings, decision cards, and what it made: text drafts, images and sound.
+- **The feed:** everything that happened, in order. You'll see the steps the agent took, its messages to you, warnings, decision cards, and what it made: text drafts, images and sound.
 - **Review controls** when the work is ready, and a box to send the agent a message.
 
 The panel on the right shows the thread's **details**:
