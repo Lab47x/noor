@@ -19,6 +19,9 @@ OPTIONS=(
   --disable-gpl --disable-nonfree --disable-autodetect
   --enable-static --disable-shared --disable-doc --disable-debug --disable-ffplay --disable-ffprobe --disable-network
   --enable-zlib --enable-mediafoundation --enable-w32threads
+  # FFmpeg 8.1's Media Foundation encoder uses Direct3D 11 types even for frames in memory, so it needs d3d11va
+  # (Windows' own d3d11.dll, loaded when used).
+  --enable-d3d11va
 )
 rm -rf build && mkdir build && cd build
 "../ffmpeg-$VERSION/configure" --prefix="$WORK/out" "${OPTIONS[@]}" --pkg-config-flags=--static --extra-ldflags=-static \
