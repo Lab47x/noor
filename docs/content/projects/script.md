@@ -49,4 +49,43 @@ When the project uses the **Script lock** gate, the script stays open for change
 
 ## Write or paste your own script {soon}
 
-In the first release you can write a script in Noor or paste one you already have. The connected model splits it into scenes, narration lines and sound cues, and you can then edit any line by hand. Until then, ask the coordinator for a script, or start a **Script** thread and paste your draft into its brief.
+In the first release, a new project's **Script** tab starts with **Write or paste the script**.
+
+:::steps
+### Paste or type the script
+
+Write in the box, or paste a script you already have. Open **How Noor reads a script** for a summary of the layout below.
+
+### Choose Break into scenes
+
+Choose **Break into scenes**, or press {kbd:Mod+Enter}. With a model connected, the model reads the script, keeps your words, and plans the shots. Without one, Noor reads the script's own layout.
+
+### Check the scenes
+
+The script appears as scenes and lines, ready to edit. Each time you break a script down, it becomes the next version.
+:::
+
+### How Noor reads a script
+
+| Write | Noor makes |
+| --- | --- |
+| A heading such as `## Morning rush` or `Scene 2: Night`, or a place line such as `INT. CORNER CAFÉ - MORNING` | A new scene. |
+| Plain text. A blank line starts a new line. | Narration. |
+| `MAYA: One flat white, please.` or `MAYA (quietly): …` | Dialogue, spoken by that character. |
+| `AMBIENCE: busy café chatter, espresso machine` | The scene's ambience bed. |
+| `[SFX: a cup set on a saucer]`, or any line in square brackets | A spot effect at that moment. |
+| `RECITATION (18:25)` | A recitation line that a person records. Without a reference it shows **Reference needed**. |
+| `[MUSIC: …]` and `[ON SCREEN: …]` | A music cue and on-screen text, following the project's rules. |
+
+With a model connected, looser scripts work too.
+
+### Edit the script by hand
+
+- **Edit as text** in the bar opens the whole script in the same layout. Your edit becomes the next version.
+- Hover a line and choose **Edit line** to change its kind, speaker, recitation reference, text or direction, or to **Delete line**. A recitation line that already has a recording can't be deleted.
+- Choose **Add a line after** on a line, or **Add a line** at the end of a scene.
+- The **Ambience** row under each scene heading describes the scene's sound bed. Choose **Edit** or **Add** to change it. You can change it even after the script is locked.
+
+If the script is locked, breaking down a new one asks once before it makes the next version. The locked version stays in the history.
+
+Until this arrives, ask the coordinator for a script, or start a **Script** thread and paste your draft into its brief.
