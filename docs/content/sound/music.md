@@ -10,7 +10,7 @@ Each project has a **Music** rule with three settings. It starts from the projec
 | Setting | What happens |
 | --- | --- |
 | **None** | No music. The story has voice and ambience only. The coordinator won't start music work. |
-| **Imported tracks only** | Only tracks you import are used, for example vocal-only tracks you have the rights to. Nothing is generated, and tracks generated earlier never play. |
+| **Imported tracks only** | Only tracks you import are used, for example vocal-only tracks you have the rights to. Nothing is generated, and tracks generated earlier never play. {soon} |
 | **Generated** | The **Composer** may write music for the project. |
 
 ![The project's Rules tab, with Music set to None.](/docs/img/project-rules.webp "Choose None, Imported tracks only or Generated. A changed setting shows an Override badge.")
@@ -41,7 +41,7 @@ With music set to **Generated**, ask the coordinator, for example:
 
 > Sketch a score for the storm scene. Piano and low strings, nothing busy.
 
-The coordinator starts a **Music** thread for the Composer. In the mix, music sits well under the voice, dips further whenever narration or dialogue plays, and goes silent during a recitation.
+The coordinator starts a **Music** thread for the Composer. In the mix, music sits well under the voice, dips further whenever narration or dialogue plays, and goes silent during a recitation. {soon}
 
 > [!NOTE] When music is off
 > If you ask for music while the project's music is **None**, the coordinator explains that music is off and doesn't start a thread. If music is **Imported tracks only**, it asks you to upload a track instead. Change the setting on the project's Rules tab if you want music after all.

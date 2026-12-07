@@ -20,7 +20,7 @@ Media files are ordinary files, sorted into a folder for each workspace and proj
 Only the requests you ask for, and only to the company that does the work:
 
 - **Writing** goes to the model you connected in [Accounts](/docs/accounts/overview/): Anthropic, through Claude Code or an API key, or OpenAI, through ChatGPT or an API key. The request carries what the agent needs for that step, such as the brief, the script and project memory.
-- **Pictures, narration and sound** go to the [media providers](/docs/accounts/media-providers/) you added: Google, OpenAI or ElevenLabs. The request carries the prompt, the line being voiced, and reference images of the characters in the shot. Voice samples you play in Settings come straight from ElevenLabs.
+- **Pictures, narration and sound** go to the [media providers](/docs/accounts/media-providers/) you added: Google, OpenAI or ElevenLabs. The request carries the prompt, the line being voiced, and reference images of the characters in the shot. Voice samples you play in Settings come straight from ElevenLabs. {soon}
 
 Each company handles your requests under its own terms and privacy policy. Read them before you connect an account.
 

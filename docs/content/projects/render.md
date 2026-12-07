@@ -67,7 +67,7 @@ A few things to know:
 - On-screen text appears in the subtitles. It isn't drawn onto the picture yet.
 - Video is encoded by your computer's own encoder: VideoToolbox on a Mac, Media Foundation on Windows. Everything needed to render ships with Noor, so there's nothing else to install.
 
-## If a render fails
+## If a render fails {soon}
 
 The row says why. A render that was still running when Noor closed says **Noor was closed during this render. Render again.** Choose **Render** to start it again.
 
