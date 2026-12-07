@@ -71,7 +71,7 @@ The script appears as scenes and lines, ready to edit. Each time you break a scr
 | --- | --- |
 | A heading such as `## Morning rush` or `Scene 2: Night`, or a place line such as `INT. CORNER CAFÉ - MORNING` | A new scene. |
 | Plain text. A blank line starts a new line. | Narration. |
-| `MAYA: One flat white, please.` or `MAYA (quietly): …` | Dialogue, spoken by that character. |
+| `MAYA: One flat white, please.` or `MAYA (quietly): …` | Dialogue, spoken by that character. Names can be in any language, such as `ÉLISE:`. In a script without capital letters, such as one in Arabic, a `name:` line is dialogue when the name is one of the workspace's characters or already speaks in the script. |
 | `AMBIENCE: busy café chatter, espresso machine` | The scene's ambience bed. |
 | `[SFX: a cup set on a saucer]`, or any line in square brackets | A spot effect at that moment. |
 | `RECITATION (18:25)` | A recitation line that a person records. Without a reference it shows **Reference needed**. |
@@ -82,7 +82,7 @@ With a model connected, looser scripts work too.
 ### Edit the script by hand
 
 - **Edit as text** in the bar opens the whole script in the same layout. Your edit becomes the next version.
-- Hover a line and choose **Edit line** to change its kind, speaker, recitation reference, text or direction, or to **Delete line**. A recitation line that already has a recording can't be deleted.
+- Hover a line and choose **Edit line** to change its kind, speaker, recitation reference, text or direction, or to **Delete line**. A recitation line that already has a recording can't be deleted. Changing its reference sets the recording aside, and you record or import the new verse.
 - Choose **Add a line after** on a line, or **Add a line** at the end of a scene.
 - The **Ambience** row under each scene heading describes the scene's sound bed. Choose **Edit** or **Add** to change it. You can change it even after the script is locked.
 - **Play** next to a scene's title plays the scene with its pictures and sound. See [Play a scene and set its sound](/docs/sound/ambience-and-effects/#play-a-scene-and-set-its-sound).

@@ -49,7 +49,7 @@ Noor also keeps every render in its library under `Documents/Noor/media`, so you
 | --- | --- |
 | **MP4** | The finished video at 1080p and 30 frames a second, in the project's frame. Every shot's picture moves slowly with its camera move, with a short fade in and out. The full sound mix and a subtitle track are included. |
 | **WAV mix** | The final sound mix on its own, at 48 kHz and 24-bit, for podcasts, music platforms or further editing. |
-| **Subtitles (SRT)** | Narration and dialogue timed to the voice, at most two lines of 42 characters at a time. Recitation lines appear only where the line has text. Upload it alongside the video. |
+| **Subtitles (SRT)** | Narration and dialogue timed to the voice, at most two lines of 42 characters at a time. A long line is split between words over several subtitles, and no words are dropped. Recitation lines appear only where the line has text. Upload it alongside the video. |
 
 | Frame | Video size |
 | --- | --- |
@@ -59,7 +59,7 @@ Noor also keeps every render in its library under `Documents/Noor/media`, so you
 | 4:5 | 1080 × 1350 |
 | 21:9 | 2520 × 1080 |
 
-The sound is mixed so speech always sits on top: ambience and music dip under narration and recitation, and the whole mix is levelled to −14 LUFS, a standard loudness for online video. The levels come from [Play a scene and set its sound](/docs/sound/ambience-and-effects/#play-a-scene-and-set-its-sound).
+The sound is mixed so speech always sits on top: ambience and music dip under narration and dialogue and go silent during a recitation, and the whole mix is levelled to −14 LUFS, a standard loudness for online video. The levels come from [Play a scene and set its sound](/docs/sound/ambience-and-effects/#play-a-scene-and-set-its-sound).
 
 A few things to know:
 
@@ -67,9 +67,11 @@ A few things to know:
 - On-screen text appears in the subtitles. It isn't drawn onto the picture yet.
 - Video is encoded by your computer's own encoder: VideoToolbox on a Mac, Media Foundation on Windows. Everything needed to render ships with Noor, so there's nothing else to install.
 
-## If a render fails
+## If a render fails {soon}
 
-The row says why. A render that was still running when Noor closed says **Noor was closed during this render. Render again.** Choose **Render** to start it again. If Noor can't render on this computer at all, the Renders section says **Rendering is not available** and gives the reason.
+The row says why. A render that was still running when Noor closed says **Noor was closed during this render. Render again.** Choose **Render** to start it again.
+
+If a recitation recording's file was moved, deleted or damaged, the render stops with a message such as **The recitation recording for 18:25 is missing or cannot be read. Record or import it again, then render.** Record or upload that verse again in the **Script** tab, then choose **Render**. If Noor can't render on this computer at all, the Renders section says **Rendering is not available** and gives the reason.
 
 ## Preview a scene first {soon}
 
