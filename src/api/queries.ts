@@ -84,7 +84,7 @@ export async function readiness(sql: Sql, projectId: string) {
     SELECT id, status, version, title FROM current_scripts WHERE project_id = ${projectId}`;
   const [shots] = await sql<{ total: number; ready: number }[]>`
     SELECT count(*)::int AS total, count(*) FILTER (WHERE status IN ('approved','done'))::int AS ready
-    FROM shots WHERE project_id = ${projectId}`;
+    FROM current_shots WHERE project_id = ${projectId}`;
   const blockers: { kind: string; message: string; line_id?: string; source_ref?: string }[] = missing.map(m => ({
     kind: 'missing_recitation', line_id: m.line_id, source_ref: m.source_ref,
     message: `Scene ${m.scene_number}, line ${m.ord} (${m.source_ref}) has no recording.`,

@@ -201,6 +201,43 @@ await step('a new workspace from the workspace menu', async () => {
   await shot('11-new-workspace');
 });
 
+await step('write a script, break it into scenes, edit a line, and see the planned shots', async () => {
+  await page.goto(`${BASE}/w/al-noor-studio/projects`);
+  await page.getByRole('button', { name: 'New project' }).click();
+  await page.fill('#np-name', 'The Corner Café');
+  await page.fill('#np-key', 'CAFE');
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await page.waitForURL(/\/p\/CAFE$/);
+  await page.locator('.hdr .tabs .tab', { hasText: 'Script' }).click();
+  await page.locator('h1', { hasText: 'Write or paste the script' }).waitFor();
+  await page.locator('.script-import textarea').fill([
+    'Title: The Corner Café', '', '## Morning rush', 'INT. CORNER CAFÉ - MORNING',
+    'AMBIENCE: Murmured conversation, an espresso machine, cups on saucers, footsteps on tiles.', '',
+    'The café opens at seven. By ten past, the line reaches the door.', '', '[SFX: The door bell rings]',
+    'MAYA: One flat white, please.', '', '## Closing time', 'The last customer leaves.',
+  ].join('\n'));
+  await page.getByRole('button', { name: /Break into scenes/ }).click();
+  await toast(/Script version 1: 2 scenes/);
+  await page.locator('.script .amb', { hasText: 'espresso machine' }).waitFor();
+  await page.locator('.script .fx', { hasText: 'The door bell rings' }).waitFor();
+  await shot('12-script-imported');
+  const first = page.locator('.script .ln-wrap', { hasText: 'The café opens at seven' });
+  await first.hover();
+  await first.getByRole('button', { name: /Edit line/ }).click();
+  await page.fill('#ln-text', 'The café opens at six. By ten past, the line reaches the door.');
+  await page.getByRole('button', { name: 'Save line' }).click();
+  await page.locator('.script .ln', { hasText: 'opens at six' }).waitFor();
+  await page.locator('.hdr .tabs .tab', { hasText: 'Storyboard' }).click();
+  await page.locator('.shot', { hasText: '1.1' }).first().waitFor();
+  await page.locator('.shot').first().click();
+  await page.locator('.modal .shot-prompt textarea').waitFor();
+  await page.locator('.modal').getByRole('button', { name: /^Draw( again)?$/ }).click();
+  await toast(/2 new candidates/);
+  await page.locator('.modal .imgs .tile').nth(1).waitFor();
+  await shot('13-storyboard-planned');
+  await page.keyboard.press('Escape');
+});
+
 await step('command menu and keyboard', async () => {
   await page.goto(BASE + '/w/al-noor-studio/inbox');
   await page.locator('.nrow').first().waitFor();

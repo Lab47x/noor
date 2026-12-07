@@ -58,6 +58,20 @@ async function shotCast(sql: Sql, ids: string[]): Promise<{ rules: string[]; ref
   return { rules, refs: refs.map(r => r.id) };
 }
 
+const candidateWords = (n: number) => n === 1 ? 'one candidate' : `${['', 'one', 'two', 'three', 'four'][n] ?? n} candidates`;
+
+/** Draws keyframe candidates for one shot: its prompt with the project's style, its cast's depiction rules and references. */
+export async function drawShot(sql: Sql, env: Env, sh: { id: string; number: string; prompt: string; description: string; character_ids: string[] },
+  o: { workspaceId: string; projectId: string; threadId?: string; userId: string; count: number }): Promise<JobOutcome> {
+  const look = await projectLook(sql, o.projectId);
+  const cast = await shotCast(sql, sh.character_ids);
+  const prompt = [sh.prompt || sh.description, look.style, ...cast.rules].filter(Boolean).join('\n');
+  const out = await runJob(sql, env, { workspaceId: o.workspaceId, projectId: o.projectId, threadId: o.threadId, userId: o.userId, shotId: sh.id, capability: 'image',
+    request: { prompt, count: o.count, label: sh.number, aspect: look.aspect, ...frameSize(look.aspect), refs: cast.refs } });
+  if (out.status === 'succeeded') await sql`UPDATE shots SET status = 'keyframe' WHERE id = ${sh.id} AND status IN ('planned', 'keyframe')`;
+  return out;
+}
+
 export async function runThread(sql: Sql, env: Env, t: ThreadCtx, userId: string): Promise<{ status: string; outcomes: JobOutcome[] }> {
   const outcomes: JobOutcome[] = [];
   const base = { workspaceId: t.workspace_id, projectId: t.project_id, threadId: t.id, userId };
@@ -77,25 +91,18 @@ export async function runThread(sql: Sql, env: Env, t: ThreadCtx, userId: string
   if (t.type === 'storyboard' || t.type === 'cast_style') {
     const scene = sceneNumberFrom(`${t.title} ${t.brief}`);
     const shots = await sql<{ id: string; number: string; prompt: string; description: string; character_ids: string[] }[]>`
-      SELECT sh.id, sh.number, sh.prompt, sh.description, sh.character_ids FROM shots sh JOIN scenes sc ON sc.id = sh.scene_id
+      SELECT sh.id, sh.number, sh.prompt, sh.description, sh.character_ids FROM current_shots sh JOIN scenes sc ON sc.id = sh.scene_id
       WHERE sh.project_id = ${t.project_id} AND sh.status = 'planned' ${scene ? sql`AND sc.number = ${scene}` : sql``}
-      ORDER BY sc.number, sh.number LIMIT 2`;
+      ORDER BY string_to_array(sh.number, '.')::int[] LIMIT 12`;
     if (!shots.length) {
       await threadEvent(sql, t.id, 'message', 'No planned shots to draw. Add shots to the storyboard or name a scene in the title.');
       await setState(sql, t.id, 'ready_for_review', [{ text: 'Find planned shots', state: 'done' }], 100);
       return { status: 'ready_for_review', outcomes };
     }
-    const n = media.candidates;
-    const words = n === 1 ? 'one candidate' : `${['', 'one', 'two', 'three', 'four'][n]} candidates`;
-    const look = await projectLook(sql, t.project_id);
+    const words = candidateWords(media.candidates);
     for (const sh of shots) {
       await threadEvent(sql, t.id, 'message', `Generating ${words} for shot ${sh.number}.`);
-      const cast = await shotCast(sql, sh.character_ids);
-      const prompt = [sh.prompt || sh.description, look.style, ...cast.rules].filter(Boolean).join('\n');
-      const o = await runJob(sql, env, { ...base, shotId: sh.id, capability: 'image',
-        request: { prompt, count: n, label: sh.number, aspect: look.aspect, ...frameSize(look.aspect), refs: cast.refs } });
-      outcomes.push(o);
-      if (o.status === 'succeeded') await sql`UPDATE shots SET status = 'keyframe' WHERE id = ${sh.id}`;
+      outcomes.push(await drawShot(sql, env, sh, { ...base, count: media.candidates }));
     }
     const check: Check = [...shots.map(s => ({ text: `${words[0].toUpperCase()}${words.slice(1)} for ${s.number}`, state: 'done' as const })), { text: 'Hand over for picking', state: 'done' }];
     const made = outcomes.filter(o => o.status === 'succeeded').length;
@@ -119,7 +126,7 @@ export async function runThread(sql: Sql, env: Env, t: ThreadCtx, userId: string
       JOIN current_scripts cs ON cs.id = sc.script_id
       WHERE cs.project_id = ${t.project_id} AND l.kind IN ('narration','dialogue') AND btrim(l.text) <> ''
         AND NOT EXISTS (SELECT 1 FROM assets a WHERE a.line_id = l.id AND a.kind = 'audio_voice' AND a.status <> 'rejected')
-      ORDER BY sc.number, l.ord LIMIT 6`;
+      ORDER BY sc.number, l.ord LIMIT 40`;
     for (const l of lines) {
       // previous and next text keep the narrator's delivery continuous from line to line.
       outcomes.push(await runJob(sql, env, { ...base, lineId: l.id, capability: 'speech',
@@ -143,19 +150,21 @@ export async function runThread(sql: Sql, env: Env, t: ThreadCtx, userId: string
 
   if (t.type === 'sound') {
     const scene = sceneNumberFrom(`${t.title} ${t.brief}`);
-    const scenes = await sql<{ id: string; number: number; title: string; slug: string; summary: string; time_of_day: string }[]>`
-      SELECT sc.id, sc.number, sc.title, sc.slug, sc.summary, sc.time_of_day FROM scenes sc JOIN current_scripts cs ON cs.id = sc.script_id
-      WHERE cs.project_id = ${t.project_id} ${scene ? sql`AND sc.number = ${scene}` : sql``} ORDER BY sc.number LIMIT 3`;
+    const scenes = await sql<{ id: string; number: number; title: string; slug: string; summary: string; time_of_day: string; ambience: string }[]>`
+      SELECT sc.id, sc.number, sc.title, sc.slug, sc.summary, sc.time_of_day, sc.ambience FROM scenes sc JOIN current_scripts cs ON cs.id = sc.script_id
+      WHERE cs.project_id = ${t.project_id} ${scene ? sql`AND sc.number = ${scene}` : sql``} ORDER BY sc.number LIMIT 12`;
     let beds = 0, effects = 0;
     for (const sc of scenes) {
       // A bed that loops under the whole scene, then the spot effects its sound cues name (cups, footsteps, a door).
       const place = [sc.slug, sc.title, sc.time_of_day].filter(Boolean).join(', ');
       const bed = await runJob(sql, env, { ...base, capability: 'sfx',
-        request: { prompt: `Background ambience of ${place}. ${sc.summary} Natural room tone, distant murmur without clear words, no music.`.slice(0, 450), durationMs: 30000, loop: true } });
+        request: { prompt: (sc.ambience
+          ? `Background ambience of ${place}: ${sc.ambience} Continuous, no clear words, no music.`
+          : `Background ambience of ${place}. ${sc.summary} Natural room tone, distant murmur without clear words, no music.`).slice(0, 450), durationMs: 30000, loop: true } });
       outcomes.push(bed);
       if (bed.status === 'succeeded') beds++;
       const cues = await sql<{ id: string; text: string }[]>`
-        SELECT id, text FROM lines WHERE scene_id = ${sc.id} AND kind = 'sfx_cue' AND btrim(text) <> '' ORDER BY ord LIMIT 6`;
+        SELECT id, text FROM lines WHERE scene_id = ${sc.id} AND kind = 'sfx_cue' AND btrim(text) <> '' ORDER BY ord LIMIT 12`;
       for (const cue of cues) {
         const o = await runJob(sql, env, { ...base, lineId: cue.id, capability: 'sfx', request: { prompt: `${cue.text}, in ${place}. A single clean sound effect, no music.`.slice(0, 450), durationMs: 4000 } });
         outcomes.push(o);

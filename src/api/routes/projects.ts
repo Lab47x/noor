@@ -126,9 +126,10 @@ projects.get('/projects/:id/script', async c => {
   const [script] = await sql`
     SELECT s.id, s.version, s.title, s.status, s.language, s.logline, s.source_ref, s.locked_at, u.display_name AS locked_by
     FROM current_scripts s LEFT JOIN users u ON u.id = s.locked_by_user_id WHERE s.project_id = ${p.id}`;
-  if (!script) return c.json({ script: null, scenes: [] });
+  if (!script) return c.json({ script: null, scenes: [], versions: 0 });
+  const [{ versions }] = await sql<{ versions: number }[]>`SELECT count(*)::int AS versions FROM scripts WHERE project_id = ${p.id}`;
   const scenes = await sql`
-    SELECT sc.id, sc.number, sc.title, sc.slug, sc.summary, sc.time_of_day, sc.target_duration_s,
+    SELECT sc.id, sc.number, sc.title, sc.slug, sc.summary, sc.time_of_day, sc.target_duration_s, sc.ambience,
       coalesce((SELECT json_agg(json_build_object(
         'id', l.id, 'ord', l.ord, 'kind', l.kind, 'speaker', l.speaker_label, 'text', l.text, 'direction', l.direction,
         'source_ref', l.source_ref,
@@ -140,7 +141,7 @@ projects.get('/projects/:id/script', async c => {
                   ORDER BY a.created_at DESC LIMIT 1)
       ) ORDER BY l.ord) FROM lines l WHERE l.scene_id = sc.id), '[]') AS lines
     FROM scenes sc WHERE sc.script_id = ${script.id} ORDER BY sc.number`;
-  return c.json({ script, scenes });
+  return c.json({ script, scenes, versions });
 });
 
 projects.get('/projects/:id/storyboard', async c => {

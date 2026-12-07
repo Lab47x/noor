@@ -9,6 +9,7 @@ import { Link, href } from '../lib/router';
 import { COMING_SOON, DEPICTION_LABEL, MODE_LABEL, PROJECT_STATUS_LABEL, VIDEO_COMING_SOON, modeComingSoon, uiState, type Depiction, type ProjectMode, type ProjectStatus, type ThreadStatus } from '../../shared/domain';
 import { GATES, GATE_LABEL, MUSIC_LABEL, MUSIC_SETTINGS, type Gate, type MusicSetting, type RuleOverrides, type RuleSet } from '../../shared/rules';
 import { Seg, useView } from './Lists';
+import { LineModal, SceneAmbience, ScriptImportForm, ScriptTextModal, ShotEditor, type EditableLine } from './ScriptEditor';
 
 type Tab = 'overview' | 'threads' | 'script' | 'storyboard' | 'memory' | 'rules';
 const TABS: [Tab, string][] = [['overview', 'Overview'], ['threads', 'Threads'], ['script', 'Script'], ['storyboard', 'Storyboard'], ['memory', 'Memory'], ['rules', 'Rules']];
@@ -238,16 +239,31 @@ interface ScriptLine {
 }
 interface ScriptData {
   script: { id: string; version: number; title: string; status: string; language: string; logline: string; source_ref: string | null; locked_at: string | null; locked_by: string | null } | null;
-  scenes: { id: string; number: number; title: string; slug: string; summary: string; time_of_day: string | null; target_duration_s: number | null; lines: ScriptLine[] }[];
+  scenes: { id: string; number: number; title: string; slug: string; summary: string; time_of_day: string | null; target_duration_s: number | null; ambience: string; lines: ScriptLine[] }[];
+  versions: number;
 }
 
 function ScriptTab({ p }: { p: ProjectDetail }) {
   const { data, error } = useApi<ScriptData>(`/api/projects/${p.id}/script`);
   const [rec, setRec] = useState<{ line: ScriptLine; scene: number; mode: 'record' | 'upload' } | null>(null);
+  const [lineEdit, setLineEdit] = useState<{ line: EditableLine | null; sceneId: string; mode: 'edit' | 'add' } | null>(null);
+  const [asText, setAsText] = useState(false);
   if (error) return <ErrorBox error={error} />;
   if (!data) return <Loading />;
-  if (!data.script) return <div className="body"><Empty>No script yet. Ask the coordinator to draft one.</Empty></div>;
+  const canEdit = p.role !== 'viewer';
+  if (!data.script) {
+    return (
+      <div className="body"><div style={{ padding: '24px clamp(16px,3.5vw,48px) 80px', maxWidth: 860 }}>
+        {canEdit ? <>
+          <h1 className="t1" style={{ marginBottom: 4 }}>Write or paste the script</h1>
+          <p className="dim" style={{ marginTop: 0 }}>Noor breaks it into scenes, narration lines, sound cues and shots. You can edit every line afterwards, or ask the coordinator to draft a script first.</p>
+          <ScriptImportForm projectId={p.id} />
+        </> : <Empty>No script yet.</Empty>}
+      </div></div>
+    );
+  }
   const s = data.script;
+  const wordsEditable = canEdit && s.status !== 'locked';
   const recLines = data.scenes.flatMap(sc => sc.lines.filter(l => l.kind === 'recitation'));
   const missing = recLines.filter(l => !l.recording).length;
   const statusPill = ({ locked: 'done', in_review: 'review', draft: 'working' } as Record<string, string>)[s.status] || 'queued';
@@ -261,6 +277,7 @@ function ScriptTab({ p }: { p: ProjectDetail }) {
         {recLines.length > 0 && <span className="chip"><Icon name="mic" sm />{recLines.length - missing} of {recLines.length} recitations recorded</span>}
         <span className="grow" />
         {s.locked_at ? <span className="dimmer hide-sm" style={{ fontSize: 12.5 }}>Locked by {s.locked_by} · {rel(s.locked_at)}</span> : <span className="dimmer hide-sm" style={{ fontSize: 12.5 }}>A person locks the script through the script-lock gate</span>}
+        {canEdit && <button className="btn sm" onClick={() => setAsText(true)}><Icon name="file-text" sm />Edit as text</button>}
       </div>
       <div className="body">
         <div className="doc-w" style={{ padding: '24px clamp(16px,3.5vw,48px) 80px', maxWidth: 820 }}>
@@ -271,13 +288,25 @@ function ScriptTab({ p }: { p: ProjectDetail }) {
                 <div className="sc"><span className="mono dimmer">{sc.number}</span>{sc.title}<span className="dimmer" style={{ fontWeight: 400, marginLeft: 'auto' }}>{duration(sc.target_duration_s)}</span></div>
                 <div className="sh">{sc.slug}</div>
                 {sc.summary && <div className="fx">{sc.summary}</div>}
-                {sc.lines.map(l => <Line key={l.id} l={l} canEdit={p.role !== 'viewer'} onRec={mode => setRec({ line: l, scene: sc.number, mode })} />)}
+                <SceneAmbience sceneId={sc.id} ambience={sc.ambience} canEdit={canEdit} />
+                {sc.lines.map(l => (
+                  <div className={`ln-wrap${wordsEditable ? ' editable' : ''}`} key={l.id}>
+                    <Line l={l} canEdit={canEdit} onRec={mode => setRec({ line: l, scene: sc.number, mode })} />
+                    {wordsEditable && <span className="ln-acts">
+                      <button className="ib sm" aria-label={`Edit line ${l.ord}`} title="Edit line" onClick={() => setLineEdit({ line: l, sceneId: sc.id, mode: 'edit' })}><Icon name="square-pen" sm /></button>
+                      <button className="ib sm" aria-label={`Add a line after line ${l.ord}`} title="Add a line after this one" onClick={() => setLineEdit({ line: l, sceneId: sc.id, mode: 'add' })}><Icon name="plus" sm /></button>
+                    </span>}
+                  </div>
+                ))}
+                {wordsEditable && <button className="btn sm ghost add-line" onClick={() => setLineEdit({ line: sc.lines[sc.lines.length - 1] ?? null, sceneId: sc.id, mode: 'add' })}><Icon name="plus" sm />Add a line</button>}
               </section>
             ))}
           </div>
         </div>
       </div>
       {rec && <RecordModal line={{ id: rec.line.id, source_ref: rec.line.source_ref || '', label: `scene ${rec.scene}, line ${rec.line.ord}` }} mode={rec.mode} onClose={() => setRec(null)} />}
+      {lineEdit && <LineModal line={lineEdit.line} sceneId={lineEdit.sceneId} mode={lineEdit.mode} onClose={() => setLineEdit(null)} />}
+      {asText && <ScriptTextModal projectId={p.id} onClose={() => setAsText(false)} />}
     </>
   );
 }
@@ -324,11 +353,12 @@ const CAM: Record<string, string> = { push: 'Push in', pull: 'Pull out', 'pan-l'
 
 function StoryboardTab({ p }: { p: ProjectDetail }) {
   const { data, error } = useApi<{ scene_number: number; scene_title: string; scene_slug: string; shots: Shot[] }[]>(`/api/projects/${p.id}/storyboard`);
-  const [open, setOpen] = useState<Shot | null>(null);
+  const [openId, setOpen] = useState<string | null>(null);
   if (error) return <ErrorBox error={error} />;
   if (!data) return <Loading />;
   const shots = data.flatMap(s => s.shots);
-  if (!shots.length) return <div className="body"><Empty>No storyboard yet. The Storyboard artist starts once the script is locked.</Empty></div>;
+  const open = shots.find(s => s.id === openId) ?? null;
+  if (!shots.length) return <div className="body"><Empty>No storyboard yet. Break the script into scenes on the Script tab and Noor plans the shots.</Empty></div>;
   const total = shots.reduce((n, s) => n + (s.duration_ms || 0), 0);
   const n = (st: string) => shots.filter(s => s.status === st).length;
   return (
@@ -349,7 +379,7 @@ function StoryboardTab({ p }: { p: ProjectDetail }) {
                 const [st, label] = SHOT_STATE[sh.status] || SHOT_STATE.planned;
                 const art = sh.keyframe_asset_id || (sh.candidates[0]?.id ?? null);
                 return (
-                  <button className="shot" key={sh.id} data-nav="" onClick={() => setOpen(sh)} aria-label={`Shot ${sh.number}`}>
+                  <button className="shot" key={sh.id} data-nav="" onClick={() => setOpen(sh.id)} aria-label={`Shot ${sh.number}`}>
                     <div className="art">{art ? <img src={mediaUrl(art)} alt="" loading="lazy" /> : <div className="missing"><Icon name="image" sm />No keyframe yet</div>}
                       <div className="badge"><span>{sh.number}</span>{sh.duration_ms ? <span>{Math.round(sh.duration_ms / 100) / 10}s</span> : null}</div></div>
                     <div className="in">
@@ -368,7 +398,7 @@ function StoryboardTab({ p }: { p: ProjectDetail }) {
           </section>
         ))}
       </div>
-      {open && <ShotModal shot={open} canEdit={p.role !== 'viewer'} onClose={() => setOpen(null)} />}
+      {open && <ShotModal key={open.id} shot={open} canEdit={p.role !== 'viewer'} onClose={() => setOpen(null)} />}
     </>
   );
 }
@@ -384,11 +414,11 @@ function ShotModal({ shot, canEdit, onClose }: { shot: Shot; canEdit: boolean; o
   return (
     <Modal title={`Shot ${shot.number}`} onClose={onClose} wide>
       <p style={{ marginTop: 0 }}>{shot.description}</p>
-      {shot.prompt && <div className="outdoc"><div className="h"><Icon name="wand-sparkles" sm /><span>Prompt</span></div><pre style={{ whiteSpace: 'pre-wrap', fontSize: 13 }}>{shot.prompt}</pre></div>}
+      <ShotEditor shotId={shot.id} prompt={shot.prompt || shot.description} canEdit={canEdit} drawn={shot.candidates.length > 0} />
       <h2 className="t2" style={{ fontSize: 13 }}>Candidates</h2>
       {shot.candidates.length ? (
         <div className="imgs">{shot.candidates.map(c => <AssetTile key={c.id} a={{ id: c.id, kind: 'image', shot_number: shot.number }} caption={false} pick={canEdit} picked={picked === c.id} onPick={canEdit ? () => pick(c.id) : undefined} />)}</div>
-      ) : <div className="dimmer">No candidates yet. A storyboard thread draws them.</div>}
+      ) : <div className="dimmer">No candidates yet. Draw this shot, or run a storyboard thread to draw a whole scene.</div>}
       {shot.characters.length > 0 && <div className="prop-row" style={{ marginTop: 12 }}>{shot.characters.map(c => <span className="chip" key={c.name}>{c.name}<DepictionBadge depiction={c.depiction} /></span>)}</div>}
     </Modal>
   );
