@@ -1,6 +1,12 @@
 # Tests on Linux and Windows, then builds the desktop app for macOS and Windows, smoke-tests the packaged app,
 # and keeps the installers as run artifacts for 14 days.
 #
+# Releases. Pushing a tag such as v0.1.0-beta.1 (it must match "version" in package.json), or running this workflow by
+# hand (Actions, Desktop app, Run workflow, with "release" ticked), builds and tests as above and then publishes a
+# GitHub release for that version, with the Mac and Windows installers attached, on the repository's Releases page.
+# A version with a suffix (0.1.0-beta.1) is marked as a pre-release. Running it again for the same version replaces
+# the installers. For a new release, raise "version" first.
+#
 # macOS signing. Without Apple credentials the app is ad-hoc signed: macOS then asks once, in System Settings,
 # Privacy and Security, Open Anyway. (An app with no valid signature at all is reported as "damaged".)
 # With these repository secrets the app is signed with a Developer ID, uses the hardened runtime and is notarized,
@@ -13,10 +19,17 @@ name: Desktop app
 on:
   push:
     branches: [main]
+    # Path filters are not applied to tag pushes, so a release tag always builds.
+    tags: ['v*']
     paths-ignore: ['docs/**', '.github/workflows/docs.yml']
   pull_request:
     paths-ignore: ['docs/**', '.github/workflows/docs.yml']
   workflow_dispatch:
+    inputs:
+      release:
+        description: Publish a GitHub release with the installers, for the version in package.json
+        type: boolean
+        default: false
 
 concurrency:
   group: desktop-${{ github.ref }}
@@ -169,3 +182,50 @@ jobs:
           path: test-output/
           if-no-files-found: ignore
           retention-days: 14
+
+  release:
+    name: Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: Publish the release with the installers
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          tag="v$version"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "$tag" ]; then
+            echo "::error::The tag $GITHUB_REF_NAME does not match package.json ($version). Set the version first, then tag v<version>."
+            exit 1
+          fi
+          mkdir -p out
+          gh run download "$GITHUB_RUN_ID" --name Noor-macOS --dir out
+          gh run download "$GITHUB_RUN_ID" --name Noor-Windows --dir out
+          ls -la out
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" out/* --clobber
+            echo "Replaced the installers on the release $tag"
+          else
+            cat > notes.md <<NOTES
+          Noor $version for macOS and Windows: built from \`$GITHUB_SHA\` and smoke-tested by CI (the installed app renders a test story).
+
+          Everything runs on your computer, with no Noor account. Write or paste a script, and Noor breaks it into scenes, lines, sound cues and shots. It makes still images with Gemini or OpenAI, and narration, ambience and sound effects with ElevenLabs, using your own keys (Settings, Media providers). Play scene previews the mix, and a render saves an MP4, a WAV mix at -14 LUFS and subtitles. Video generation is coming soon.
+
+          **macOS** (macOS 12 or later): \`Noor-$version-mac-arm64.dmg\` for Apple silicon, \`Noor-$version-mac-x64.dmg\` for Intel.
+          This build is not notarized yet. The first time, open Noor, then go to System Settings, Privacy & Security, and click Open Anyway.
+
+          **Windows** (10 or later, 64-bit): \`Noor-$version-windows-x64.exe\`.
+          This build is not signed yet, so SmartScreen says "Windows protected your PC". Click More info, then Run anyway.
+          NOTES
+            pre=()
+            case "$version" in *-*) pre=(--prerelease) ;; esac
+            gh release create "$tag" out/* "${pre[@]}" --target "$GITHUB_SHA" --title "Noor $version" --notes-file notes.md
+            echo "Published the release $tag"
+          fi

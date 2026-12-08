@@ -77,6 +77,10 @@ npm run dist:linux   # AppImage, for testing
 
 Installers go to `release/`. The **Desktop app** workflow on GitHub Actions runs the tests on Linux and Windows, builds the macOS and Windows installers, smoke-tests each packaged app, and keeps the installers as run artifacts for 14 days.
 
+### Releases
+
+Each version is published on the repository's **Releases** page with its installers. To make one, set `version` in `package.json` (a version with a suffix such as `0.1.0-beta.1` is marked as a pre-release), then either push the tag `v<version>` or run the **Desktop app** workflow by hand with **release** ticked. The workflow builds and smoke-tests both installers as usual, then publishes the release `v<version>` with the `.dmg` files and the Windows `.exe` attached. Running it again for the same version replaces the installers.
+
 Without signing credentials the builds are not trusted by the system yet, so the first launch shows a warning:
 
 - **macOS** (the app is ad-hoc signed): open Noor once and choose Done, then go to System Settings, Privacy and Security, and choose Open Anyway. Use `Noor-<version>-mac-arm64.dmg` on Apple silicon and `-mac-x64.dmg` on Intel. If macOS ever says Noor "is damaged", the signature is broken: delete that copy and install a new build (CI checks the signature of each .dmg with `codesign --verify --deep --strict`).

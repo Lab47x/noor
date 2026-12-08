@@ -2,7 +2,7 @@
   "name": "noor",
   "productName": "Noor",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.0-beta.1",
   "description": "Noor: a desktop app for making stories. Workspaces, projects with a coordinator and agent threads, scripts, characters, image, video and sound generation.",
   "author": "Noor",
   "type": "module",
