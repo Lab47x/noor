@@ -13,19 +13,26 @@ description: Noor runs on your own computer, on macOS and Windows. Download the 
 > [!NOTE] Everything stays on your computer
 > Noor has no Noor account and no cloud storage. Your projects, scripts, pictures and recordings are saved on your computer. Only the requests you send to the AI providers you connect leave it. Read more in [Your data and keys](/docs/accounts/privacy/).
 
+## Where to download Noor
+
+Every version of Noor is on the [Noor releases page](https://github.com/musabshahab/noor/releases), newest first. Noor is in beta, so each version there is marked **Pre-release**. Open the newest one and find its files under **Assets**.
+
+> [!NOTE] The first time you open it
+> The beta installers aren't signed yet, so your Mac or PC asks you to confirm the first time you open Noor. The steps below show where.
+
 ## Install on a Mac
 
 :::steps
 ### Pick the right download
 
-Download the installer that matches your Mac:
+On the [releases page](https://github.com/musabshahab/noor/releases), download the installer that matches your Mac:
 
 | Your Mac | File |
 | --- | --- |
 | Apple silicon (M1, M2, M3, M4 and later) | `Noor-<version>-mac-arm64.dmg` |
 | Intel processor | `Noor-<version>-mac-x64.dmg` |
 
-To check, open the Apple menu and choose **About This Mac**. The **Chip** or **Processor** line tells you which you have.
+For the first beta, for example, the Apple silicon file is `Noor-0.1.0-beta.1-mac-arm64.dmg`. To check which Mac you have, open the Apple menu and choose **About This Mac**. The **Chip** or **Processor** line tells you.
 
 ### Copy Noor to Applications
 
@@ -50,7 +57,7 @@ You only do this once. After that, Noor opens like any other app.
 :::steps
 ### Download the installer
 
-Download `Noor-<version>-windows-x64.exe`.
+On the [releases page](https://github.com/musabshahab/noor/releases), download `Noor-<version>-windows-x64.exe`, for example `Noor-0.1.0-beta.1-windows-x64.exe`.
 
 ### Run the installer
 
