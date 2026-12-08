@@ -65,9 +65,9 @@ Be specific about what's wrong: framing, light, a character's look, or something
 > [!TIP] Keep characters consistent
 > Agents draw characters from their **character sheets** and **reference tokens**, like `@dog_ref`. If a character keeps coming out wrong, fix the sheet once in [Characters](/docs/workspace/characters/) rather than correcting every shot.
 
-## Make shots from your scenes {soon}
+## Make shots from your scenes
 
-In the first release, Noor plans the shots when you break the script into scenes. A scene gets about one shot for every 8 seconds of narration, and the first shot sets up the place. Until a script is broken down, the Storyboard tab says **No storyboard yet**.
+Noor plans the shots when you break the script into scenes. A scene gets about one shot for every 8 seconds of narration, and the first shot sets up the place. Until a script is broken down, the Storyboard tab says **No storyboard yet**.
 
 Each shot's window shows its **Prompt**, the description the picture is drawn from. Change it, choose **Save**, then choose **Draw** (or **Draw again**) to draw new candidates. The number of candidates follows **Images per shot** in [Image and voice providers](/docs/accounts/media-providers/).
 

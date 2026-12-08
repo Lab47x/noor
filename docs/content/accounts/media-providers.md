@@ -1,11 +1,7 @@
 ---
 title: Image and voice providers
 description: Pictures, narration and scene sound come from your own accounts at Google, OpenAI and ElevenLabs. Add a key once, then choose a model for each kind of media in every workspace.
-badge: Coming soon
 ---
-
-> [!SOON] Arriving with the first release
-> This page describes the **Media providers** tab in Settings, which arrives with the first release. Until then, every picture and sound in Noor is a free placeholder.
 
 ## How media is made
 
@@ -29,6 +25,8 @@ You use your own account at each company and pay it directly. Noor never charges
 ### Open Media providers
 
 Press {kbd:Mod+,} to open **Settings**, then choose the **Media providers** tab.
+
+![The Media providers tab, with a card for each key and the workspace's model choices below.](/docs/img/settings-media.webp)
 
 ### Add a Google Gemini key
 
@@ -87,4 +85,4 @@ Noor records the cost of every job with the file it made, and counts it toward t
 
 ## Video
 
-Video generation isn't part of the first release. See [Coming soon](/docs/help/coming-soon/).
+Video generation is {soon}. See [Coming soon](/docs/help/coming-soon/).

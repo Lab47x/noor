@@ -37,7 +37,7 @@ description: Learn how to plan, write, picture and voice a story in Noor, the de
 :::
 
 <h2 class="home-h" id="sound">Sound and voice</h2>
-<p class="home-sub">Noor's first release makes stories from still images, a narrator's voice and layered scene sound.</p>
+<p class="home-sub">Noor makes stories from still images, a narrator's voice and layered scene sound.</p>
 
 :::cards
 - [{icon:audio-lines} Narration](/docs/sound/narration/) How narration lines are voiced and timed.

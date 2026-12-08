@@ -59,6 +59,10 @@ node docs/scripts/screenshots.mjs                   # all of them
 node docs/scripts/screenshots.mjs inbox storyboard  # or only some
 ```
 
+The first run also makes **The Lantern Market** (LM) in the Tidewater workspace, with placeholder pictures and sound and one render, for the script import, scene player and Renders pictures. It sets Tidewater's media to **Placeholders (free)** and reads the script by its layout, so it never calls a paid provider or a model. It takes about a minute.
+
+The welcome screen needs an empty app instead. Stop the dev app, then run `npm run dev:fresh` and `node docs/scripts/screenshots.mjs welcome`. Stop the dev app with its backend afterwards (`npm run dev:reset` brings the sample data back).
+
 The script saves WebP files at twice their display size and records their sizes in `public/img/manifest.json`, which the build needs. It uses the browser at `CHROME_PATH` when that is set.
 
 ## Deploy

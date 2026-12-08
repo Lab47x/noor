@@ -34,9 +34,9 @@ The coordinator starts a **Sound design** thread. Listen to the results in the t
 
 The Sound designer follows two rules on its own: it places no effects on a recitation line, and it follows the project's music setting.
 
-## How the mix is built {soon}
+## How the mix is built
 
-In the first release, Noor builds each scene's sound from the script like this:
+Noor builds each scene's sound from the script like this:
 
 - **The narration sets the clock.** Each line is placed at its voiced length, with 0.4 seconds of air after it. A line that isn't voiced yet is timed from its word count.
 - **The place comes first.** About 0.6 seconds of ambience plays before the first line, and about a second of quiet follows the last one. If a sound cue comes after the last line, the scene stays open until its sound ends, for up to 10 seconds.
@@ -55,14 +55,16 @@ In the first release, Noor builds each scene's sound from the script like this:
 | Effects | −8 dB, adjustable for each effect. |
 | Music | −12 dB, dipping under narration and dialogue like the ambience. Only when the project allows music. |
 
-## Play a scene and set its sound {soon}
+## Play a scene and set its sound
 
-In the first release, you can hear a scene with all its layers before you render.
+You can hear a scene with all its layers before you render.
 
 :::steps
 ### Open the scene
 
 Choose **Play scene** on a scene's header in the **Storyboard** tab, or **Play** next to a scene's title in the **Script** tab. A window named after the scene opens.
+
+![The scene window, paused on the first shot with its narration as a subtitle, and the project's levels below.](/docs/img/scene-player.webp)
 
 ### Play it
 
@@ -95,8 +97,8 @@ Choose **Import** on the ambience bed or a cue to use a sound of your own, such 
 > [!RULE] Recitation has its own recordings
 > Recitation is never imported here. Recitation lines keep their own **Record** and **Upload** buttons in the Script tab. See [Recitation recordings](/docs/sound/recitation/).
 
-## Sound providers {soon}
+## Sound providers
 
-In the first release, ambience and effects come from **ElevenLabs** sound effects, with your own key: a looping 30-second bed for each scene and a short effect for each sound cue. See [Image and voice providers](/docs/accounts/media-providers/).
+Ambience and effects come from **ElevenLabs** sound effects, with your own key: a looping 30-second bed for each scene and a short effect for each sound cue. See [Image and voice providers](/docs/accounts/media-providers/).
 
 Until a key is added, ambience and effects are **placeholders**: a short noise bed per scene, so the rest of the work still runs.

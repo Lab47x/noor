@@ -22,9 +22,9 @@ Use one workspace for everything you make. Start a second when you want a clean 
 
 Click the workspace's name at the top left of the sidebar. A menu lists your workspaces; choose one to switch. You can also open the command menu with {kbd:Mod+K} and choose **Switch to** a workspace.
 
-## Create a workspace {soon}
+## Create a workspace
 
-In the first release, Noor asks you to name your workspace the first time you open it, with the sample project as an option. You'll also be able to add more workspaces from the workspace menu.
+You name your first workspace the first time you open Noor. To add another, click the workspace's name at the top left of the sidebar and choose **New workspace**. Enter a **Name**, then choose **Create workspace**. A new workspace starts with the built-in rule presets and no projects.
 
 ## The workspace budget
 
