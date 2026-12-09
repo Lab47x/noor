@@ -86,7 +86,7 @@ Without signing credentials the builds are not trusted by the system yet, so the
 - **macOS** (the app is ad-hoc signed): open Noor once and choose Done, then go to System Settings, Privacy and Security, and choose Open Anyway. Use `Noor-<version>-mac-arm64.dmg` on Apple silicon and `-mac-x64.dmg` on Intel. If macOS ever says Noor "is damaged", the signature is broken: delete that copy and install a new build (CI checks the signature of each .dmg with `codesign --verify --deep --strict`).
 - **Windows:** choose More info, then Run anyway.
 
-To remove the macOS warning, add an Apple Developer ID to the repository secrets (`MAC_CERTIFICATE`, `MAC_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`; see `.github/workflows/desktop.yml`). The workflow then signs with the hardened runtime and notarizes. Windows needs a code signing certificate or signing service.
+To remove the macOS warning, add an Apple Developer ID to the `release-signing` environment's secrets, not the repository secrets (`MAC_CERTIFICATE`, `MAC_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`; see `.github/workflows/desktop.yml`). Release builds then sign with the hardened runtime and notarize. Windows needs a code signing certificate or signing service.
 
 ## Accounts and keys
 

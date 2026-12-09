@@ -9,11 +9,15 @@
 #
 # macOS signing. Without Apple credentials the app is ad-hoc signed: macOS then asks once, in System Settings,
 # Privacy and Security, Open Anyway. (An app with no valid signature at all is reported as "damaged".)
-# With these repository secrets the app is signed with a Developer ID, uses the hardened runtime and is notarized,
-# so it opens with no warning:
+# Release builds (a v* tag, or a manual run with "release" ticked) are signed with a Developer ID, use the hardened
+# runtime and are notarized, so they open with no warning, once these secrets exist in the "release-signing"
+# environment (Settings, Environments), never as repository secrets:
 #   MAC_CERTIFICATE           base64 of the "Developer ID Application" certificate exported as .p12
 #   MAC_CERTIFICATE_PASSWORD  the .p12 password
 #   APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID   for notarization (an app-specific password from appleid.apple.com)
+# "release-signing" admits only the main branch and v* tags (Deployment branches and tags), so a pull request,
+# whose ref is refs/pull/<n>/merge, or a run from an unreviewed branch cannot read them, even one that edits this
+# file. Every other build runs in "ci", an environment with no secrets, and stays ad-hoc signed.
 name: Desktop app
 
 on:
@@ -63,6 +67,8 @@ jobs:
   build:
     name: Build (${{ matrix.name }})
     needs: test
+    # Only a release build of the Mac app enters "release-signing" (see the top of this file).
+    environment: ${{ matrix.name == 'macOS' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release)) && 'release-signing' || 'ci' }}
     strategy:
       fail-fast: false
       matrix:
@@ -135,14 +141,15 @@ jobs:
             CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder ${{ matrix.target }} --publish never
           fi
         env:
-          # electron-builder skips signing in pull request builds unless told otherwise. This job has no secrets
-          # unless the repository adds the Apple ones, and GitHub never passes secrets to builds from forks.
+          # electron-builder skips signing in pull request builds unless told otherwise, so pull request builds are
+          # still ad-hoc signed. The Apple secrets exist only in the "release-signing" environment (see the top of
+          # this file); the pull_request guard below also keeps them out if a copy is ever added as a repository secret.
           CSC_FOR_PULL_REQUEST: true
-          CSC_LINK: ${{ matrix.name == 'macOS' && secrets.MAC_CERTIFICATE || '' }}
-          CSC_KEY_PASSWORD: ${{ matrix.name == 'macOS' && secrets.MAC_CERTIFICATE_PASSWORD || '' }}
-          APPLE_ID: ${{ matrix.name == 'macOS' && secrets.APPLE_ID || '' }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ matrix.name == 'macOS' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
-          APPLE_TEAM_ID: ${{ matrix.name == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
+          CSC_LINK: ${{ matrix.name == 'macOS' && github.event_name != 'pull_request' && secrets.MAC_CERTIFICATE || '' }}
+          CSC_KEY_PASSWORD: ${{ matrix.name == 'macOS' && github.event_name != 'pull_request' && secrets.MAC_CERTIFICATE_PASSWORD || '' }}
+          APPLE_ID: ${{ matrix.name == 'macOS' && github.event_name != 'pull_request' && secrets.APPLE_ID || '' }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ matrix.name == 'macOS' && github.event_name != 'pull_request' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ matrix.name == 'macOS' && github.event_name != 'pull_request' && secrets.APPLE_TEAM_ID || '' }}
       - name: Check the macOS signature, as installed from each .dmg
         if: matrix.name == 'macOS'
         shell: bash
@@ -163,7 +170,8 @@ jobs:
             hdiutil detach "$mnt" > /dev/null
           done
         env:
-          CSC_LINK: ${{ secrets.MAC_CERTIFICATE }}
+          # Matches the Package step: a pull request build is ad-hoc signed, so it is checked as one.
+          CSC_LINK: ${{ github.event_name != 'pull_request' && secrets.MAC_CERTIFICATE || '' }}
       - name: Smoke-test the packaged app
         run: node test/e2e/app.mjs
         env:
