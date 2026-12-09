@@ -1,9 +1,12 @@
 # Builds the user docs (docs/) and checks every link on pull requests. On main, it deploys them to
-# https://noor.labmise.com/docs as the "noor-docs" Cloudflare Worker, but only once these repository secrets exist:
+# https://noor.labmise.com/docs as the "noor-docs" Cloudflare Worker, but only once these secrets exist:
 #   CLOUDFLARE_API_TOKEN   a token with Workers Scripts: Edit for the account, and Workers Routes: Edit
 #                          and DNS: Edit on the labmise.com zone (for the custom domain)
 #   CLOUDFLARE_ACCOUNT_ID  the account that holds the labmise.com zone
 # Without them the deploy step is skipped and the run still passes.
+# Keep both in the "docs-production" environment (Settings, Environments), never as repository secrets. That
+# environment admits only the main branch, so a pull request or another branch cannot read them, even one that
+# edits this file. Other runs use "ci", an environment with no secrets.
 name: Docs
 
 # The build also reads the app's design tokens and icons, so changes to those rebuild the docs too.
@@ -38,6 +41,7 @@ jobs:
   build:
     name: Build and check links
     runs-on: ubuntu-latest
+    environment: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && 'docs-production' || 'ci' }}
     defaults:
       run:
         working-directory: docs

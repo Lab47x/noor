@@ -71,7 +71,7 @@ The site is the `noor-docs` Worker with static assets (`wrangler.jsonc`). `asset
 
 `noor.labmise.com` is set as a Worker **custom domain**, so Cloudflare creates its DNS record and certificate on the first deploy. The `labmise.com` zone must be in the same Cloudflare account as the deploy token. If the host later gets a site of its own, replace the custom domain with a route for `noor.labmise.com/docs*`.
 
-**From GitHub (recommended).** `.github/workflows/docs.yml` builds and checks the docs on every pull request that touches them. On `main` it also deploys, once these repository secrets exist:
+**From GitHub (recommended).** `.github/workflows/docs.yml` builds and checks the docs on every pull request that touches them. On `main` it also deploys, once these secrets exist in the repository's `docs-production` environment (Settings, Environments, with deployment branches limited to `main`), not as repository secrets:
 
 - `CLOUDFLARE_API_TOKEN`: a token with **Workers Scripts: Edit** for the account, and **Workers Routes: Edit** and **DNS: Edit** for the `labmise.com` zone.
 - `CLOUDFLARE_ACCOUNT_ID`: the ID of the account that holds `labmise.com`.
