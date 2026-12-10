@@ -6,11 +6,12 @@
 // Today providers answer synchronously (stubs). Async providers will move steps 4+ into a background
 // job queue in the desktop backend (submit, poll or wait, copy the file to the library) without changing this contract.
 import { UUID_RE, VIDEO_COMING_SOON, VIDEO_ENABLED, type Capability, type LineKind } from '../shared/domain';
-import { mediaSettings, type MediaSettings } from '../shared/media';
-import { checkJobPolicy, RuleSetSchema, type PolicyResult, type RuleSet } from '../shared/rules';
+import { checkJobPolicy, type PolicyResult } from '../shared/rules';
 import type { Env, Sql } from './context';
 import { providerFor } from './providers/registry';
 import type { RequestFor, RunContext } from './providers/types';
+import { loadRules, workspaceMedia } from './queries';
+import { postEvent } from './threadLifecycle';
 
 export interface JobInput<C extends Capability = Capability> {
   workspaceId: string;
@@ -33,22 +34,16 @@ export type JobOutcome =
   | { status: 'refused'; jobId: string | null; code: string; message: string }
   | { status: 'failed'; jobId: string; error: string };
 
+/** What went wrong with a job, in the provider's or the rules' words; empty when it succeeded or still runs. */
+export const outcomeMessage = (o: JobOutcome): string => (o.status === 'failed' ? o.error : o.status === 'refused' ? o.message : '');
+
+/** The HTTP status a route answers a job outcome with: made, refused by the rules, failed at the provider, still running. */
+export const outcomeStatus = (o: JobOutcome) => (o.status === 'succeeded' ? 201 : o.status === 'refused' ? 422 : o.status === 'failed' ? 502 : 202) as 201 | 422 | 502 | 202;
+
 const promptOf = (req: unknown): string => {
   const r = req as Record<string, unknown>;
   return [r.prompt, r.text, r.system].filter(x => typeof x === 'string').join('\n');
 };
-
-export async function loadRules(sql: Sql, projectId: string): Promise<RuleSet> {
-  const [row] = await sql<{ rules: unknown }[]>`SELECT rules FROM project_effective_rules WHERE project_id = ${projectId}`;
-  if (!row) throw new Error('project not found');
-  return RuleSetSchema.parse(row.rules);
-}
-
-/** The workspace's media choices (Settings, Media providers): which provider and model per job, voice, candidates. */
-export async function workspaceMedia(sql: Sql, workspaceId: string): Promise<MediaSettings> {
-  const [w] = await sql<{ default_models: unknown }[]>`SELECT default_models FROM workspaces WHERE id = ${workspaceId}`;
-  return mediaSettings(w?.default_models);
-}
 
 /** Reference images for an image job: the stored bytes of the named image assets in the same workspace. */
 async function loadRefs(sql: Sql, env: Env, workspaceId: string, ids: unknown): Promise<RunContext['refs']> {
@@ -105,7 +100,7 @@ export async function runJob<C extends Capability>(sql: Sql, env: Env, input: Jo
 
   if (!policy.ok) {
     const [job] = await insertJob('refused', policy.message);
-    if (input.threadId) await threadEvent(sql, input.threadId, 'flag', `Refused: ${policy.message}`, { job_id: job.id, code: policy.code });
+    if (input.threadId) await postEvent(sql, input.threadId, 'flag', `Refused: ${policy.message}`, { job_id: job.id, code: policy.code });
     return { status: 'refused', jobId: job.id, code: policy.code, message: policy.message };
   }
 
@@ -117,7 +112,7 @@ export async function runJob<C extends Capability>(sql: Sql, env: Env, input: Jo
     if (b && b.budget > 0 && b.spent + estimate > b.budget) {
       const msg = `This would take the thread past its $${b.budget.toFixed(2)} budget ($${b.spent.toFixed(2)} spent, about $${estimate.toFixed(2)} more).`;
       const [job] = await insertJob('refused', msg);
-      await threadEvent(sql, input.threadId, 'flag', msg, { job_id: job.id, code: 'over_budget' });
+      await postEvent(sql, input.threadId, 'flag', msg, { job_id: job.id, code: 'over_budget' });
       return { status: 'refused', jobId: job.id, code: 'over_budget', message: msg };
     }
   }
@@ -147,7 +142,7 @@ export async function runJob<C extends Capability>(sql: Sql, env: Env, input: Jo
   }
   if (result.status === 'failed') {
     await sql`UPDATE jobs SET status = 'failed', error = ${result.error}, cost_usd = ${result.costUsd ?? 0} WHERE id = ${job.id}`;
-    if (input.threadId) await threadEvent(sql, input.threadId, 'job_update', `${input.capability} job failed: ${result.error}`, { job_id: job.id });
+    if (input.threadId) await postEvent(sql, input.threadId, 'job_update', `${input.capability} job failed: ${result.error}`, { job_id: job.id });
     return { status: 'failed', jobId: job.id, error: result.error };
   }
 
@@ -175,21 +170,11 @@ export async function runJob<C extends Capability>(sql: Sql, env: Env, input: Jo
                     output_asset_ids = ${assetIds}::uuid[]
     WHERE id = ${job.id}`;
   if (input.threadId) {
-    await threadEvent(sql, input.threadId, 'output', `${assetIds.length} ${input.capability} output${assetIds.length === 1 ? '' : 's'}`,
+    await postEvent(sql, input.threadId, 'output', `${assetIds.length} ${input.capability} output${assetIds.length === 1 ? '' : 's'}`,
       { job_id: job.id, asset_ids: assetIds, capability: input.capability, cost_usd: result.costUsd });
   }
   const first = result.outputs[0]?.body;
   return { status: 'succeeded', jobId: job.id, assetIds, costUsd: result.costUsd, ...(input.capability === 'llm' && typeof first === 'string' ? { text: first } : {}) };
-}
-
-export async function threadEvent(sql: Sql, threadId: string, kind: string, body: string, data: Record<string, unknown> = {},
-  author: { kind: 'agent' | 'system' | 'user'; userId?: string } = { kind: 'agent' }) {
-  await sql`
-    INSERT INTO thread_events (thread_id, kind, author_kind, author_user_id, author_agent_id, body, data)
-    VALUES (${threadId}, ${kind}, ${author.kind}, ${author.userId ?? null},
-            ${author.kind === 'agent' ? sql`(SELECT agent_id FROM threads WHERE id = ${threadId})` : null},
-            ${body}, ${sql.json(data as never)})`;
-  await sql`UPDATE threads SET updated_at = now() WHERE id = ${threadId}`;
 }
 
 /** Records a language-model call made outside a thread (the coordinator), so its cost counts toward the project. */

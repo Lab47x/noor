@@ -1,5 +1,20 @@
 // Shared read queries.
-import type { Sql } from './context';
+import { mediaSettings, type MediaSettings } from '../shared/media';
+import { RuleSetSchema, type RuleSet } from '../shared/rules';
+import type { Query, Sql } from './context';
+
+/** The project's effective rules: its preset with its overrides. */
+export async function loadRules(sql: Query, projectId: string): Promise<RuleSet> {
+  const [row] = await sql<{ rules: unknown }[]>`SELECT rules FROM project_effective_rules WHERE project_id = ${projectId}`;
+  if (!row) throw new Error('project not found');
+  return RuleSetSchema.parse(row.rules);
+}
+
+/** The workspace's media choices (Settings, Media providers): which provider and model per job, voice, candidates. */
+export async function workspaceMedia(sql: Query, workspaceId: string): Promise<MediaSettings> {
+  const [w] = await sql<{ default_models: unknown }[]>`SELECT default_models FROM workspaces WHERE id = ${workspaceId}`;
+  return mediaSettings(w?.default_models);
+}
 
 export interface ThreadRow {
   id: string; ref: string; number: number; title: string; type: string; status: string; progress: number;

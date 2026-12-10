@@ -7,6 +7,9 @@ import postgres from 'postgres';
 import { roleRank, type Role, UUID_RE } from '../shared/domain';
 
 export type Sql = postgres.Sql<Record<string, unknown>>;
+export type Tx = postgres.TransactionSql<Record<string, unknown>>;
+/** A connection or an open transaction: for work that may run inside a caller's transaction. */
+export type Query = Sql | Tx;
 
 /** Where media files live. The desktop app stores them on disk (src/server/files.ts); tests use memory. */
 export interface MediaBucket {

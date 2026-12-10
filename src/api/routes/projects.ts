@@ -1,11 +1,12 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { AGENT_FOR_TYPE, PROJECT_STATUSES, THREAD_TYPES, THREAD_TYPE_LABEL, UUID_RE, VIDEO_COMING_SOON, parseThreadRef, threadTypeComingSoon } from '../../shared/domain';
+import { PROJECT_STATUSES, THREAD_TYPES, UUID_RE } from '../../shared/domain';
 import { RuleOverridesSchema, RuleSetSchema, effectiveRules } from '../../shared/rules';
 import { fail, json, projectAccess, type AppEnv } from '../context';
 import { reply } from '../coordinator';
 import { connectedLlm } from '../providers/registry';
 import { listThreads, readiness } from '../queries';
+import { createThread } from '../threadLifecycle';
 
 export const projects = new Hono<AppEnv>();
 
@@ -95,29 +96,12 @@ const NewThread = z.object({
 projects.post('/projects/:id/threads', async c => {
   const p = await projectAccess(c, c.req.param('id'), 'editor');
   const b = await json(c, NewThread);
-  if (threadTypeComingSoon(b.type)) fail(422, `${THREAD_TYPE_LABEL[b.type]} threads need video generation. ${VIDEO_COMING_SOON}`, 'coming_soon');
-  const sql = c.get('sql'), user = c.get('user');
-  const [agent] = await sql<{ id: string; model: string; default_budget_usd: number }[]>`
-    SELECT id, model, default_budget_usd::float8 AS default_budget_usd FROM agent_definitions
-    WHERE workspace_id IS NULL AND slug = ${AGENT_FOR_TYPE[b.type]}`;
-  const depIds: string[] = [];
-  for (const ref of b.depends_on) {
-    const r = parseThreadRef(ref);
-    const [d] = r ? await sql<{ id: string }[]>`SELECT id FROM threads WHERE project_id = ${p.id} AND number = ${r.number}` : [];
-    if (!d || r!.key !== p.key) fail(422, `Unknown thread ${ref}`, 'bad_dependency');
-    depIds.push(d.id);
-  }
-  const t = await sql.begin(async tx => {
-    const [t] = await tx<{ id: string; number: number }[]>`
-      INSERT INTO threads (project_id, type, title, brief, status, agent_id, model, budget_usd, started_by_kind, started_by_user_id)
-      VALUES (${p.id}, ${b.type}, ${b.title}, ${b.brief}, 'queued', ${agent?.id ?? null}, ${agent?.model ?? null},
-              ${b.budget_usd ?? agent?.default_budget_usd ?? 5}, 'user', ${user.id})
-      RETURNING id, number`;
-    for (const d of depIds) await tx`INSERT INTO thread_dependencies (thread_id, depends_on_thread_id) VALUES (${t.id}, ${d})`;
-    await tx`INSERT INTO thread_events (thread_id, kind, author_kind, body) VALUES (${t.id}, 'system', 'system', ${`${user.display_name} started this thread.`})`;
-    return t;
+  const t = await createThread(c.get('sql'), {
+    projectId: p.id, type: b.type, title: b.title, brief: b.brief, dependsOn: b.depends_on, budgetUsd: b.budget_usd,
+    startedBy: { kind: 'user', user: c.get('user') },
   });
-  return c.json({ id: t.id, ref: `${p.key}-${t.number}` }, 201);
+  if (!t.ok) return fail(t.status, t.message, t.code);
+  return c.json({ id: t.id, ref: t.ref }, 201);
 });
 
 projects.get('/projects/:id/script', async c => {
