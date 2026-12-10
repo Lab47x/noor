@@ -128,7 +128,8 @@ type Fragment = ReturnType<Query>;
 
 /**
  * The Asset that plays for a line, scene, shot or project, as a subquery (one row, all asset columns) to join
- * LATERAL or select from: the selected one, else the newest not set aside. A recitation plays only a selected
+ * LATERAL or select from: the selected one, else the newest not set aside (a tie in time breaks the same way every
+ * time, so every reader picks the same one). A recitation plays only a selected
  * recording; a voice plays only in its language (or one with none).
  */
 export function playingAsset(sql: Query, o: {
@@ -147,5 +148,5 @@ export function playingAsset(sql: Query, o: {
       AND (x.kind <> 'audio_recitation' OR x.status = 'selected')
       ${o.language ? sql`AND (x.kind <> 'audio_voice' OR x.language IS NULL OR x.language = ${o.language})` : sql``}
       ${o.where ?? sql``}
-    ORDER BY (x.status = 'selected') DESC, x.created_at DESC LIMIT 1`;
+    ORDER BY (x.status = 'selected') DESC, x.created_at DESC, x.id DESC LIMIT 1`;
 }

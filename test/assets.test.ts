@@ -79,7 +79,11 @@ describe('choosing the one that plays', () => {
 
   it('plays the selected one, else the newest not set aside', async () => {
     const media = new MemoryBucket();
-    const img = (n: number) => keepAsset(sql, media, voice({ kind: 'image', role: 'keyframe', mime: 'image/png', body: `img${n}`, owner: { shotId: shot } }));
+    // A moment apart, so "newest" is plain (the clock can give two quick inserts the same time).
+    const img = async (n: number) => {
+      await new Promise(r => setTimeout(r, 5));
+      return keepAsset(sql, media, voice({ kind: 'image', role: 'keyframe', mime: 'image/png', body: `img${n}`, owner: { shotId: shot } }));
+    };
     const a = await img(1);
     const b = await img(2);
     expect(await playing({ owner: 'shot_id', id: shot, kind: 'image' })).toBe(b.id);
