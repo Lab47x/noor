@@ -1,7 +1,7 @@
 // What a render puts where, worked out from the timeline (the same one Play scene plays): every sound with its
 // start, level and fades, every shot's picture with its camera move, the subtitles, and when someone speaks (for
 // the dip under speech). Pure, so it can be tested without FFmpeg.
-import type { Layer, Timeline } from '../shared/timeline';
+import { frameFor, type Layer, type Timeline } from '../shared/timeline';
 
 export interface PlanClip {
   asset_id: string; layer: Layer;
@@ -30,9 +30,6 @@ export interface RenderPlan {
   hush: [number, number][];
 }
 
-export const FRAME: Record<string, [number, number]> = {
-  '16:9': [1920, 1080], '9:16': [1080, 1920], '1:1': [1080, 1080], '4:5': [1080, 1350], '21:9': [2520, 1080],
-};
 
 /** Subtitle cues of at most two lines of 42 characters, timed across the line by their share of its characters. */
 export function splitCue(text: string, start: number, end: number, max = 84): SubCue[] {
@@ -79,7 +76,7 @@ export const srtTime = (ms: number) => {
 export const toSrt = (cues: SubCue[]) => cues.map((c, i) => `${i + 1}\n${srtTime(c.start_ms)} --> ${srtTime(c.end_ms)}\n${c.text}\n`).join('\n');
 
 export function planRender(tl: Timeline, o: { aspect: string; fps?: number }): RenderPlan {
-  const [width, height] = FRAME[o.aspect] ?? FRAME['16:9'];
+  const { width, height } = frameFor(o.aspect).render;
   const fps = o.fps ?? 30;
   const clips: PlanClip[] = [];
   const shots: PlanShot[] = [];

@@ -4,6 +4,7 @@
 // replaces these passes; the lifecycle, the job layer and the rules stay the same.
 import { RECITATION_RULE } from '../shared/rules';
 import type { MediaCapability, MediaSettings } from '../shared/media';
+import { WORDS_PER_MINUTE, frameFor } from '../shared/timeline';
 import { playingAsset } from './assets';
 import type { Env, Sql } from './context';
 import { outcomeMessage, runJob, type JobOutcome } from './jobs';
@@ -17,12 +18,6 @@ const sceneNumberFrom = (s: string) => { const m = /scene\s+(\d+)/i.exec(s); ret
 /** Which media job each thread type makes, for the "Run started with ..." line. */
 const MEDIA_FOR_TYPE: Partial<Record<string, MediaCapability>> = { storyboard: 'image', cast_style: 'image', voice: 'speech', localization: 'speech', sound: 'sfx' };
 
-/** The output frame for a project's aspect ratio. */
-const FRAMES: Record<string, { width: number; height: number }> = {
-  '16:9': { width: 1920, height: 1080 }, '9:16': { width: 1080, height: 1920 }, '1:1': { width: 1440, height: 1440 },
-  '4:5': { width: 1152, height: 1440 }, '21:9': { width: 2520, height: 1080 },
-};
-const frameSize = (aspect: string) => FRAMES[aspect] ?? FRAMES['16:9'];
 
 /** The project's frame and look: aspect ratio and the style every keyframe follows. */
 async function projectLook(sql: Sql, projectId: string): Promise<{ aspect: string; style: string }> {
@@ -60,7 +55,7 @@ export async function drawShot(sql: Sql, env: Env, sh: { id: string; number: str
   const cast = await shotCast(sql, sh.character_ids);
   const prompt = [sh.prompt || sh.description, look.style, ...cast.rules].filter(Boolean).join('\n');
   const out = await runJob(sql, env, { workspaceId: o.workspaceId, projectId: o.projectId, threadId: o.threadId, userId: o.userId, shotId: sh.id, capability: 'image',
-    request: { prompt, count: o.count, label: sh.number, aspect: look.aspect, ...frameSize(look.aspect), refs: cast.refs } });
+    request: { prompt, count: o.count, label: sh.number, aspect: look.aspect, ...frameFor(look.aspect).draw, refs: cast.refs } });
   if (out.status === 'succeeded') await sql`UPDATE shots SET status = 'keyframe' WHERE id = ${sh.id} AND status IN ('planned', 'keyframe')`;
   return out;
 }
@@ -131,7 +126,7 @@ const voicePass: Pass = async ({ sql, env, t, base, media }) => {
   for (const l of lines) {
     // previous and next text keep the narrator's delivery continuous from line to line.
     outcomes.push(await runJob(sql, env, { ...base, lineId: l.id, capability: 'speech',
-      request: { text: l.text, wordsPerMinute: 148, voiceId: media.narrator_voice?.id, previousText: l.prev ?? undefined, nextText: l.next ?? undefined } }));
+      request: { text: l.text, wordsPerMinute: WORDS_PER_MINUTE, voiceId: media.narrator_voice?.id, previousText: l.prev ?? undefined, nextText: l.next ?? undefined } }));
   }
   return {
     status: 'ready_for_review', outcomes,

@@ -5,13 +5,11 @@
 // The Play scene preview plays this, and the render (next step) will write the same thing to a file.
 import { playingAsset } from './assets';
 import type { Sql } from './context';
-import { speechMs } from './script';
 import {
-  TIMING, levelsOf, type Levels, type Timeline, type TimelineEffect, type TimelineLine, type TimelineScene, type TimelineShot,
+  TIMING, estimateLineMs, levelsOf, readingMs, type Levels, type Timeline, type TimelineEffect, type TimelineLine, type TimelineScene, type TimelineShot,
 } from '../shared/timeline';
 
 const SPOKEN = new Set(['narration', 'dialogue', 'recitation']);
-const readingMs = (s: string) => Math.max(2500, s.trim().split(/\s+/).filter(Boolean).length * 350);
 const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 
 export interface LineIn {
@@ -53,7 +51,7 @@ export function layoutScene(sc: SceneIn, lines: LineIn[], shots: ShotIn[], level
       const offset = num(cue.mix?.offset_ms);
       const cueGain = num(cue.mix?.gain_db);
       const start = Math.max(0, at + offset);
-      const dur = cue.asset_ms ?? 4000;
+      const dur = cue.asset_ms ?? TIMING.effectFallback;
       if (!cue.asset_id) missing.effects++;
       effects.push({
         line_id: cue.id, text: cue.text, asset_id: cue.asset_id, start_ms: start, duration_ms: dur,
@@ -82,7 +80,7 @@ export function layoutScene(sc: SceneIn, lines: LineIn[], shots: ShotIn[], level
       if (!l.asset_id) { if (isRec) missing.recitation++; else if (l.text.trim()) missing.voice++; }
       if (!isRec && !l.text.trim() && !l.asset_id) continue;
       const voiced = l.asset_id && l.asset_ms ? l.asset_ms : null;
-      const d = voiced ?? (isRec ? TIMING.recitationFallback : Math.max(800, speechMs(l.text)));
+      const d = voiced ?? estimateLineMs(l.kind, l.text);
       placeCues(lt);
       outLines.push({
         id: l.id, kind: l.kind, ord: l.ord, text: l.text, speaker: l.speaker, source_ref: l.source_ref,

@@ -1,5 +1,6 @@
 // Stub providers: deterministic placeholder output with the same shape real providers return.
 // Every output is marked as stub in its metadata so nothing is mistaken for a real generation.
+import { WORDS_PER_MINUTE } from '../../shared/timeline';
 import type { Provider, ProviderResult } from './types';
 import { chordPad, noiseBed, wordTones } from './wav';
 
@@ -67,7 +68,7 @@ export const stubSpeech: Provider<'speech'> = {
   async run(r) {
     const words = r.text.split(/\s+/).filter(Boolean);
     if (!words.length) return { status: 'failed', error: 'Nothing to voice' };
-    const { audio, durationMs, timings } = wordTones(words, r.wordsPerMinute ?? 150);
+    const { audio, durationMs, timings } = wordTones(words, r.wordsPerMinute ?? WORDS_PER_MINUTE);
     return ok([{ kind: 'audio_voice', role: 'narration', mime: 'audio/wav', ext: 'wav', body: audio, durationMs, meta: { stub: true, timings, voice: r.voiceId ?? null } }],
       Math.max(0.01, r.text.length * 0.00018));
   },

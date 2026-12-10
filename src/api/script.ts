@@ -9,6 +9,7 @@ import { z } from 'zod';
 import type { Env, Sql } from './context';
 import { runJob } from './jobs';
 import { connectedLlm } from './providers/registry';
+import { TIMING, estimateLineMs } from '../shared/timeline';
 
 export const LINE_KINDS = ['narration', 'dialogue', 'recitation', 'sfx_cue', 'music_cue', 'on_screen_text'] as const;
 export type LineKind = (typeof LINE_KINDS)[number];
@@ -23,13 +24,11 @@ export interface DraftScript { title: string; logline: string; scenes: DraftScen
 
 /** A recitation line whose reference is unknown still names something, so it is never voiced and the creator sees it. */
 export const REFERENCE_NEEDED = 'Reference needed';
-export const WORDS_PER_MINUTE = 148;
 const MAX_LINE_CHARS = 320;
 /** The longest line the database keeps. */
 const MAX_SAVED_CHARS = 4000;
 
 const words = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
-export const speechMs = (s: string) => Math.round((words(s) / WORDS_PER_MINUTE) * 60_000);
 const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const firstSentence = (s: string, max = 180) => {
@@ -243,7 +242,7 @@ export function planShots(scene: DraftScene, characters: string[] = []): DraftSh
   let cur: number[] = [], curMs = 0;
   scene.lines.forEach((l, i) => {
     if (!SPOKEN.includes(l.kind)) { if (cur.length) cur.push(i); return; }
-    const ms = l.kind === 'recitation' ? 8000 : speechMs(l.text);
+    const ms = estimateLineMs(l.kind, l.text);
     if (cur.some(j => SPOKEN.includes(scene.lines[j].kind)) && (curMs + ms > 9000 || cur.filter(j => SPOKEN.includes(scene.lines[j].kind)).length >= 2)) {
       groups.push(cur); cur = []; curMs = 0;
     }
@@ -412,7 +411,7 @@ export async function saveDraft(sql: Sql, o: { projectId: string; workspaceId: s
     let nLines = 0, nShots = 0;
     for (const [i, s] of o.draft.scenes.entries()) {
       const castIds = [...new Set(s.characters.map(byName).filter(Boolean).map(c => c!.id))];
-      const spokenMs = s.lines.reduce((t, l) => t + (l.kind === 'recitation' ? 8000 : l.kind === 'narration' || l.kind === 'dialogue' ? speechMs(l.text) + 400 : 0), 0);
+      const spokenMs = s.lines.reduce((t, l) => { const ms = estimateLineMs(l.kind, l.text); return t + (ms ? ms + TIMING.air : 0); }, 0);
       const [scene] = await tx<{ id: string }[]>`
         INSERT INTO scenes (script_id, number, title, slug, summary, time_of_day, ambience, character_ids, target_duration_s)
         VALUES (${script.id}, ${i + 1}, ${s.title.slice(0, 200)}, ${s.slug.slice(0, 200)}, ${s.summary.slice(0, 1000)}, ${s.time_of_day.slice(0, 60)},
@@ -431,12 +430,12 @@ export async function saveDraft(sql: Sql, o: { projectId: string; workspaceId: s
       nLines += lineIds.length;
       for (const [k, sh] of s.shots.entries()) {
         const covered = sh.lines.map(n => lineIds[n]).filter(Boolean);
-        const shotMs = sh.lines.reduce((t, n) => { const l = s.lines[n]; return t + (!l ? 0 : l.kind === 'recitation' ? 8000 : l.kind === 'narration' || l.kind === 'dialogue' ? speechMs(l.text) : 0); }, 0);
+        const shotMs = sh.lines.reduce((t, n) => t + (s.lines[n] ? estimateLineMs(s.lines[n].kind, s.lines[n].text) : 0), 0);
         const castIdsShot = [...new Set(sh.characters.map(byName).filter(Boolean).map(c => c!.id))];
         await tx`
           INSERT INTO shots (project_id, scene_id, number, line_ids, description, prompt, camera, character_ids, duration_ms, motion, status)
           VALUES (${o.projectId}, ${scene.id}, ${`${i + 1}.${k + 1}`}, ${covered}::uuid[], ${sh.description.slice(0, 600)}, ${sh.prompt.slice(0, 1500)},
-                  ${tx.json(sh.camera as never)}, ${castIdsShot}::uuid[], ${Math.max(3000, shotMs + 400)},
+                  ${tx.json(sh.camera as never)}, ${castIdsShot}::uuid[], ${Math.max(TIMING.minShot, shotMs + TIMING.air)},
                   ${tx.json({ type: 'ken_burns', params: { move: sh.camera.move ?? 'push' } } as never)}, 'planned')`;
         nShots++;
       }

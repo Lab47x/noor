@@ -7,6 +7,7 @@ import { fail, json, projectAccess, type AppEnv } from '../context';
 import { reply } from '../coordinator';
 import { listThreads, readiness } from '../queries';
 import { createThread } from '../threadLifecycle';
+import { buildTimeline } from '../timeline';
 
 export const projects = new Hono<AppEnv>();
 
@@ -124,13 +125,16 @@ projects.get('/projects/:id/script', async c => {
                   FROM (${playingAsset(sql, { owner: 'line_id', id: sql`l.id`, kind: 'audio_voice', language: script.language })}) a)
       ) ORDER BY l.ord) FROM lines l WHERE l.scene_id = sc.id), '[]') AS lines
     FROM scenes sc WHERE sc.script_id = ${script.id} ORDER BY sc.number`;
-  return c.json({ script, scenes, versions });
+  // How long each scene plays comes from the timeline, the same clock as Play scene and the render.
+  const tl = await buildTimeline(sql, p.id, { language: script.language });
+  const playMs = new Map(tl?.scenes.map(sc => [sc.id, sc.duration_ms]));
+  return c.json({ script, scenes: scenes.map(sc => ({ ...sc, duration_ms: playMs.get(sc.id) ?? null })), versions });
 });
 
 projects.get('/projects/:id/storyboard', async c => {
   const p = await projectAccess(c, c.req.param('id'));
   const sql = c.get('sql');
-  return c.json(await sql`
+  const board = await sql<{ shots: { id: string; duration_ms: number | null }[] }[]>`
     SELECT sc.number AS scene_number, sc.title AS scene_title, sc.slug AS scene_slug,
       coalesce((SELECT json_agg(json_build_object(
         'id', sh.id, 'number', sh.number, 'description', sh.description, 'prompt', sh.prompt, 'camera', sh.camera,
@@ -143,7 +147,12 @@ projects.get('/projects/:id/storyboard', async c => {
         'needs_recording', EXISTS (SELECT 1 FROM missing_recitations(${p.id}) m WHERE m.line_id = ANY (sh.line_ids))
       ) ORDER BY string_to_array(sh.number, '.')::int[]) FROM shots sh WHERE sh.scene_id = sc.id), '[]') AS shots
     FROM current_scripts cs JOIN scenes sc ON sc.script_id = cs.id
-    WHERE cs.project_id = ${p.id} ORDER BY sc.number`);
+    WHERE cs.project_id = ${p.id} ORDER BY sc.number`;
+  // Shot lengths from the timeline, so they follow the voiced lines like Play scene does.
+  const tl = await buildTimeline(sql, p.id);
+  const playMs = new Map(tl?.scenes.flatMap(sc => sc.shots.map(sh => [sh.id, sh.duration_ms] as const)));
+  for (const sc of board) for (const sh of sc.shots) sh.duration_ms = playMs.get(sh.id) ?? sh.duration_ms;
+  return c.json(board);
 });
 
 projects.post('/shots/:id/keyframe', async c => {
