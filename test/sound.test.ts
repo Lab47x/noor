@@ -9,7 +9,7 @@ import { MP3 } from './fakes';
 const line = (id: string, ord: number, kind: string, text: string, o: Partial<LineIn> = {}): LineIn =>
   ({ id, ord, kind, text, speaker: '', source_ref: kind === 'recitation' ? '18:25' : '', mix: null, asset_id: null, asset_ms: null, license: null, credit: null, ...o });
 const shot = (id: string, number: string, line_ids: string[], o: Partial<ShotIn> = {}): ShotIn =>
-  ({ id, number, line_ids, description: '', move: 'push', keyframe_asset_id: null, first_candidate: null, ...o });
+  ({ id, number, line_ids, description: '', move: 'push', keyframe_asset_id: null, playing: null, ...o });
 const scene: SceneIn = { id: 's1', number: 1, title: 'Morning rush', slug: 'INT. CAFÉ', ambience: 'chatter', mix: null, bed: { id: 'bed', duration_ms: 30000, license: 'generated', credit: null } };
 
 describe('laying out a scene', () => {
@@ -27,7 +27,7 @@ describe('laying out a scene', () => {
 
   it('a shot without lines holds three seconds, and lines not in any shot go with the line before them', () => {
     const lines = [line('a', 10, 'narration', 'Short.', { asset_id: 'v', asset_ms: 1000 }), line('added', 15, 'narration', 'Added by hand.', { asset_id: 'v2', asset_ms: 1000 })];
-    const out = layoutScene(scene, lines, [shot('est', '1.1', [], { first_candidate: 'img' }), shot('two', '1.2', ['a'], { keyframe_asset_id: 'kf' })], DEFAULT_LEVELS);
+    const out = layoutScene(scene, lines, [shot('est', '1.1', [], { playing: 'img' }), shot('two', '1.2', ['a'], { keyframe_asset_id: 'kf' })], DEFAULT_LEVELS);
     expect(out.shots.map(s => [s.number, s.start_ms])).toEqual([['1.1', 0], ['1.2', TIMING.minShot]]);
     expect(out.shots[0]).toMatchObject({ duration_ms: TIMING.minShot, asset_id: 'img', picked: false });
     expect(out.lines.map(l => l.start_ms)).toEqual([TIMING.minShot, TIMING.minShot + 1000 + TIMING.air]);

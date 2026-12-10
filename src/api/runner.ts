@@ -4,6 +4,7 @@
 // replaces these passes; the lifecycle, the job layer and the rules stay the same.
 import { RECITATION_RULE } from '../shared/rules';
 import type { MediaCapability, MediaSettings } from '../shared/media';
+import { playingAsset } from './assets';
 import type { Env, Sql } from './context';
 import { outcomeMessage, runJob, type JobOutcome } from './jobs';
 import { connectedLlm, placeholderReason, providerStatus } from './providers/registry';
@@ -125,7 +126,7 @@ const voicePass: Pass = async ({ sql, env, t, base, media }) => {
     FROM lines l JOIN scenes sc ON sc.id = l.scene_id
     JOIN current_scripts cs ON cs.id = sc.script_id
     WHERE cs.project_id = ${t.project_id} AND l.kind IN ('narration','dialogue') AND btrim(l.text) <> ''
-      AND NOT EXISTS (SELECT 1 FROM assets a WHERE a.line_id = l.id AND a.kind = 'audio_voice' AND a.status <> 'rejected')
+      AND NOT EXISTS (${playingAsset(sql, { owner: 'line_id', id: sql`l.id`, kind: 'audio_voice' })})
     ORDER BY sc.number, l.ord LIMIT 40`;
   for (const l of lines) {
     // previous and next text keep the narrator's delivery continuous from line to line.

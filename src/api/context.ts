@@ -16,6 +16,8 @@ export interface MediaBucket {
   put(key: string, value: ArrayBuffer | Uint8Array | string | ReadableStream, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
   /** With `range`, a bucket that can read part of a file returns only that part and says which (for video seeking). */
   get(key: string, o?: { range?: { offset: number; length?: number } }): Promise<{ body: ReadableStream; httpMetadata?: { contentType?: string }; size: number; range?: { offset: number; length: number } } | null>;
+  /** Moves a finished file on this computer into the library, when the bucket is on the same disk (FileBucket). */
+  putFile?(key: string, file: string): Promise<void>;
 }
 
 export interface Env {

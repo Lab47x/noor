@@ -2,6 +2,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { UUID_RE } from '../../shared/domain';
+import { holdBack, setAsideFor } from '../assets';
 import { fail, json, projectAccess, type AppEnv, type Ctx } from '../context';
 import { outcomeStatus } from '../jobs';
 import { workspaceMedia } from '../queries';
@@ -150,21 +151,19 @@ script.patch('/lines/:id', async c => {
   // A recitation recording belongs to its reference: a new reference needs a new recording.
   const changedRef = kind === 'recitation' && line.kind === 'recitation' && ref !== line.source_ref;
   let rerecord = false;
-  const setAside = await sql.begin(async tx => {
+  const revoiced = await sql.begin(async tx => {
     await tx`UPDATE lines SET kind = ${kind}, text = coalesce(${b.text ?? null}, text), direction = coalesce(${b.direction ?? null}, direction),
                source_ref = ${ref}, speaker_label = coalesce(${b.speaker ?? null}, speaker_label),
                speaker_character_id = ${sid === undefined ? tx`speaker_character_id` : sid}
              WHERE id = ${r.id}`;
     if (changedRef) {
-      const held = await tx`UPDATE assets SET status = 'candidate' WHERE line_id = ${r.id} AND kind = 'audio_recitation' AND status = 'selected'`;
-      rerecord = held.count > 0;
+      rerecord = (await holdBack(tx, { lineId: r.id, kind: 'audio_recitation' })) > 0;
     }
     // Narration voiced from the old words no longer matches: it is set aside so the next voice pass voices the line again.
     if (!changedWords) return 0;
-    const done = await tx`UPDATE assets SET status = 'rejected' WHERE line_id = ${r.id} AND kind = 'audio_voice' AND status <> 'rejected'`;
-    return done.count;
+    return setAsideFor(tx, { lineId: r.id, kind: 'audio_voice' });
   });
-  return c.json({ ok: true, revoice: setAside > 0, rerecord });
+  return c.json({ ok: true, revoice: revoiced > 0, rerecord });
 });
 
 script.post('/scenes/:id/lines', async c => {

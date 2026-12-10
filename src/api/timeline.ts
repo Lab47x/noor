@@ -3,6 +3,7 @@
 // short breath of air. A shot starts with its first line and stays at least three seconds. A sound cue's effect
 // plays when the next spoken line starts, moved by the cue's offset. The ambience bed loops under the scene.
 // The Play scene preview plays this, and the render (next step) will write the same thing to a file.
+import { playingAsset } from './assets';
 import type { Sql } from './context';
 import { speechMs } from './script';
 import {
@@ -18,7 +19,7 @@ export interface LineIn {
   mix: { gain_db?: number; offset_ms?: number } | null;
   asset_id: string | null; asset_ms: number | null; license: string | null; credit: string | null;
 }
-export interface ShotIn { id: string; number: string; line_ids: string[]; description: string; move: string | null; keyframe_asset_id: string | null; first_candidate: string | null }
+export interface ShotIn { id: string; number: string; line_ids: string[]; description: string; move: string | null; keyframe_asset_id: string | null; playing: string | null }
 export interface SceneIn {
   id: string; number: number; title: string; slug: string; ambience: string; mix: { ambience_db?: number } | null;
   bed: { id: string; duration_ms: number | null; license: string; credit: string | null } | null;
@@ -95,7 +96,7 @@ export function layoutScene(sc: SceneIn, lines: LineIn[], shots: ShotIn[], level
     const shotEnd = Math.max(lt, shotStart + TIMING.minShot);
     if (shots[gi]) {
       const s = shots[gi];
-      const art = s.keyframe_asset_id ?? s.first_candidate;
+      const art = s.keyframe_asset_id ?? s.playing;
       if (!art) missing.images++;
       outShots.push({ id: s.id, number: s.number, start_ms: shotStart, duration_ms: shotEnd - shotStart, asset_id: art, picked: !!s.keyframe_asset_id, move: s.move || 'push', description: s.description });
     }
@@ -132,26 +133,20 @@ export async function buildTimeline(sql: Sql, projectId: string, o: { language?:
     SELECT sc.id, sc.number, sc.title, sc.slug, sc.ambience, sc.mix,
            b.id AS bed_id, b.duration_ms AS bed_ms, b.license AS bed_license, b.license_credit AS bed_credit
     FROM scenes sc
-    LEFT JOIN LATERAL (
-      SELECT a.id, a.duration_ms, a.license, a.license_credit FROM assets a
-      WHERE a.scene_id = sc.id AND a.kind = 'audio_sfx' AND a.status <> 'rejected'
-      ORDER BY (a.status = 'selected') DESC, a.created_at DESC LIMIT 1) b ON true
+    LEFT JOIN LATERAL (${playingAsset(sql, { owner: 'scene_id', id: sql`sc.id`, kind: 'audio_sfx' })}) b ON true
     WHERE sc.script_id = ${cs.id} ORDER BY sc.number`;
   const lines = await sql<(LineIn & { scene_id: string })[]>`
     SELECT l.id, l.scene_id, l.ord, l.kind, l.text, l.speaker_label AS speaker, l.source_ref, l.mix,
            a.id AS asset_id, a.duration_ms AS asset_ms, a.license, a.license_credit AS credit
     FROM lines l JOIN scenes sc ON sc.id = l.scene_id
-    LEFT JOIN LATERAL (
-      SELECT x.id, x.duration_ms, x.license, x.license_credit FROM assets x
-      WHERE x.line_id = l.id AND x.status <> 'rejected'
-        AND x.kind = CASE l.kind WHEN 'recitation' THEN 'audio_recitation' WHEN 'sfx_cue' THEN 'audio_sfx' ELSE 'audio_voice' END
-        AND (l.kind <> 'recitation' OR x.status = 'selected')
-        AND (x.kind <> 'audio_voice' OR x.language IS NULL OR x.language = ${language})
-      ORDER BY (x.status = 'selected') DESC, x.created_at DESC LIMIT 1) a ON true
+    LEFT JOIN LATERAL (${playingAsset(sql, {
+      owner: 'line_id', id: sql`l.id`, language,
+      kind: sql`CASE l.kind WHEN 'recitation' THEN 'audio_recitation' WHEN 'sfx_cue' THEN 'audio_sfx' ELSE 'audio_voice' END`,
+    })}) a ON true
     WHERE sc.script_id = ${cs.id} ORDER BY sc.number, l.ord`;
   const shots = await sql<(ShotIn & { scene_id: string })[]>`
     SELECT sh.id, sh.scene_id, sh.number, sh.line_ids, sh.description, sh.camera->>'move' AS move, sh.keyframe_asset_id,
-           (SELECT a.id FROM assets a WHERE a.shot_id = sh.id AND a.kind = 'image' AND a.status <> 'rejected' ORDER BY a.created_at LIMIT 1) AS first_candidate
+           (SELECT a.id FROM (${playingAsset(sql, { owner: 'shot_id', id: sql`sh.id`, kind: 'image' })}) a) AS playing
     FROM shots sh JOIN scenes sc ON sc.id = sh.scene_id
     WHERE sc.script_id = ${cs.id} ORDER BY sc.number, string_to_array(sh.number, '.')::int[]`;
 
@@ -166,9 +161,9 @@ export async function buildTimeline(sql: Sql, projectId: string, o: { language?:
   base.duration_ms = at;
   if (musicAllowed) {
     const [m] = await sql<{ id: string; duration_ms: number | null; license_credit: string | null }[]>`
-      SELECT id, duration_ms, license_credit FROM assets WHERE project_id = ${projectId} AND kind = 'audio_music' AND status <> 'rejected'
-        AND (${p.music} <> 'imported' OR license <> 'generated')
-      ORDER BY (status = 'selected') DESC, created_at DESC LIMIT 1`;
+      SELECT id, duration_ms, license_credit FROM (${playingAsset(sql, {
+        owner: 'project_id', id: projectId, kind: 'audio_music', where: p.music === 'imported' ? sql`AND x.license <> 'generated'` : undefined,
+      })}) m`;
     if (m) base.music = { asset_id: m.id, duration_ms: m.duration_ms, gain_db: levels.music, credit: m.license_credit };
   }
   return base;
