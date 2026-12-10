@@ -40,6 +40,7 @@ mediaProviders.delete('/media/keys/:id', async c => {
 
 mediaProviders.get('/media/voices', async c => {
   const keys = service(c);
+  await keys.whenReady();
   if (!keys.key('elevenlabs_key')) return c.json({ voices: [], needs_key: true });
   return c.json({ voices: await keys.voices(c.req.query('refresh') === '1') });
 });
@@ -60,18 +61,17 @@ export async function workspaceSettings(c: Parameters<typeof workspaceAccess>[0]
   return { ws, settings: mediaSettings(w?.default_models) };
 }
 
-function view(env: AppEnv['Bindings'], settings: MediaSettings) {
+async function view(env: AppEnv['Bindings'], settings: MediaSettings) {
   return {
     settings,
     models: MEDIA_MODELS,
-    providers: providerStatus(env, settings).filter(p => (MEDIA_CAPABILITIES as readonly string[]).includes(p.capability)),
+    providers: (await providerStatus(env, settings)).filter(p => (MEDIA_CAPABILITIES as readonly string[]).includes(p.capability)),
   };
 }
 
 mediaProviders.get('/workspaces/:ws/media', async c => {
   const { settings } = await workspaceSettings(c, c.req.param('ws'));
-  await c.env.MEDIA_KEYS?.whenReady();
-  return c.json(view(c.env, settings));
+  return c.json(await view(c.env, settings));
 });
 
 const SettingsPatch = z.object({
@@ -96,6 +96,5 @@ mediaProviders.put('/workspaces/:ws/media', async c => {
   await sql`
     UPDATE workspaces SET default_models = jsonb_set(coalesce(default_models, '{}'::jsonb), '{media}', ${sql.json(next as never)}, true)
     WHERE id = ${ws.id}`;
-  await c.env.MEDIA_KEYS?.whenReady();
-  return c.json(view(c.env, next));
+  return c.json(await view(c.env, next));
 });

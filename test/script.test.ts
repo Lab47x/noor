@@ -1,11 +1,10 @@
 // Script to scenes: reading a script's layout, planning shots, the model's breakdown, importing versions, and
 // editing scenes, lines and shots by hand.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { AccountsService } from '../src/api/accounts';
 import type { LlmRequest, Provider } from '../src/api/providers/types';
 import { REFERENCE_NEEDED, parseModelBreakdown, parsePlainScript, planShots, scriptToText, splitSentences } from '../src/api/script';
 import { api, db, makeEnv, resetDb } from './helpers';
-import { MP3 } from './fakes';
+import { MP3, scriptedProviders } from './fakes';
 
 const CAFE = `Title: The Corner Café
 
@@ -153,7 +152,7 @@ function withModel(answer: (req: LlmRequest) => string) {
       return { status: 'succeeded', costUsd: 0.03, outputs: [{ kind: 'subtitle', role: 'text', mime: 'text/plain', ext: 'txt', body: answer(req) }] };
     },
   };
-  return { env: makeEnv({ ACCOUNTS: { activeLlm: () => llm } as unknown as AccountsService }), calls };
+  return { env: makeEnv({ PROVIDERS: scriptedProviders({ llm }) }), calls };
 }
 
 const env = makeEnv();

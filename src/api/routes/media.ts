@@ -165,6 +165,5 @@ media.post('/jobs', async c => {
 media.get('/providers', async c => {
   const ref = c.req.query('ws');
   const settings = ref ? (await workspaceSettings(c, ref)).settings : undefined;
-  await c.env.MEDIA_KEYS?.whenReady();
-  return c.json({ providers: providerStatus(c.env, settings), recitation_rule: RECITATION_RULE });
+  return c.json({ providers: await providerStatus(c.env, settings), recitation_rule: RECITATION_RULE });
 });

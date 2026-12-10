@@ -7,7 +7,7 @@ import type { MediaCapability, MediaSettings } from '../shared/media';
 import { playingAsset } from './assets';
 import type { Env, Sql } from './context';
 import { outcomeMessage, runJob, type JobOutcome } from './jobs';
-import { connectedLlm, placeholderReason, providerStatus } from './providers/registry';
+import { connectedLlm, providersOf } from './providers/registry';
 import { loadRules, memoryForPrompt, missingRecitations, workspaceMedia } from './queries';
 import { requestRender } from './render';
 import { postEvent, RENDER_CHECKLIST, type Check, type PassOutcome, type RunningThread, type Work } from './threadLifecycle';
@@ -191,7 +191,7 @@ const editPass: Pass = async ({ sql, env, t, userId }) => {
 
 /** Script, research, revision, general and continuity threads: text work goes to the connected model. */
 const textPass: Pass = async ({ sql, env, t, base }) => {
-  const llm = connectedLlm(env);
+  const llm = await connectedLlm(env);
   if (!llm) {
     const o = await runJob(sql, env, { ...base, capability: 'llm', request: { prompt: `${t.title}\n\n${t.brief}` } });
     await postEvent(sql, t.id, 'message', 'No language model is connected, so this pass produced placeholder text only. Connect one in Settings, Accounts.');
@@ -215,9 +215,10 @@ const PASS_FOR_TYPE: Partial<Record<string, Pass>> = {
 export const runPasses = (sql: Sql, env: Env, userId: string): Work => async t => {
   const media = await workspaceMedia(sql, t.workspace_id);
   const cap = MEDIA_FOR_TYPE[t.type];
-  const why = cap ? placeholderReason(cap, media, env) : null;
-  const using = cap && !why ? providerStatus(env, media).find(p => p.capability === cap)?.label : null;
-  await postEvent(sql, t.id, 'system', using ? `Run started with ${using}.` : why ? `Run started with placeholders. ${why}` : 'Run started.', {}, { kind: 'system' });
+  // The source waits for stored keys, so the first run after launch says what it will really use.
+  const pick = cap ? await providersOf(env).pick(cap, media) : null;
+  const start = !pick ? 'Run started.' : pick.placeholder ? `Run started with placeholders. ${pick.placeholder}` : `Run started with ${pick.label}.`;
+  await postEvent(sql, t.id, 'system', start, {}, { kind: 'system' });
   const pass = PASS_FOR_TYPE[t.type] ?? textPass;
   return pass({ sql, env, t, userId, media, base: { workspaceId: t.workspace_id, projectId: t.project_id, threadId: t.id, userId } });
 };

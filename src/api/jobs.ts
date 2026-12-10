@@ -9,7 +9,7 @@ import { UUID_RE, VIDEO_COMING_SOON, VIDEO_ENABLED, type Capability, type LineKi
 import { checkJobPolicy, type PolicyResult } from '../shared/rules';
 import { keepAsset } from './assets';
 import type { Env, Sql } from './context';
-import { providerFor } from './providers/registry';
+import { providersOf } from './providers/registry';
 import type { RequestFor, RunContext } from './providers/types';
 import { loadRules, workspaceMedia } from './queries';
 import { postEvent } from './threadLifecycle';
@@ -64,8 +64,7 @@ async function loadRefs(sql: Sql, env: Env, workspaceId: string, ids: unknown): 
 
 export async function runJob<C extends Capability>(sql: Sql, env: Env, input: JobInput<C>): Promise<JobOutcome> {
   const media = await workspaceMedia(sql, input.workspaceId);
-  await env.MEDIA_KEYS?.whenReady();
-  const provider = providerFor(input.capability, env, media);
+  const { provider } = await providersOf(env).pick(input.capability, media);
 
   if (input.idempotencyKey) {
     const [prev] = await sql<{ id: string; status: string; output_asset_ids: string[]; cost_usd: number; error: string | null }[]>`
@@ -147,8 +146,10 @@ export async function runJob<C extends Capability>(sql: Sql, env: Env, input: Jo
     return { status: 'failed', jobId: job.id, error: result.error };
   }
 
+  // A language model's answer is returned to the caller, not kept as an Asset.
+  const text = input.capability === 'llm' ? textOf(result.outputs[0]?.body) : undefined;
   const assetIds: string[] = [];
-  for (const out of result.outputs) {
+  for (const out of input.capability === 'llm' ? [] : result.outputs) {
     const { id } = await keepAsset(sql, env.MEDIA, {
       workspaceId: input.workspaceId, projectId: input.projectId, kind: out.kind, role: out.role, mime: out.mime, ext: out.ext,
       body: out.body, durationMs: out.durationMs, width: out.width, height: out.height,
@@ -165,18 +166,11 @@ export async function runJob<C extends Capability>(sql: Sql, env: Env, input: Jo
     UPDATE jobs SET status = 'succeeded', cost_usd = ${result.costUsd}, external_id = ${result.externalId ?? null},
                     output_asset_ids = ${assetIds}::uuid[]
     WHERE id = ${job.id}`;
-  if (input.threadId) {
+  if (input.threadId && input.capability !== 'llm') {
     await postEvent(sql, input.threadId, 'output', `${assetIds.length} ${input.capability} output${assetIds.length === 1 ? '' : 's'}`,
       { job_id: job.id, asset_ids: assetIds, capability: input.capability, cost_usd: result.costUsd });
   }
-  const first = result.outputs[0]?.body;
-  return { status: 'succeeded', jobId: job.id, assetIds, costUsd: result.costUsd, ...(input.capability === 'llm' && typeof first === 'string' ? { text: first } : {}) };
+  return { status: 'succeeded', jobId: job.id, assetIds, costUsd: result.costUsd, ...(text !== undefined ? { text } : {}) };
 }
 
-/** Records a language-model call made outside a thread (the coordinator), so its cost counts toward the project. */
-export async function recordLlmCall(sql: Sql, o: { workspaceId: string; projectId: string; provider: { id: string; model: string }; costUsd: number; userId?: string | null; purpose: string }) {
-  await sql`
-    INSERT INTO jobs (workspace_id, project_id, capability, provider, model_id, request, status, cost_usd, attempts, created_by)
-    VALUES (${o.workspaceId}, ${o.projectId}, 'llm', ${o.provider.id}, ${o.provider.model}, ${sql.json({ purpose: o.purpose } as never)},
-            'succeeded', ${o.costUsd}, 1, ${o.userId ?? null})`;
-}
+const textOf = (body: string | Uint8Array | undefined) => (body === undefined ? '' : typeof body === 'string' ? body : new TextDecoder().decode(body));

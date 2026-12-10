@@ -57,6 +57,8 @@ export interface AccountsService {
   chatgptCancel(): Promise<void>;
   /** The language model connected now, or null. Synchronous: it reads the last known status. */
   activeLlm(): Provider<'llm'> | null;
+  /** Resolves once stored keys and sign-ins are loaded, so activeLlm() sees them. */
+  whenReady?(): Promise<void>;
 }
 
 /** A failure the person can act on, with the message to show them. */

@@ -5,9 +5,9 @@
 import { z } from 'zod';
 import { THREAD_TYPES, VIDEO_COMING_SOON, VIDEO_ENABLED, threadTypeComingSoon, type ThreadType } from '../shared/domain';
 import { asksForRecitation, MUSIC_LABEL, RECITATION_RULE, type RuleSet } from '../shared/rules';
-import type { Sql } from './context';
-import { recordLlmCall } from './jobs';
-import type { Provider } from './providers/types';
+import type { Env, Sql } from './context';
+import { outcomeMessage, runJob } from './jobs';
+import { connectedLlm } from './providers/registry';
 import { loadRules, memoryForPrompt, missingRecitations } from './queries';
 import { createThread, followUp } from './threadLifecycle';
 
@@ -40,7 +40,7 @@ function titleFrom(clause: string): string {
   return t.length > 80 ? t.slice(0, 77).trimEnd() + '…' : t;
 }
 
-export async function reply(sql: Sql, projectId: string, userId: string, text: string, llm?: Provider<'llm'> | null): Promise<CoordinatorReply> {
+export async function reply(sql: Sql, env: Env, projectId: string, userId: string, text: string): Promise<CoordinatorReply> {
   const [project] = await sql<{ key: string; name: string }[]>`SELECT key, name FROM projects WHERE id = ${projectId}`;
   const rules = await loadRules(sql, projectId);
 
@@ -71,8 +71,9 @@ export async function reply(sql: Sql, projectId: string, userId: string, text: s
   }
 
   let modelNote = '';
+  const llm = await connectedLlm(env);
   if (llm) {
-    const answer = await askModel(sql, llm, projectId, userId, text, rules);
+    const answer = await askModel(sql, env, projectId, userId, text, rules);
     if (answer.ok) {
       const started = await startThreads(sql, projectId, userId, text, project.key, answer.start.map(s => ({ type: s.type, title: s.title, clause: s.title })));
       const extra = [started.passed, ...started.notes].filter(Boolean).join(' ');
@@ -153,7 +154,7 @@ export function parseModelAnswer(raw: string): z.infer<typeof ModelAnswer> | nul
   } catch { return null; }
 }
 
-async function askModel(sql: Sql, llm: Provider<'llm'>, projectId: string, userId: string, text: string, rules: RuleSet):
+async function askModel(sql: Sql, env: Env, projectId: string, userId: string, text: string, rules: RuleSet):
   Promise<{ ok: true; reply: string; start: { type: ThreadType; title: string }[] } | { ok: false; error: string }> {
   const [p] = await sql<{ key: string; name: string; description: string; instructions: string; workspace_id: string }[]>`
     SELECT key, name, description, instructions, workspace_id FROM projects WHERE id = ${projectId}`;
@@ -179,17 +180,13 @@ async function askModel(sql: Sql, llm: Provider<'llm'>, projectId: string, userI
     'Reply with one JSON object and nothing else: {"reply": "what you say to the creator, in plain sentences", "start": [{"type": "a thread type", "title": "a short title"}]}. Start threads only when the creator asks for work. Do not start a thread for work an open thread already covers; name that thread in your reply instead. Use "start": [] for questions and conversation.',
   ].filter(Boolean).join('\n\n');
 
-  let result;
-  try {
-    result = await llm.run({ system, prompt: text, maxTokens: 4000 });
-  } catch (e) {
-    return { ok: false, error: (e as Error).message };
-  }
-  if (result.status !== 'succeeded') return { ok: false, error: result.status === 'failed' ? result.error : 'the model did not answer' };
-  const out = result.outputs[0];
-  const raw = typeof out?.body === 'string' ? out.body : new TextDecoder().decode(out?.body ?? new Uint8Array());
-  await recordLlmCall(sql, { workspaceId: p.workspace_id, projectId, provider: llm, costUsd: result.costUsd, userId, purpose: 'coordinator' });
-  const answer = parseModelAnswer(raw);
+  // Through the job layer like every model call: the project budget applies and a failure is recorded.
+  const job = await runJob(sql, env, {
+    workspaceId: p.workspace_id, projectId, userId, capability: 'llm',
+    request: { system, prompt: text, maxTokens: 4000, purpose: 'coordinator' },
+  });
+  if (job.status !== 'succeeded') return { ok: false, error: outcomeMessage(job) || 'the model did not answer' };
+  const answer = parseModelAnswer(job.text ?? '');
   if (!answer) return { ok: false, error: 'its answer could not be read' };
   return { ok: true, ...answer };
 }
