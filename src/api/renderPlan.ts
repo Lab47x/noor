@@ -1,7 +1,7 @@
 // What a render puts where, worked out from the timeline (the same one Play scene plays): every sound with its
 // start, level and fades, every shot's picture with its camera move, the subtitles, and when someone speaks (for
 // the dip under speech). Pure, so it can be tested without FFmpeg.
-import { frameFor, type Layer, type Timeline } from '../shared/timeline';
+import { bedSpan, frameFor, musicSpan, type Layer, type Timeline } from '../shared/timeline';
 
 export interface PlanClip {
   asset_id: string; layer: Layer;
@@ -84,24 +84,16 @@ export function planRender(tl: Timeline, o: { aspect: string; fps?: number }): R
   const speech: [number, number][] = [];
   const hush: [number, number][] = [];
   const total = tl.duration_ms;
-  const xf = tl.crossfade_ms;
-  const last = tl.scenes.length - 1;
 
   let covered = 0;
   const gap = (until: number) => {
     if (until - covered >= 1) shots.push({ asset_id: null, start_ms: covered, duration_ms: until - covered, move: 'static', label: '' });
     covered = Math.max(covered, until);
   };
-  tl.scenes.forEach((sc, i) => {
+  tl.scenes.forEach(sc => {
     const at = sc.start_ms;
     // The ambience bed runs a little into the next scene so the two beds cross-fade.
-    if (sc.bed) {
-      clips.push({
-        asset_id: sc.bed.asset_id, layer: 'ambience', loop: true, duck: true, hush: true, gain_db: sc.bed.gain_db,
-        start_ms: i === 0 ? 0 : Math.max(0, at - xf / 2), end_ms: i === last ? at + sc.duration_ms : Math.min(total, at + sc.duration_ms + xf / 2),
-        fade_in_ms: i === 0 ? 600 : xf, fade_out_ms: i === last ? 800 : xf,
-      });
-    }
+    if (sc.bed) clips.push({ asset_id: sc.bed.asset_id, layer: 'ambience', loop: true, duck: true, hush: true, gain_db: sc.bed.gain_db, ...bedSpan(sc, tl) });
     for (const l of sc.lines) {
       if (l.kind === 'narration' || l.kind === 'dialogue' || l.kind === 'recitation') {
         speech.push([at + l.start_ms, at + l.start_ms + l.duration_ms]);
@@ -128,8 +120,7 @@ export function planRender(tl: Timeline, o: { aspect: string; fps?: number }): R
     gap(at + sc.duration_ms);
   });
   if (tl.music) {
-    clips.push({ asset_id: tl.music.asset_id, layer: 'music', loop: true, duck: true, hush: true, gain_db: tl.music.gain_db,
-      start_ms: 0, end_ms: total, fade_in_ms: 1000, fade_out_ms: Math.min(2000, total / 2) });
+    clips.push({ asset_id: tl.music.asset_id, layer: 'music', loop: true, duck: true, hush: true, gain_db: tl.music.gain_db, ...musicSpan(total) });
   }
   subtitles.sort((a, b) => a.start_ms - b.start_ms);
   return { language: tl.language, duration_ms: total, width, height, fps, clips, shots, subtitles, speech, duck_db: tl.levels.duck, hush };

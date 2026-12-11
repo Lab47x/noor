@@ -104,6 +104,60 @@ export const FRAMES: Record<string, { render: Size; draw: Size }> = {
 /** The frame for a project's aspect ratio (16:9 when it is not one Noor knows). */
 export const frameFor = (aspect: string) => FRAMES[aspect] ?? FRAMES['16:9'];
 
+// ---- how the mix and the picture move: the render and Play scene both read these
+
+/**
+ * Ambience and music dip under speech: from `before` ms ahead of a line until `after` ms past it, falling with an
+ * `attack` time constant and coming back with a `release` one (ms).
+ */
+export const DUCK = { before: 150, after: 120, attack: 60, release: 180 } as const;
+/** Around recitation everything else falls silent, with these time constants (ms). */
+export const HUSH = { down: 30, up: 120 } as const;
+/** Fades at the story's start and end (ms). Between scenes, beds cross-fade over the timeline's crossfade_ms. */
+export const FADES = { bedIn: 600, bedOut: 800, musicIn: 1000, musicOut: 2000 } as const;
+
+/** When a sound plays on the story's clock, with linear fades at either end. */
+export interface Span { start_ms: number; end_ms: number; fade_in_ms: number; fade_out_ms: number }
+
+/** A scene's ambience bed: it runs half a cross-fade into the scenes either side, and fades at the story's ends. */
+export function bedSpan(sc: { start_ms: number; duration_ms: number }, story: { duration_ms: number; crossfade_ms: number }): Span {
+  const end = sc.start_ms + sc.duration_ms;
+  const first = sc.start_ms <= 0, last = end >= story.duration_ms;
+  const xf = story.crossfade_ms;
+  return {
+    start_ms: first ? 0 : Math.max(0, sc.start_ms - xf / 2), end_ms: last ? end : Math.min(story.duration_ms, end + xf / 2),
+    fade_in_ms: first ? FADES.bedIn : xf, fade_out_ms: last ? FADES.bedOut : xf,
+  };
+}
+
+/** The music track: under the whole story, fading in at the start and out at the end. */
+export const musicSpan = (storyMs: number): Span => ({ start_ms: 0, end_ms: storyMs, fade_in_ms: FADES.musicIn, fade_out_ms: Math.min(FADES.musicOut, storyMs / 2) });
+
+/** A span's level from 0 to 1 at a moment on the story's clock. */
+export function spanGain(s: Span, t: number): number {
+  if (t < s.start_ms || t >= s.end_ms) return 0;
+  let g = 1;
+  if (s.fade_in_ms > 0) g = Math.min(g, (t - s.start_ms) / s.fade_in_ms);
+  if (s.fade_out_ms > 0) g = Math.min(g, (s.end_ms - t) / s.fade_out_ms);
+  return g;
+}
+
+/**
+ * A shot's slow camera move: the zoom from start to end, and where the view's centre sits (x across, y down) as a
+ * share of the room the zoom leaves, from -1 (left or top) to 1 (right or bottom).
+ */
+export interface CameraMove { zoom: [number, number]; x: [number, number]; y: [number, number] }
+export const CAMERA_MOVES: Record<string, CameraMove> = {
+  push: { zoom: [1, 1.1], x: [0, 0], y: [0, 0] },
+  pull: { zoom: [1.1, 1], x: [0, 0], y: [0, 0] },
+  static: { zoom: [1.02, 1.02], x: [0, 0], y: [0, 0] },
+  'pan-l': { zoom: [1.08, 1.08], x: [0.9, -0.9], y: [0, 0] },
+  'pan-r': { zoom: [1.08, 1.08], x: [-0.9, 0.9], y: [0, 0] },
+  tilt: { zoom: [1.08, 1.08], x: [0, 0], y: [-0.9, 0.9] },
+};
+/** The camera move for a shot (a slow push when the move is not one Noor knows). */
+export const cameraMove = (move: string) => CAMERA_MOVES[move] ?? CAMERA_MOVES.push;
+
 export const SceneMixSchema = z.object({ ambience_db: z.number().min(-24).max(12).optional() });
 export const CueMixSchema = z.object({ gain_db: z.number().min(-24).max(12).optional(), offset_ms: z.number().int().min(-5000).max(10000).optional() });
 
