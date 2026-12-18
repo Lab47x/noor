@@ -18,7 +18,7 @@ The bar at the top shows:
 
 On the right, it says who locked the script and when, or that a person locks it through the script-lock gate.
 
-Below, the script reads top to bottom. Each **scene** has a number, a title, a target length, a heading line such as `EXT. MOUNTAIN PATH — NIGHT`, and a one-line summary.
+Below, the script reads top to bottom. Each **scene** has a number, a title, how long it plays (from the voiced lines, or an estimate until a line is voiced, the same as **Play**), a heading line such as `EXT. MOUNTAIN PATH — NIGHT`, and a one-line summary.
 
 ## Kinds of line
 
