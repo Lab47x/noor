@@ -153,4 +153,14 @@ describe('a render a thread asked for', () => {
     await renderFinished(sql, t.id, { ok: false, body: 'The render failed: no space left.', assetIds: [] });
     expect(await thread(t.id)).toMatchObject({ status: 'failed', wait_reason: 'The render failed: no space left.' });
   });
+
+  it('a render that finishes before the run writes its outcome is not put back to working', async () => {
+    const t = await start(lhk.id, 'edit');
+    const fast: Work = async th => {
+      await renderFinished(sql, th.id, { ok: true, body: 'Rendered 3 seconds.', assetIds: [] });
+      return { status: 'working', checklist: [], outcomes: [] };
+    };
+    expect(await runThread(sql, t.id, fast)).toMatchObject({ ok: true, status: 'ready_for_review' });
+    expect(await thread(t.id)).toMatchObject({ status: 'ready_for_review', progress: 100 });
+  });
 });
