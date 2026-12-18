@@ -30,8 +30,6 @@ export interface RenderService {
   render(job: RenderJob): Promise<RenderResult>;
 }
 
-/** Keeps the MP4, WAV and SRT in the library. A bucket on disk moves the file in; any other reads it. */
-
 export type Blocker = Awaited<ReturnType<typeof readiness>>['blockers'][number];
 export type RequestedRender = { status: 'queued'; id: string } | { status: 'blocked'; id: string | null; blockers: Blocker[]; message: string };
 
@@ -84,7 +82,6 @@ async function withSql<T>(env: Env, fn: (sql: Sql) => Promise<T>): Promise<T> {
   const sql = postgres(env.DATABASE_URL!, { max: 2, ...sqlOptions }) as unknown as Sql;
   try { return await fn(sql); } finally { await sql.end({ timeout: 5 }); }
 }
-
 
 export async function runRender(env: Env, renderId: string): Promise<void> {
   const renderer = env.RENDERER!;
