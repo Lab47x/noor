@@ -3,12 +3,13 @@
 // answers and picks threads to start; without one, or if its answer can't be read, asks are routed to
 // thread types by keyword (offline mode). Either way the project rules decide what may start.
 import { z } from 'zod';
-import { AGENT_FOR_TYPE, THREAD_TYPES, VIDEO_COMING_SOON, VIDEO_ENABLED, threadTypeComingSoon, type ThreadType } from '../shared/domain';
+import { THREAD_TYPES, VIDEO_COMING_SOON, VIDEO_ENABLED, threadTypeComingSoon, type ThreadType } from '../shared/domain';
 import { asksForRecitation, MUSIC_LABEL, RECITATION_RULE, type RuleSet } from '../shared/rules';
 import type { Sql } from './context';
-import { loadRules, recordLlmCall } from './jobs';
+import { recordLlmCall } from './jobs';
 import type { Provider } from './providers/types';
-import { memoryForPrompt, missingRecitations } from './queries';
+import { loadRules, memoryForPrompt, missingRecitations } from './queries';
+import { createThread, followUp } from './threadLifecycle';
 
 const KEYWORDS: [ThreadType, RegExp][] = [
   ['research', /\b(sources?|verse map|fact[- ]?check|check (the )?(script|narration|lines)|citations?)\b/i],
@@ -73,7 +74,7 @@ export async function reply(sql: Sql, projectId: string, userId: string, text: s
   if (llm) {
     const answer = await askModel(sql, llm, projectId, userId, text, rules);
     if (answer.ok) {
-      const started = await startThreads(sql, projectId, userId, text, rules, project.key, answer.start.map(s => ({ type: s.type, title: s.title, clause: s.title })));
+      const started = await startThreads(sql, projectId, userId, text, project.key, answer.start.map(s => ({ type: s.type, title: s.title, clause: s.title })));
       const extra = [started.passed, ...started.notes].filter(Boolean).join(' ');
       return { body: [answer.reply, extra].filter(Boolean).join('\n\n'), refs: started.refs, created: started.created, mode: 'model' };
     }
@@ -94,7 +95,7 @@ export async function reply(sql: Sql, projectId: string, userId: string, text: s
       refs: [], created: [], mode: 'offline',
     };
   }
-  const started = await startThreads(sql, projectId, userId, text, rules, project.key, picks);
+  const started = await startThreads(sql, projectId, userId, text, project.key, picks);
   const opening = started.created.length
     ? `Started ${started.created.length === 1 ? 'a thread' : `${started.created.length} threads`}. ${started.created.length > 1 ? 'They run in parallel and ' : 'It '}read${started.created.length > 1 ? '' : 's'} the project memory first.`
     : '';
@@ -104,56 +105,29 @@ export async function reply(sql: Sql, projectId: string, userId: string, text: s
 }
 
 /** Starts threads for the picks, or passes the message to an open thread already on that work. Rules decide. */
-async function startThreads(sql: Sql, projectId: string, userId: string, text: string, rules: RuleSet, key: string,
+async function startThreads(sql: Sql, projectId: string, userId: string, text: string, key: string,
   picks: { type: ThreadType; title: string; clause: string }[]) {
   const notes: string[] = [];
   const created: { id: string; ref: string }[] = [];
   const routed: string[] = [];
   for (const { type, title, clause } of picks) {
-    if (threadTypeComingSoon(type)) {
-      notes.push(`${VIDEO_COMING_SOON} So I did not start ${type === 'animation' ? 'an animation' : 'a motion'} thread. The edit gives each still a slow camera move.`);
-      continue;
-    }
-    if (type === 'music' && rules.music !== 'generated') {
-      notes.push(rules.music === 'none'
-        ? 'Music is off for this project, so I did not start a music thread. You can turn it on in the project rules.'
-        : 'This project uses imported music only. Upload a track in the project rules and I will place it.');
-      continue;
-    }
-    if (type === 'research' && !rules.source_review.enabled) {
-      notes.push('Source review is off for this project, so I did not start a research thread.');
-      continue;
-    }
     // A follow-up goes to the open thread already on that work (same kind of work, same scene), not a new one.
     const scene = /\bscenes?\s+(\d+)/i.exec(clause)?.[1];
-    if (scene) {
-      const [open] = await sql<{ id: string; number: number; status: string }[]>`
-        SELECT id, number, status FROM threads
+    if (scene && !threadTypeComingSoon(type)) {
+      const [open] = await sql<{ id: string; number: number }[]>`
+        SELECT id, number FROM threads
         WHERE project_id = ${projectId} AND type = ${type} AND status NOT IN ('resolved', 'failed')
           AND title ~* ${`\\mscenes?\\s+(\\d+\\s+(to|and|-|–)\\s+)?${scene}\\M`}
         ORDER BY updated_at DESC LIMIT 1`;
       if (open) {
-        await sql`
-          INSERT INTO thread_events (thread_id, kind, author_kind, author_user_id, body, data)
-          VALUES (${open.id}, 'handoff', 'user', ${userId}, ${text}, ${sql.json({ from: 'project_chat' } as never)})`;
-        if (['ready_for_review', 'idle'].includes(open.status)) await sql`UPDATE threads SET status = 'queued', wait_reason = '' WHERE id = ${open.id}`;
-        await sql`UPDATE threads SET updated_at = now() WHERE id = ${open.id}`;
+        await followUp(sql, open.id, { body: text, userId, via: 'project_chat' });
         routed.push(`${key}-${open.number}`);
         continue;
       }
     }
-    const [agent] = await sql<{ id: string; model: string; default_budget_usd: number }[]>`
-      SELECT id, model, default_budget_usd::float8 AS default_budget_usd FROM agent_definitions
-      WHERE workspace_id IS NULL AND slug = ${AGENT_FOR_TYPE[type]}`;
-    const [t] = await sql<{ id: string; number: number }[]>`
-      INSERT INTO threads (project_id, type, title, brief, status, agent_id, model, budget_usd, started_by_kind, started_by_user_id)
-      VALUES (${projectId}, ${type}, ${title}, ${text}, 'queued', ${agent?.id ?? null}, ${agent?.model ?? null},
-              ${agent?.default_budget_usd ?? 5}, 'coordinator', ${userId})
-      RETURNING id, number`;
-    await sql`
-      INSERT INTO thread_events (thread_id, kind, author_kind, body)
-      VALUES (${t.id}, 'system', 'system', 'Coordinator started this thread from your message in the project chat.')`;
-    created.push({ id: t.id, ref: `${key}-${t.number}` });
+    const t = await createThread(sql, { projectId, type, title, brief: text, startedBy: { kind: 'coordinator', userId } });
+    if (t.ok) created.push({ id: t.id, ref: t.ref });
+    else notes.push(t.message);
   }
   const passed = routed.length
     ? `${routed.join(' and ')} ${routed.length === 1 ? 'is' : 'are'} already on that, so I passed your message to ${routed.length === 1 ? 'it' : 'them'}.`

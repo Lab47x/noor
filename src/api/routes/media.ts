@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { CAPABILITIES, UUID_RE } from '../../shared/domain';
 import { RECITATION_RULE } from '../../shared/rules';
 import { dbRuleError, fail, json, projectAccess, workspaceAccess, type AppEnv } from '../context';
-import { runJob } from '../jobs';
+import { outcomeStatus, runJob } from '../jobs';
+import { recordingsArrived } from '../threadLifecycle';
 import { providerStatus } from '../providers/registry';
 import { workspaceSettings } from './mediaProviders';
 
@@ -54,11 +55,8 @@ media.post('/lines/:id/recording', async c => {
         VALUES (${assetId}, ${p.workspace_id}, ${p.id}, 'audio_recitation', 'recitation', ${key}, ${f.type}, ${f.size}, ${durationMs},
                 'ar', 'selected', ${line.id}, ${tx.json({ source, file_name: f.name || null } as never)}, ${license},
                 ${credit || `Recorded in Noor by ${user.display_name}`}, ${user.id})`;
-      // A voice thread waiting on recordings can move on once none are missing.
-      await tx`
-        UPDATE threads SET status = 'ready_for_review', wait_reason = ''
-        WHERE project_id = ${p.id} AND type = 'voice' AND status = 'waiting_on_you'
-          AND NOT EXISTS (SELECT 1 FROM missing_recitations(${p.id}))`;
+      // Threads waiting on recordings move on once none are missing.
+      await recordingsArrived(tx, p.id);
     });
   } catch (e) {
     const rule = dbRuleError(e);
@@ -160,8 +158,7 @@ media.post('/jobs', async c => {
       workspaceId: p.workspace_id, projectId: p.id, threadId: b.thread_id, lineId: b.line_id, shotId: b.shot_id,
       capability: b.capability, request: b.request as never, userId: user.id, idempotencyKey: b.idempotency_key,
     });
-    const status = out.status === 'refused' ? 422 : out.status === 'failed' ? 502 : 201;
-    return c.json(out, status);
+    return c.json(out, outcomeStatus(out));
   } catch (e) {
     const rule = dbRuleError(e);
     if (rule) return c.json({ status: 'refused', code: rule.code, message: rule.message }, rule.status);

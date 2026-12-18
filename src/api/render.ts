@@ -2,8 +2,10 @@
 // src/server/render.ts) mixes the sound and draws the picture, and the MP4, the WAV mix and the subtitles are kept
 // in the library as assets. Renders run one at a time, in the background; the renders row shows the progress.
 import postgres from 'postgres';
-import { sqlOptions, type Env, type Sql } from './context';
+import { dbRuleError, sqlOptions, type Env, type Sql } from './context';
+import { readiness } from './queries';
 import { planRender, type RenderPlan } from './renderPlan';
+import { renderFinished } from './threadLifecycle';
 import { buildTimeline } from './timeline';
 
 export interface RendererStatus { ok: boolean; ffmpeg: string | null; version: string | null; encoder: string | null; message: string | null }
@@ -30,11 +32,36 @@ export interface RenderService {
 /** Keeps the MP4, WAV and SRT in the library. A bucket on disk moves the file in; any other reads it. */
 export interface FileStore { putFile?(key: string, file: string, contentType: string): Promise<void> }
 
+export type Blocker = Awaited<ReturnType<typeof readiness>>['blockers'][number];
+export type RequestedRender = { status: 'queued'; id: string } | { status: 'blocked'; id: string | null; blockers: Blocker[]; message: string };
+
+/**
+ * Asks for a render of the project in one language. While a recitation line has no recording the render is blocked
+ * (and the attempt is kept, with its blockers); otherwise it is queued behind any running render.
+ */
+export async function requestRender(sql: Sql, env: Env, o: { projectId: string; language: string; userId: string | null; threadId?: string | null }): Promise<RequestedRender> {
+  const r = await readiness(sql, o.projectId);
+  if (!r.ready) {
+    const [row] = await sql<{ id: string }[]>`
+      INSERT INTO renders (project_id, language, status, blocked_reason, requested_by, thread_id)
+      VALUES (${o.projectId}, ${o.language}, 'blocked', ${sql.json({ blockers: r.blockers } as never)}, ${o.userId}, ${o.threadId ?? null}) RETURNING id`;
+    return { status: 'blocked', id: row.id, blockers: r.blockers, message: 'Render blocked: recitation recordings are missing.' };
+  }
+  try {
+    return { status: 'queued', id: (await startRender(sql, env, o)).id };
+  } catch (e) {
+    // A recording removed between the check and the insert: the database guard still refuses.
+    const rule = dbRuleError(e);
+    if (rule?.code === 'render_blocked') return { status: 'blocked', id: null, blockers: [], message: rule.message };
+    throw e;
+  }
+}
+
 let queue: Promise<unknown> = Promise.resolve();
 const active = new Set<string>();
 
 /** Starts a render (queued behind any running one). Throws the database's render_blocked when recordings are missing. */
-export async function startRender(sql: Sql, env: Env, o: { projectId: string; language: string; userId: string | null; threadId?: string | null }): Promise<{ id: string; status: string }> {
+async function startRender(sql: Sql, env: Env, o: { projectId: string; language: string; userId: string | null; threadId?: string | null }): Promise<{ id: string; status: string }> {
   const [row] = await sql<{ id: string }[]>`
     INSERT INTO renders (project_id, language, status, stage, requested_by, thread_id)
     VALUES (${o.projectId}, ${o.language}, 'queued', ${env.RENDERER ? 'Waiting to start' : ''}, ${o.userId}, ${o.threadId ?? null}) RETURNING id`;
@@ -121,28 +148,17 @@ export async function runRender(env: Env, renderId: string): Promise<void> {
           outputs = ${sql.json({ mp4, wav, srt } as never)}, loudness_lufs = ${result.loudness_lufs}, duration_ms = ${plan.duration_ms},
           encoder = ${result.encoder}
         WHERE id = ${renderId}`;
-      if (r.thread_id) await threadDone(sql, r.thread_id, `Rendered ${Math.round(plan.duration_ms / 1000)} seconds: MP4, WAV mix and subtitles.`, [mp4, wav, ...(srt ? [srt] : [])]);
+      if (r.thread_id) await renderFinished(sql, r.thread_id, { ok: true, body: `Rendered ${Math.round(plan.duration_ms / 1000)} seconds: MP4, WAV mix and subtitles.`, assetIds: [mp4, wav, ...(srt ? [srt] : [])] });
     } catch (e) {
       const msg = (e as Error).message || String(e);
       const blocked = /render_blocked/.test(msg);
       await sql`UPDATE renders SET status = ${blocked ? 'blocked' : 'failed'}, stage = '', error = ${blocked ? 'A recitation line lost its recording during the render.' : msg.slice(0, 2000)}
                 WHERE id = ${renderId}`.catch(() => undefined);
-      if (r.thread_id) await threadDone(sql, r.thread_id, `The render failed: ${msg.slice(0, 400)}`, [], true).catch(() => undefined);
+      if (r.thread_id) await renderFinished(sql, r.thread_id, { ok: false, body: `The render failed: ${msg.slice(0, 400)}`, assetIds: [] }).catch(() => undefined);
     } finally {
       await result?.cleanup().catch(() => undefined);
     }
   });
-}
-
-async function threadDone(sql: Sql, threadId: string, body: string, assetIds: string[], failed = false) {
-  await sql`
-    INSERT INTO thread_events (thread_id, kind, author_kind, author_agent_id, body, data)
-    VALUES (${threadId}, ${assetIds.length ? 'output' : 'message'}, 'agent', (SELECT agent_id FROM threads WHERE id = ${threadId}), ${body},
-            ${sql.json({ asset_ids: assetIds, capability: 'render' } as never)})`;
-  await sql`UPDATE threads SET status = ${failed ? 'failed' : 'ready_for_review'}, progress = ${failed ? 0 : 100},
-              checklist = ${sql.json([{ text: 'Check render readiness', state: 'done' }, { text: 'Render', state: failed ? 'doing' : 'done' }] as never)},
-              wait_reason = ${failed ? body.slice(0, 300) : ''}, updated_at = now()
-            WHERE id = ${threadId}`;
 }
 
 export const isRendering = (id: string) => active.has(id);

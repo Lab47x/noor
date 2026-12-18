@@ -6,15 +6,13 @@ import { z } from 'zod';
 import { UUID_RE } from '../../shared/domain';
 import { CueMixSchema, LevelsPatchSchema, SceneMixSchema, levelsOf } from '../../shared/timeline';
 import { fail, json, projectAccess, type AppEnv, type Ctx } from '../context';
-import type { JobOutcome } from '../jobs';
+import { outcomeStatus } from '../jobs';
 import { makeCueEffect, makeSceneBed } from '../runner';
 import { buildTimeline } from '../timeline';
 import { AUDIO_TYPES, MAX_RECORDING_BYTES } from './media';
 import { editable } from './script';
 
 export const sound = new Hono<AppEnv>();
-
-const outcomeStatus = (o: JobOutcome) => (o.status === 'succeeded' ? 201 : o.status === 'refused' ? 422 : o.status === 'failed' ? 502 : 202);
 
 /** The timeline in one language (the source language by default); with ?scene=N, only that scene. */
 sound.get('/projects/:id/timeline', async c => {

@@ -3,9 +3,8 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { UUID_RE } from '../../shared/domain';
-import { dbRuleError, fail, json, projectAccess, type AppEnv } from '../context';
-import { readiness } from '../queries';
-import { startRender } from '../render';
+import { fail, json, projectAccess, type AppEnv } from '../context';
+import { requestRender } from '../render';
 
 export const renders = new Hono<AppEnv>();
 
@@ -16,21 +15,8 @@ renders.post('/projects/:id/renders', async c => {
   const [proj] = await sql<{ source_language: string; dub_languages: string[] }[]>`SELECT source_language, dub_languages FROM projects WHERE id = ${p.id}`;
   const lang = language || proj.source_language;
   if (lang !== proj.source_language && !proj.dub_languages.includes(lang)) fail(422, `${lang} is not one of this project's languages`);
-  const r = await readiness(sql, p.id);
-  if (!r.ready) {
-    const [row] = await sql`
-      INSERT INTO renders (project_id, language, status, blocked_reason, requested_by)
-      VALUES (${p.id}, ${lang}, 'blocked', ${sql.json({ blockers: r.blockers } as never)}, ${user.id}) RETURNING id`;
-    return c.json({ id: row.id, status: 'blocked', blockers: r.blockers, message: 'Render blocked: recitation recordings are missing.' }, 409);
-  }
-  try {
-    const out = await startRender(sql, c.env, { projectId: p.id, language: lang, userId: user.id });
-    return c.json(out, 201);
-  } catch (e) {
-    const rule = dbRuleError(e);
-    if (rule) return c.json({ status: 'blocked', code: rule.code, message: rule.message }, rule.status);
-    throw e;
-  }
+  const r = await requestRender(sql, c.env, { projectId: p.id, language: lang, userId: user.id });
+  return r.status === 'blocked' ? c.json(r, 409) : c.json(r, 201);
 });
 
 const RENDER_COLUMNS = (sql: AppEnv['Variables']['sql']) => sql`

@@ -3,7 +3,8 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { UUID_RE } from '../../shared/domain';
 import { fail, json, projectAccess, type AppEnv, type Ctx } from '../context';
-import { workspaceMedia } from '../jobs';
+import { outcomeStatus } from '../jobs';
+import { workspaceMedia } from '../queries';
 import { drawShot } from '../runner';
 import { LINE_KINDS, REFERENCE_NEEDED, breakdown, saveDraft, scriptToText } from '../script';
 
@@ -237,5 +238,5 @@ script.post('/shots/:id/draw', async c => {
     SELECT id, number, prompt, description, character_ids FROM shots WHERE id = ${r.id}`;
   const media = await workspaceMedia(sql, r.project.workspace_id);
   const out = await drawShot(sql, c.env, sh, { workspaceId: r.project.workspace_id, projectId: r.project_id, userId: user.id, count: media.candidates });
-  return c.json(out, out.status === 'succeeded' ? 201 : out.status === 'refused' ? 422 : out.status === 'failed' ? 502 : 202);
+  return c.json(out, outcomeStatus(out));
 });
