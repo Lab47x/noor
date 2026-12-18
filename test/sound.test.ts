@@ -2,7 +2,7 @@
 // lines), ambience beds and cue effects made again or imported, choosing between versions, and saved levels.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { layoutScene, type LineIn, type SceneIn, type ShotIn } from '../src/api/timeline';
-import { DEFAULT_LEVELS, TIMING, levelsOf } from '../src/shared/timeline';
+import { DEFAULT_LEVELS, TIMING, WORDS_PER_MINUTE, levelsOf } from '../src/shared/timeline';
 import { api, db, makeEnv, resetDb } from './helpers';
 import { MP3 } from './fakes';
 
@@ -18,7 +18,7 @@ describe('laying out a scene', () => {
     const out = layoutScene(scene, lines, [shot('x', '1.1', ['a', 'b'])], DEFAULT_LEVELS);
     expect(out.lines.map(l => [l.id, l.start_ms, l.estimated])).toEqual([['a', TIMING.leadIn, false], ['b', TIMING.leadIn + 2000 + TIMING.air, true]]);
     const b = out.lines[1];
-    expect(b.duration_ms).toBe(Math.round((12 / 148) * 60000));
+    expect(b.duration_ms).toBe(Math.round((12 / WORDS_PER_MINUTE) * 60000));
     expect(out.duration_ms).toBe(b.start_ms + b.duration_ms + TIMING.air + TIMING.tail);
     expect(out.speech).toEqual(out.lines.map(l => [l.start_ms, l.start_ms + l.duration_ms]));
     expect(out.missing).toMatchObject({ voice: 1, bed: false, images: 1 });

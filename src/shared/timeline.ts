@@ -39,6 +39,11 @@ export function levelsOf(raw: unknown): Levels {
   return out;
 }
 
+// ---- the story clock: how long things take, until a voice, a recording or a sound says otherwise
+
+/** Narration pace when a line has no voice yet; the placeholder voice reads at it too. */
+export const WORDS_PER_MINUTE = 148;
+
 /** Timing rules, in milliseconds. */
 export const TIMING = {
   /** Quiet before the first line of a scene, so the ambience sets the place. */
@@ -57,7 +62,47 @@ export const TIMING = {
   recitationQuiet: 400,
   /** A sound cue after the last line keeps the scene open until it ends, up to this long. */
   maxEffectTail: 10000,
+  /** A sound cue without its effect yet holds this long. */
+  effectFallback: 4000,
+  /** The shortest a spoken line lasts, however few its words. */
+  minSpeech: 800,
+  /** On-screen text stays up this long per word, and at least minReading. */
+  readingPerWord: 350,
+  minReading: 2500,
 } as const;
+
+const wordCount = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
+
+/** How long words take to say at the narration pace. */
+export const speechMs = (text: string) => Math.round((wordCount(text) / WORDS_PER_MINUTE) * 60_000);
+
+/** How long on-screen text stays up to be read. */
+export const readingMs = (text: string) => Math.max(TIMING.minReading, wordCount(text) * TIMING.readingPerWord);
+
+/**
+ * How long a line holds before it has a voice or a recording: a recitation line its fallback, narration and dialogue
+ * their words at the narration pace. Other kinds (sound and music cues, on-screen text) take no speaking time.
+ */
+export function estimateLineMs(kind: string, text: string): number {
+  if (kind === 'recitation') return TIMING.recitationFallback;
+  if (kind === 'narration' || kind === 'dialogue') return Math.max(TIMING.minSpeech, speechMs(text));
+  return 0;
+}
+
+type Size = { width: number; height: number };
+/**
+ * The picture for each aspect ratio: the frame a render writes, and the size images are drawn at (square and 4:5
+ * images are drawn larger than the render and scaled down, which leaves room for the camera move).
+ */
+export const FRAMES: Record<string, { render: Size; draw: Size }> = {
+  '16:9': { render: { width: 1920, height: 1080 }, draw: { width: 1920, height: 1080 } },
+  '9:16': { render: { width: 1080, height: 1920 }, draw: { width: 1080, height: 1920 } },
+  '1:1': { render: { width: 1080, height: 1080 }, draw: { width: 1440, height: 1440 } },
+  '4:5': { render: { width: 1080, height: 1350 }, draw: { width: 1152, height: 1440 } },
+  '21:9': { render: { width: 2520, height: 1080 }, draw: { width: 2520, height: 1080 } },
+};
+/** The frame for a project's aspect ratio (16:9 when it is not one Noor knows). */
+export const frameFor = (aspect: string) => FRAMES[aspect] ?? FRAMES['16:9'];
 
 export const SceneMixSchema = z.object({ ambience_db: z.number().min(-24).max(12).optional() });
 export const CueMixSchema = z.object({ gain_db: z.number().min(-24).max(12).optional(), offset_ms: z.number().int().min(-5000).max(10000).optional() });

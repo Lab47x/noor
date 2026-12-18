@@ -242,7 +242,7 @@ interface ScriptLine {
 }
 interface ScriptData {
   script: { id: string; version: number; title: string; status: string; language: string; logline: string; source_ref: string | null; locked_at: string | null; locked_by: string | null } | null;
-  scenes: { id: string; number: number; title: string; slug: string; summary: string; time_of_day: string | null; target_duration_s: number | null; ambience: string; lines: ScriptLine[] }[];
+  scenes: { id: string; number: number; title: string; slug: string; summary: string; time_of_day: string | null; duration_ms: number | null; ambience: string; lines: ScriptLine[] }[];
   versions: number;
 }
 
@@ -289,7 +289,7 @@ function ScriptTab({ p }: { p: ProjectDetail }) {
           <div className="script t-story-body">
             {data.scenes.map(sc => (
               <section key={sc.id}>
-                <div className="sc"><span className="mono dimmer">{sc.number}</span>{sc.title}<span className="dimmer" style={{ fontWeight: 400, marginLeft: 'auto' }}>{duration(sc.target_duration_s)}</span>
+                <div className="sc"><span className="mono dimmer">{sc.number}</span>{sc.title}<span className="dimmer" style={{ fontWeight: 400, marginLeft: 'auto' }}>{duration(sc.duration_ms == null ? null : sc.duration_ms / 1000)}</span>
                   <button className="btn sm ghost sc-play" aria-label={`Play scene ${sc.number}`} onClick={() => setPlay(sc.number)}><Icon name="play" sm />Play</button></div>
                 <div className="sh">{sc.slug}</div>
                 {sc.summary && <div className="fx">{sc.summary}</div>}
