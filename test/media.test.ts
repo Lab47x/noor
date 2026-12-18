@@ -14,11 +14,11 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'noor-media-'));
 let fake: FakeMedia;
 const sql = db();
 
-function mediaKeys(o: { dir?: string; secret?: Buffer; openai?: string | null } = {}) {
+function mediaKeys(o: { dir?: string; secret?: Buffer; openai?: string | null; openaiReady?: Promise<void> } = {}) {
   const dir = o.dir ?? tmp();
   return new LocalMediaKeys({
     stateDir: dir, secrets: new FileSecretStore(path.join(dir, 'secrets.json'), o.secret ?? randomBytes(32)),
-    openai: () => ({ key: o.openai ?? null, ok: true }),
+    openai: () => ({ key: o.openai ?? null, ok: true }), openaiReady: o.openaiReady,
     baseUrls: { gemini: fake.base, openai: fake.base, elevenlabs: fake.base },
   });
 }
@@ -216,6 +216,20 @@ describe('media providers through the API', () => {
     expect(fake.seen.filter(s => s.path === '/v1beta/interactions')).toHaveLength(shots * 2);
     const events = await sql`SELECT body FROM thread_events WHERE thread_id = ${t.data.id} ORDER BY id`;
     expect(events.map(e => e.body).join('\n')).toMatch(/Run started with Gemini Nano Banana 2\.1\.[\s\S]*Generating two candidates for shot/);
+  });
+
+  it('the first run after launch waits for the stored keys, and names the provider it really uses', async () => {
+    const dir = tmp(), secret = randomBytes(32);
+    await mediaKeys({ dir, secret }).setKey('gemini_key', GEMINI_GOOD);
+    // Launch again: the stored keys load only once Accounts is ready, which here is held back until the run has asked.
+    let release!: () => void;
+    const env = makeEnv({ MEDIA_KEYS: mediaKeys({ dir, secret, openaiReady: new Promise<void>(r => { release = r; }) }) });
+    const t = await api(env, 'POST', `/api/projects/${lhk.id}/threads`, { title: 'Keyframes right after launch', type: 'storyboard' });
+    const running = api(env, 'POST', `/api/threads/${t.data.id}/run`);
+    setTimeout(release, 50);
+    expect((await running).data.status).toBe('ready_for_review');
+    const [first] = await sql`SELECT body FROM thread_events WHERE thread_id = ${t.data.id} AND body LIKE 'Run started%' ORDER BY id LIMIT 1`;
+    expect(first.body).toBe('Run started with Gemini Nano Banana 2.1.');
   });
 
   it('narration uses the picked ElevenLabs voice, with the lines around it and word timings', async () => {

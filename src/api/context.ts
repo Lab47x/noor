@@ -2,6 +2,7 @@ import type { Context, MiddlewareHandler } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { AccountsService } from './accounts';
 import type { MediaKeysService } from './mediaKeys';
+import type { ProviderSource } from './providers/registry';
 import type { RenderService } from './render';
 import postgres from 'postgres';
 import { roleRank, type Role, UUID_RE } from '../shared/domain';
@@ -37,6 +38,11 @@ export interface Env {
   ACCOUNTS?: AccountsService;
   /** Media provider keys (Settings, Media providers). Without it every image, voice and sound is a placeholder. */
   MEDIA_KEYS?: MediaKeysService;
+  /**
+   * Where providers come from. Without it they come from ACCOUNTS and MEDIA_KEYS (providers/registry.ts
+   * keyedProviders); tests set a scripted source instead.
+   */
+  PROVIDERS?: ProviderSource;
   /** Loads the sample workspaces into the database, when the app ships them (first run, src/api/routes/setup.ts). */
   loadSample?: () => Promise<void>;
   /** Renders to MP4, WAV and SRT with FFmpeg on this computer (src/server/render.ts). Without it renders stay queued. */

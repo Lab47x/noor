@@ -1,8 +1,11 @@
-// Local stand-ins for OpenAI (sign-in, models, Responses) and Anthropic (models, messages), so the
+// Local stand-ins for OpenAI (sign-in, models, Responses), Anthropic (models, messages) and the media providers, so the
 // account flows run end to end in tests without the network.
 import http from 'node:http';
 import { createHash } from 'node:crypto';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import type { Capability } from '../src/shared/domain';
+import { NO_MODEL, placeholder, real, type ProviderSource } from '../src/api/providers/registry';
+import type { Provider } from '../src/api/providers/types';
 
 export interface Seen { method: string; path: string; headers: http.IncomingHttpHeaders; body: string }
 
@@ -231,4 +234,17 @@ export async function fakeMedia(): Promise<FakeMedia> {
   fake.base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   fake.close = () => new Promise(r => { server.closeAllConnections(); server.close(() => r()); });
   return fake;
+}
+
+/**
+ * The tests' provider source: each capability answers with the provider given, or the placeholder when none is.
+ * `llm: null` (or leaving it out) runs Noor offline. The other adapter is the desktop backend's keyedProviders.
+ */
+export function scriptedProviders(o: Partial<Record<Capability, Provider | null>> = {}): ProviderSource {
+  return {
+    async pick<C extends Capability>(capability: C) {
+      const p = o[capability];
+      return p ? real(p as Provider<C>) : placeholder(capability, capability === 'llm' ? NO_MODEL : 'Scripted placeholder.');
+    },
+  };
 }

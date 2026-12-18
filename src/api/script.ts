@@ -365,14 +365,14 @@ export async function breakdown(sql: Sql, env: Env, o: {
     const d = parsePlainScript(o.text, { characters: o.characters, fallbackTitle: o.projectName });
     return d;
   };
-  const llm = o.mode === 'layout' ? null : connectedLlm(env);
+  const llm = o.mode === 'layout' ? null : await connectedLlm(env);
   if (!llm) {
     if (o.mode === 'model') throw Object.assign(new Error('No model is connected. Connect one in Settings, Accounts, or break the script by its layout.'), { status: 409, code: 'no_model' });
     return { draft: withShots(layout(), o.characters), via: 'layout' };
   }
   const job = await runJob(sql, env, {
     workspaceId: o.workspaceId, projectId: o.projectId, userId: o.userId, capability: 'llm',
-    request: { system: breakdownPrompt(o), prompt: `The script:\n\n${o.text}`, maxTokens: 32000 },
+    request: { system: breakdownPrompt(o), prompt: `The script:\n\n${o.text}`, maxTokens: 32000, purpose: 'script_breakdown' },
   });
   const draft = job.status === 'succeeded' ? parseModelBreakdown(job.text ?? '') : null;
   if (!draft) {

@@ -1,16 +1,16 @@
 // API tests: the Hono app with the test Postgres and an in-memory media bucket.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { AccountsService } from '../src/api/accounts';
 import { parseModelAnswer } from '../src/api/coordinator';
 import { memoryForPrompt } from '../src/api/queries';
 import type { LlmRequest, Provider } from '../src/api/providers/types';
+import { scriptedProviders } from './fakes';
 import { api, db, makeEnv, resetDb } from './helpers';
 
 /** A connected model that answers from a script, for the coordinator and runner tests. */
-function withModel(answer: (req: LlmRequest) => string | Error) {
+function withModel(answer: (req: LlmRequest) => string | Error, estimateUsd = 0.01) {
   const calls: LlmRequest[] = [];
   const llm: Provider<'llm'> = {
-    id: 'anthropic', capability: 'llm', model: 'claude-opus-5-5', estimate: () => 0.01,
+    id: 'anthropic', capability: 'llm', model: 'claude-opus-5-5', estimate: () => estimateUsd,
     async run(req) {
       calls.push(req);
       const a = answer(req);
@@ -18,8 +18,7 @@ function withModel(answer: (req: LlmRequest) => string | Error) {
       return { status: 'succeeded', costUsd: 0.02, outputs: [{ kind: 'subtitle', role: 'text', mime: 'text/plain', ext: 'txt', body: a }] };
     },
   };
-  const ACCOUNTS = { activeLlm: () => llm } as unknown as AccountsService;
-  return { env: makeEnv({ ACCOUNTS }), calls };
+  return { env: makeEnv({ PROVIDERS: scriptedProviders({ llm }) }), calls };
 }
 
 const env = makeEnv();
@@ -315,6 +314,22 @@ describe('coordinator with a connected model', () => {
     expect(r.data.reply).toMatch(/could not reach the language model \(Claude Code is not signed in/);
   });
 
+  it('counts the coordinator\'s model calls toward the project budget', async () => {
+    const m = withModel(() => '{"reply": "On it.", "start": []}', 0.5);
+    const [{ budget }] = await sql`SELECT budget_usd::float8 AS budget FROM projects WHERE id = ${lhk.id}`;
+    await sql`UPDATE projects SET budget_usd = 0.01 WHERE id = ${lhk.id}`;
+    try {
+      const r = await api(m.env, 'POST', `/api/projects/${lhk.id}/messages`, { body: 'A soundscape for the harbour at dawn' });
+      expect(m.calls).toHaveLength(0);
+      expect(r.data.mode).toBe('offline');
+      expect(r.data.reply).toMatch(/could not reach the language model \(This would take the project past its \$0\.01 budget/);
+      const [job] = await sql`SELECT status FROM jobs WHERE project_id = ${lhk.id} AND request->>'purpose' = 'coordinator' ORDER BY created_at DESC LIMIT 1`;
+      expect(job.status).toBe('refused');
+    } finally {
+      await sql`UPDATE projects SET budget_usd = ${budget} WHERE id = ${lhk.id}`;
+    }
+  });
+
   it('cuts the memory to fit and lists what it left out', async () => {
     const full = await memoryForPrompt(sql, cave.id);
     expect(full).toMatch(/^The project's memory/);
@@ -334,6 +349,10 @@ describe('coordinator with a connected model', () => {
     expect(m.calls[0].system).toMatch(/never generates Quran recitation/);
     // The thread reads the project memory before it writes.
     expect(m.calls[0].system).toMatch(/--- style\.md ---\n# Style\n\n- Painterly 2D animation, warm amber inside the lighthouse/);
+    // The model's text is the thread's message, not an Asset.
+    const [job] = await sql`SELECT output_asset_ids FROM jobs WHERE thread_id = ${created.data.id} AND capability = 'llm'`;
+    expect(job.output_asset_ids).toEqual([]);
+    expect((await sql`SELECT 1 FROM assets WHERE provenance->>'thread_id' = ${created.data.id}`).length).toBe(0);
     const failing = withModel(() => new Error('OpenAI did not accept this API key.'));
     const t2 = await api(failing.env, 'POST', `/api/projects/${lhk.id}/threads`, { title: 'Tighten scene 2', type: 'script' });
     const r2 = await api(failing.env, 'POST', `/api/threads/${t2.data.id}/run`);

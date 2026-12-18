@@ -28,7 +28,8 @@ export interface SpeechRequest { text: string; voiceId?: string; language?: stri
 export interface MusicRequest { prompt: string; durationMs: number }
 /** `loop`: an ambience bed that repeats seamlessly under a scene; otherwise a one-shot effect. */
 export interface SfxRequest { prompt: string; durationMs: number; loop?: boolean }
-export interface LlmRequest { system?: string; prompt: string; maxTokens?: number }
+/** `purpose` names a call made outside a thread on the job row (the coordinator, the script breakdown); providers ignore it. */
+export interface LlmRequest { system?: string; prompt: string; maxTokens?: number; purpose?: string }
 export interface RenderRequest { timeline: unknown; language: string; width: number; height: number }
 
 export interface RequestFor {
