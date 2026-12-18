@@ -30,10 +30,12 @@ export async function postEvent(sql: Query, threadId: string, kind: string, body
   await sql`UPDATE threads SET updated_at = now() WHERE id = ${threadId}`;
 }
 
-async function setState(sql: Query, id: string, o: { status: ThreadStatus; checklist?: Check; progress: number; reason?: string }) {
-  await sql`UPDATE threads SET status = ${o.status}, progress = ${o.progress}, wait_reason = ${o.reason ?? ''},
+/** Writes where a thread landed. With `from`, only while it is still in that status; returns whether it wrote. */
+async function setState(sql: Query, id: string, o: { status: ThreadStatus; checklist?: Check; progress: number; reason?: string; from?: ThreadStatus }) {
+  const r = await sql`UPDATE threads SET status = ${o.status}, progress = ${o.progress}, wait_reason = ${o.reason ?? ''},
               checklist = ${o.checklist ? sql.json(o.checklist as never) : sql`checklist`}, updated_at = now()
-            WHERE id = ${id}`;
+            WHERE id = ${id} ${o.from ? sql`AND status = ${o.from}` : sql``}`;
+  return r.count > 0;
 }
 
 // ---- creation
@@ -235,7 +237,11 @@ export async function runThread(sql: Sql, threadId: string, work: Work): Promise
       reason: `${n} recitation line${n === 1 ? ' needs' : 's need'} a recording: ${refs}.` };
   }
   const progress = out.progress ?? ({ ready_for_review: 100, working: 40, waiting_on_you: 20 } as Record<string, number>)[out.status] ?? 0;
-  await setState(sql, t.id, { status: out.status, checklist: out.checklist, progress, reason: out.reason });
+  // An outside event that moved the thread on while the pass ran (a render that already finished) wins.
+  if (!(await setState(sql, t.id, { status: out.status, checklist: out.checklist, progress, reason: out.reason, from: 'working' }))) {
+    const [now] = await sql<{ status: string }[]>`SELECT status FROM threads WHERE id = ${t.id}`;
+    return { ok: true, status: now.status, outcomes: out.outcomes };
+  }
   return { ok: true, status: out.status, outcomes: out.outcomes };
 }
 
