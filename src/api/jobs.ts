@@ -7,6 +7,7 @@
 // job queue in the desktop backend (submit, poll or wait, copy the file to the library) without changing this contract.
 import { UUID_RE, VIDEO_COMING_SOON, VIDEO_ENABLED, type Capability, type LineKind } from '../shared/domain';
 import { checkJobPolicy, type PolicyResult } from '../shared/rules';
+import { keepAsset } from './assets';
 import type { Env, Sql } from './context';
 import { providerFor } from './providers/registry';
 import type { RequestFor, RunContext } from './providers/types';
@@ -148,21 +149,16 @@ export async function runJob<C extends Capability>(sql: Sql, env: Env, input: Jo
 
   const assetIds: string[] = [];
   for (const out of result.outputs) {
-    const id = crypto.randomUUID();
-    const key = `ws/${input.workspaceId}/${input.projectId ?? 'library'}/${out.kind}/${id}.${out.ext}`;
-    const body = typeof out.body === 'string' ? new TextEncoder().encode(out.body) : out.body;
-    await env.MEDIA.put(key, body, { httpMetadata: { contentType: out.mime } });
-    const provenance = {
-      provider: provider.id, model_id: provider.model, prompt: promptOf(input.request).slice(0, 4000),
-      job_id: job.id, thread_id: input.threadId ?? null, cost_usd: result.costUsd / result.outputs.length, ...out.meta,
-    };
-    await sql`
-      INSERT INTO assets (id, workspace_id, project_id, kind, role, r2_key, mime_type, bytes, duration_ms, width, height,
-                          status, line_id, shot_id, character_id, scene_id, provenance, license, created_by)
-      VALUES (${id}, ${input.workspaceId}, ${input.projectId}, ${out.kind}, ${out.role}, ${key}, ${out.mime}, ${body.byteLength},
-              ${out.durationMs ?? null}, ${out.width ?? null}, ${out.height ?? null}, 'candidate',
-              ${input.lineId ?? null}, ${input.shotId ?? null}, ${input.characterId ?? null}, ${input.sceneId ?? null}, ${sql.json(provenance as never)},
-              'generated', ${input.userId ?? null})`;
+    const { id } = await keepAsset(sql, env.MEDIA, {
+      workspaceId: input.workspaceId, projectId: input.projectId, kind: out.kind, role: out.role, mime: out.mime, ext: out.ext,
+      body: out.body, durationMs: out.durationMs, width: out.width, height: out.height,
+      owner: { lineId: input.lineId, shotId: input.shotId, characterId: input.characterId, sceneId: input.sceneId },
+      provenance: {
+        provider: provider.id, model_id: provider.model, prompt: promptOf(input.request).slice(0, 4000),
+        job_id: job.id, thread_id: input.threadId ?? null, cost_usd: result.costUsd / result.outputs.length, ...out.meta,
+      },
+      license: 'generated', createdBy: input.userId, status: 'candidate',
+    });
     assetIds.push(id);
   }
   await sql`

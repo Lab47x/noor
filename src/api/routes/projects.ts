@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { PROJECT_STATUSES, THREAD_TYPES, UUID_RE } from '../../shared/domain';
 import { RuleOverridesSchema, RuleSetSchema, effectiveRules } from '../../shared/rules';
+import { playingAsset, selectAsset } from '../assets';
 import { fail, json, projectAccess, type AppEnv } from '../context';
 import { reply } from '../coordinator';
 import { connectedLlm } from '../providers/registry';
@@ -119,10 +120,9 @@ projects.get('/projects/:id/script', async c => {
         'source_ref', l.source_ref,
         'recording', (SELECT json_build_object('id', a.id, 'license', a.license, 'credit', a.license_credit,
                                                'duration_ms', a.duration_ms, 'source', a.provenance->>'source', 'created_at', a.created_at)
-                      FROM assets a WHERE a.line_id = l.id AND a.kind = 'audio_recitation' AND a.status = 'selected'),
+                      FROM (${playingAsset(sql, { owner: 'line_id', id: sql`l.id`, kind: 'audio_recitation' })}) a),
         'voice', (SELECT json_build_object('id', a.id, 'duration_ms', a.duration_ms, 'stub', (a.provenance->>'stub')::boolean)
-                  FROM assets a WHERE a.line_id = l.id AND a.kind = 'audio_voice' AND a.status <> 'rejected'
-                  ORDER BY a.created_at DESC LIMIT 1)
+                  FROM (${playingAsset(sql, { owner: 'line_id', id: sql`l.id`, kind: 'audio_voice', language: script.language })}) a)
       ) ORDER BY l.ord) FROM lines l WHERE l.scene_id = sc.id), '[]') AS lines
     FROM scenes sc WHERE sc.script_id = ${script.id} ORDER BY sc.number`;
   return c.json({ script, scenes, versions });
@@ -140,6 +140,7 @@ projects.get('/projects/:id/storyboard', async c => {
                        FROM characters ch WHERE ch.id = ANY (sh.character_ids)),
         'candidates', (SELECT coalesce(json_agg(json_build_object('id', a.id, 'status', a.status) ORDER BY a.created_at), '[]')
                        FROM assets a WHERE a.shot_id = sh.id AND a.kind = 'image' AND a.status <> 'rejected'),
+        'playing', (SELECT a.id FROM (${playingAsset(sql, { owner: 'shot_id', id: sql`sh.id`, kind: 'image' })}) a),
         'needs_recording', EXISTS (SELECT 1 FROM missing_recitations(${p.id}) m WHERE m.line_id = ANY (sh.line_ids))
       ) ORDER BY string_to_array(sh.number, '.')::int[]) FROM shots sh WHERE sh.scene_id = sc.id), '[]') AS shots
     FROM current_scripts cs JOIN scenes sc ON sc.script_id = cs.id
@@ -157,8 +158,7 @@ projects.post('/shots/:id/keyframe', async c => {
   const [a] = await sql`SELECT 1 FROM assets WHERE id = ${asset_id} AND shot_id = ${id} AND kind = 'image'`;
   if (!a) fail(422, 'That image is not a candidate for this shot');
   await sql.begin(async tx => {
-    await tx`UPDATE assets SET status = 'candidate' WHERE shot_id = ${id} AND kind = 'image' AND status = 'selected'`;
-    await tx`UPDATE assets SET status = 'selected' WHERE id = ${asset_id}`;
+    await selectAsset(tx, asset_id);
     await tx`UPDATE shots SET keyframe_asset_id = ${asset_id}, status = 'approved' WHERE id = ${id}`;
   });
   return c.json({ ok: true });

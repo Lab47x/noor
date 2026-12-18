@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { CAPABILITIES, UUID_RE } from '../../shared/domain';
 import { RECITATION_RULE } from '../../shared/rules';
+import { keepAsset } from '../assets';
 import { dbRuleError, fail, json, projectAccess, workspaceAccess, type AppEnv } from '../context';
 import { outcomeStatus, runJob } from '../jobs';
 import { recordingsArrived } from '../threadLifecycle';
@@ -41,22 +42,19 @@ media.post('/lines/:id/recording', async c => {
   if (source !== 'recorded' && source !== 'imported') fail(422, 'source must be recorded or imported');
   if (source === 'imported' && !credit) fail(422, 'Imported recordings need a credit line (reciter and licence).');
 
-  const assetId = crypto.randomUUID();
-  const ext = (f.type.split('/')[1] || 'webm').split(';')[0].replace('x-', '').replace('mpeg', 'mp3');
-  const key = `ws/${p.workspace_id}/${p.id}/audio_recitation/${assetId}.${ext}`;
-  await c.env.MEDIA.put(key, await f.arrayBuffer(), { httpMetadata: { contentType: f.type } });
   const license = source === 'imported' ? 'licensed_import' : 'user_recording';
+  const body = new Uint8Array(await f.arrayBuffer());
+  let assetId: string;
   try {
-    await sql.begin(async tx => {
-      await tx`UPDATE assets SET status = 'candidate' WHERE line_id = ${line.id} AND kind = 'audio_recitation' AND status = 'selected'`;
-      await tx`
-        INSERT INTO assets (id, workspace_id, project_id, kind, role, r2_key, mime_type, bytes, duration_ms, language, status,
-                            line_id, provenance, license, license_credit, created_by)
-        VALUES (${assetId}, ${p.workspace_id}, ${p.id}, 'audio_recitation', 'recitation', ${key}, ${f.type}, ${f.size}, ${durationMs},
-                'ar', 'selected', ${line.id}, ${tx.json({ source, file_name: f.name || null } as never)}, ${license},
-                ${credit || `Recorded in Noor by ${user.display_name}`}, ${user.id})`;
+    assetId = await sql.begin(async tx => {
+      const kept = await keepAsset(tx, c.env.MEDIA, {
+        workspaceId: p.workspace_id, projectId: p.id, kind: 'audio_recitation', role: 'recitation', mime: f.type, body,
+        durationMs, language: 'ar', owner: { lineId: line.id }, provenance: { source, file_name: f.name || null },
+        license, credit: credit || `Recorded in Noor by ${user.display_name}`, createdBy: user.id, status: 'selected',
+      });
       // Threads waiting on recordings move on once none are missing.
       await recordingsArrived(tx, p.id);
+      return kept.id;
     });
   } catch (e) {
     const rule = dbRuleError(e);
@@ -82,14 +80,11 @@ media.post('/projects/:id/music', async c => {
   if (!credit) fail(422, 'Imported music needs a credit line (artist and licence).');
   const [{ music }] = await sql<{ music: string }[]>`SELECT rules->>'music' AS music FROM project_effective_rules WHERE project_id = ${p.id}`;
   if (music === 'none') fail(409, 'Music is set to None for this project. Change the music setting first.', 'music_not_enabled');
-  const assetId = crypto.randomUUID();
-  const ext = (f.type.split('/')[1] || 'mp3').split(';')[0].replace('x-', '').replace('mpeg', 'mp3');
-  const key = `ws/${p.workspace_id}/${p.id}/audio_music/${assetId}.${ext}`;
-  await c.env.MEDIA.put(key, await f.arrayBuffer(), { httpMetadata: { contentType: f.type } });
-  await sql`
-    INSERT INTO assets (id, workspace_id, project_id, kind, role, r2_key, mime_type, bytes, duration_ms, status, provenance, license, license_credit, created_by)
-    VALUES (${assetId}, ${p.workspace_id}, ${p.id}, 'audio_music', 'music', ${key}, ${f.type}, ${f.size}, ${durationMs}, 'selected',
-            ${sql.json({ source: 'imported', file_name: f.name || null } as never)}, 'licensed_import', ${credit}, ${user.id})`;
+  const { id: assetId } = await keepAsset(sql, c.env.MEDIA, {
+    workspaceId: p.workspace_id, projectId: p.id, kind: 'audio_music', role: 'music', mime: f.type, body: new Uint8Array(await f.arrayBuffer()),
+    durationMs, provenance: { source: 'imported', file_name: f.name || null }, license: 'licensed_import', credit, createdBy: user.id,
+    status: 'selected',
+  });
   return c.json({ id: assetId }, 201);
 });
 

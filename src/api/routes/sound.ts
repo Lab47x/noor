@@ -5,6 +5,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { UUID_RE } from '../../shared/domain';
 import { CueMixSchema, LevelsPatchSchema, SceneMixSchema, levelsOf } from '../../shared/timeline';
+import { keepAsset, selectAsset, setAside } from '../assets';
 import { fail, json, projectAccess, type AppEnv, type Ctx } from '../context';
 import { outcomeStatus } from '../jobs';
 import { makeCueEffect, makeSceneBed } from '../runner';
@@ -81,7 +82,7 @@ sound.post('/scenes/:id/sound/generate', async c => {
   const sql = c.get('sql'), user = c.get('user');
   const sc = await sceneForSound(c, r.id);
   const out = await makeSceneBed(sql, c.env, sc, { workspaceId: r.project.workspace_id, projectId: r.project_id, userId: user.id });
-  if (out.status === 'succeeded') await useSound(c, out.assetIds[0], { sceneId: r.id });
+  if (out.status === 'succeeded') await selectAsset(sql, out.assetIds[0]);
   return c.json(out, outcomeStatus(out));
 });
 
@@ -92,19 +93,11 @@ sound.post('/lines/:id/sound/generate', async c => {
   const sql = c.get('sql'), user = c.get('user');
   const sc = await sceneForSound(c, r.line.scene_id);
   const out = await makeCueEffect(sql, c.env, { id: r.id, text: r.line.text }, sc, { workspaceId: r.project.workspace_id, projectId: r.project_id, userId: user.id });
-  if (out.status === 'succeeded') await useSound(c, out.assetIds[0], { lineId: r.id });
+  if (out.status === 'succeeded') await selectAsset(sql, out.assetIds[0]);
   return c.json(out, outcomeStatus(out));
 });
 
 /** Makes one sound the one that plays for its scene (bed) or cue (effect). */
-async function useSound(c: Ctx, assetId: string, to: { sceneId?: string; lineId?: string }) {
-  await c.get('sql').begin(async tx => {
-    if (to.sceneId) await tx`UPDATE assets SET status = 'candidate' WHERE scene_id = ${to.sceneId} AND kind = 'audio_sfx' AND status = 'selected'`;
-    if (to.lineId) await tx`UPDATE assets SET status = 'candidate' WHERE line_id = ${to.lineId} AND kind = 'audio_sfx' AND status = 'selected'`;
-    await tx`UPDATE assets SET status = 'selected' WHERE id = ${assetId}`;
-  });
-}
-
 /** Reads an uploaded sound: your own recording, or a file you have the right to use (with its credit). */
 async function readUpload(c: Ctx) {
   const form = await c.req.formData().catch(() => null);
@@ -125,20 +118,11 @@ async function readUpload(c: Ctx) {
 async function storeSound(c: Ctx, o: { workspaceId: string; projectId: string; role: 'ambience' | 'effect'; sceneId?: string; lineId?: string }) {
   const { f, source, credit, durationMs } = await readUpload(c);
   const sql = c.get('sql'), user = c.get('user');
-  const id = crypto.randomUUID();
-  const ext = (f.type.split('/')[1] || 'wav').split(';')[0].replace('x-', '').replace('mpeg', 'mp3').replace('wave', 'wav');
-  const key = `ws/${o.workspaceId}/${o.projectId}/audio_sfx/${id}.${ext}`;
-  await c.env.MEDIA.put(key, await f.arrayBuffer(), { httpMetadata: { contentType: f.type } });
   const license = source === 'imported' ? 'licensed_import' : 'user_recording';
-  await sql.begin(async tx => {
-    if (o.sceneId) await tx`UPDATE assets SET status = 'candidate' WHERE scene_id = ${o.sceneId} AND kind = 'audio_sfx' AND status = 'selected'`;
-    if (o.lineId) await tx`UPDATE assets SET status = 'candidate' WHERE line_id = ${o.lineId} AND kind = 'audio_sfx' AND status = 'selected'`;
-    await tx`
-      INSERT INTO assets (id, workspace_id, project_id, kind, role, r2_key, mime_type, bytes, duration_ms, status, scene_id, line_id,
-                          provenance, license, license_credit, created_by)
-      VALUES (${id}, ${o.workspaceId}, ${o.projectId}, 'audio_sfx', ${o.role}, ${key}, ${f.type}, ${f.size}, ${durationMs}, 'selected',
-              ${o.sceneId ?? null}, ${o.lineId ?? null}, ${tx.json({ source, file_name: f.name || null, loop: o.role === 'ambience' } as never)},
-              ${license}, ${credit || `Recorded by ${user.display_name}`}, ${user.id})`;
+  const { id } = await keepAsset(sql, c.env.MEDIA, {
+    workspaceId: o.workspaceId, projectId: o.projectId, kind: 'audio_sfx', role: o.role, mime: f.type, body: new Uint8Array(await f.arrayBuffer()),
+    durationMs, owner: { sceneId: o.sceneId, lineId: o.lineId }, provenance: { source, file_name: f.name || null, loop: o.role === 'ambience' },
+    license, credit: credit || `Recorded by ${user.display_name}`, createdBy: user.id, status: 'selected',
   });
   return { id, license };
 }
@@ -182,7 +166,7 @@ sound.post('/assets/:id/use', async c => {
     SELECT project_id, kind, scene_id, line_id FROM assets WHERE id = ${id}`;
   if (!a || a.kind !== 'audio_sfx' || !a.project_id || (!a.scene_id && !a.line_id)) fail(404, 'Sound not found');
   await projectAccess(c, a.project_id!, 'editor');
-  await useSound(c, id, a.scene_id ? { sceneId: a.scene_id } : { lineId: a.line_id! });
+  await selectAsset(sql, id);
   return c.json({ ok: true });
 });
 
@@ -194,6 +178,6 @@ sound.post('/assets/:id/set-aside', async c => {
   const [a] = await sql<{ project_id: string | null; kind: string }[]>`SELECT project_id, kind FROM assets WHERE id = ${id}`;
   if (!a || a.kind !== 'audio_sfx' || !a.project_id) fail(404, 'Sound not found');
   await projectAccess(c, a.project_id!, 'editor');
-  await sql`UPDATE assets SET status = 'rejected' WHERE id = ${id}`;
+  await setAside(sql, id);
   return c.json({ ok: true });
 });

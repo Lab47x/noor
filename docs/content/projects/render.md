@@ -65,7 +65,7 @@ The sound is mixed so speech always sits on top: ambience and music dip under na
 
 A few things to know:
 
-- Each shot uses its picked keyframe. A shot with candidates but no pick uses its first candidate, and a shot with no picture yet holds a dark frame.
+- Each shot uses its picked keyframe. A shot with candidates but no pick uses its newest candidate, and a shot with no picture yet holds a dark frame.
 - On-screen text appears in the subtitles. It isn't drawn onto the picture yet.
 - Video is encoded by your computer's own encoder: VideoToolbox on a Mac, Media Foundation on Windows. Everything needed to render ships with Noor, so there's nothing else to install.
 

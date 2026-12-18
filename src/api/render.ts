@@ -2,6 +2,7 @@
 // src/server/render.ts) mixes the sound and draws the picture, and the MP4, the WAV mix and the subtitles are kept
 // in the library as assets. Renders run one at a time, in the background; the renders row shows the progress.
 import postgres from 'postgres';
+import { extFor, keepAsset } from './assets';
 import { dbRuleError, sqlOptions, type Env, type Sql } from './context';
 import { readiness } from './queries';
 import { planRender, type RenderPlan } from './renderPlan';
@@ -28,9 +29,6 @@ export interface RenderService {
   status(): Promise<RendererStatus>;
   render(job: RenderJob): Promise<RenderResult>;
 }
-
-/** Keeps the MP4, WAV and SRT in the library. A bucket on disk moves the file in; any other reads it. */
-export interface FileStore { putFile?(key: string, file: string, contentType: string): Promise<void> }
 
 export type Blocker = Awaited<ReturnType<typeof readiness>>['blockers'][number];
 export type RequestedRender = { status: 'queued'; id: string } | { status: 'blocked'; id: string | null; blockers: Blocker[]; message: string };
@@ -85,8 +83,6 @@ async function withSql<T>(env: Env, fn: (sql: Sql) => Promise<T>): Promise<T> {
   try { return await fn(sql); } finally { await sql.end({ timeout: 5 }); }
 }
 
-const EXT: Record<string, string> = { 'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
-
 export async function runRender(env: Env, renderId: string): Promise<void> {
   const renderer = env.RENDERER!;
   await withSql(env, async sql => {
@@ -120,24 +116,19 @@ export async function runRender(env: Env, renderId: string): Promise<void> {
           if (local) return { path: local };
           const obj = await env.MEDIA.get(a.r2_key);
           if (!obj) return null;
-          return { bytes: new Uint8Array(await new Response(obj.body).arrayBuffer()), ext: EXT[a.mime_type ?? ''] ?? a.r2_key.split('.').pop() ?? 'bin' };
+          return { bytes: new Uint8Array(await new Response(obj.body).arrayBuffer()), ext: a.r2_key.match(/\.([a-z0-9]+)$/i)?.[1] ?? extFor(a.mime_type ?? '') };
         },
       });
       progress(99, 'Saving to the library', true);
+      const done = result;
       const store = async (kind: 'render' | 'subtitle', role: string, file: string, mime: string, ext: string) => {
-        const id = crypto.randomUUID();
-        const key = `ws/${p.workspace_id}/${r.project_id}/${kind}/${id}.${ext}`;
-        const fs = await import('node:fs/promises');
-        const stat = await fs.stat(file);
-        const putFile = (env.MEDIA as FileStore).putFile;
-        if (putFile) await putFile.call(env.MEDIA, key, file, mime);
-        else await env.MEDIA.put(key, new Uint8Array(await fs.readFile(file)), { httpMetadata: { contentType: mime } });
-        await sql`
-          INSERT INTO assets (id, workspace_id, project_id, kind, role, r2_key, mime_type, bytes, duration_ms, width, height, language, status, provenance, license, created_by)
-          VALUES (${id}, ${p.workspace_id}, ${r.project_id}, ${kind}, ${role}, ${key}, ${mime}, ${stat.size}, ${plan.duration_ms},
-                  ${kind === 'render' && role === 'render' ? plan.width : null}, ${kind === 'render' && role === 'render' ? plan.height : null},
-                  ${r.language}, 'selected', ${sql.json({ render_id: renderId, encoder: result!.encoder, loudness_lufs: result!.loudness_lufs } as never)},
-                  'generated', ${r.requested_by})`;
+        const frame = kind === 'render' && role === 'render';
+        const { id } = await keepAsset(sql, env.MEDIA, {
+          workspaceId: p.workspace_id, projectId: r.project_id, kind, role, mime, ext, body: { file },
+          durationMs: plan.duration_ms, width: frame ? plan.width : null, height: frame ? plan.height : null, language: r.language,
+          provenance: { render_id: renderId, encoder: done.encoder, loudness_lufs: done.loudness_lufs },
+          license: 'generated', createdBy: r.requested_by, status: 'selected',
+        });
         return id;
       };
       const mp4 = await store('render', 'render', result.mp4, 'video/mp4', 'mp4');

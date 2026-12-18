@@ -351,7 +351,7 @@ function Line({ l, canEdit, onRec }: { l: ScriptLine; canEdit: boolean; onRec: (
 
 interface Shot {
   id: string; number: string; description: string; prompt: string; camera: { move?: string; size?: string }; duration_ms: number | null; status: string;
-  keyframe_asset_id: string | null; characters: { name: string; depiction: Depiction }[]; candidates: { id: string; status: string }[]; needs_recording: boolean;
+  keyframe_asset_id: string | null; characters: { name: string; depiction: Depiction }[]; candidates: { id: string; status: string }[]; playing: string | null; needs_recording: boolean;
 }
 
 const SHOT_STATE: Record<string, [string, string]> = { planned: ['queued', 'Planned'], keyframe: ['review', 'Pick a keyframe'], approved: ['done', 'Approved'], animating: ['working', 'Animating'], done: ['done', 'Done'] };
@@ -385,7 +385,7 @@ function StoryboardTab({ p }: { p: ProjectDetail }) {
             <div className="shots">
               {sc.shots.map(sh => {
                 const [st, label] = SHOT_STATE[sh.status] || SHOT_STATE.planned;
-                const art = sh.keyframe_asset_id || (sh.candidates[0]?.id ?? null);
+                const art = sh.keyframe_asset_id || sh.playing;
                 return (
                   <button className="shot" key={sh.id} data-nav="" onClick={() => setOpen(sh.id)} aria-label={`Shot ${sh.number}`}>
                     <div className="art">{art ? <img src={mediaUrl(art)} alt="" loading="lazy" /> : <div className="missing"><Icon name="image" sm />No keyframe yet</div>}
