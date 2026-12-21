@@ -343,7 +343,7 @@ function breakdownPrompt(o: { characters: string[]; rules: RuleSet; projectName:
     `You break a creator's script into scenes for "${o.projectName}" in Noor, an app that turns a script into still images with narration and scene sound (no video).`,
     'Keep the creator\'s words exactly: copy every narration and dialogue line as written, in order. Do not add, drop, shorten or rewrite lines. Split a long paragraph into lines at sentence ends, about one to three sentences each.',
     'Line kinds: narration, dialogue (with speaker), recitation, sfx_cue (a spot sound at that moment: a cup set down, footsteps, a door bell), music_cue, on_screen_text.',
-    'Mark scripture or Quran recited aloud as kind "recitation", with the reference in source_ref (for example "18:25") and the words the creator wrote for it, if any, in text.',
+    'Mark scripture or Quran recited aloud as kind "recitation", with the reference in source_ref (for example "18:25"). Put in text only the words the creator wrote for it, if any; never write verse text yourself.',
     o.rules.narration_only ? 'This project is narration only: nobody speaks on screen, so voiced words are narration lines.' : '',
     rulesForPrompt(o.rules),
     'For each scene give: title, slug (for example "INT. CORNER CAFÉ - MORNING"), a one sentence summary, time_of_day, and ambience: the background sound of the place for the whole scene, described for a sound designer (for a coffee shop: murmured conversation, espresso machine, cups on saucers, footsteps on tiles; no music).',

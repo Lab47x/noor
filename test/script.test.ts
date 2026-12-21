@@ -199,6 +199,8 @@ describe('importing a script', () => {
     expect(r.status).toBe(201);
     expect(r.data).toMatchObject({ version: 2, scenes: 1, lines: 3, shots: 2, via: 'model', model: 'claude-opus-5-5' });
     expect(calls[0].system).toMatch(/Keep the creator's words exactly/);
+    // A verse from the model's memory would be saved as the creator's script, and could be voiced.
+    expect(calls[0].system).toMatch(/never write verse text yourself/);
     const sb = await storyboard();
     expect(sb.data).toHaveLength(1);
     expect(sb.data[0].shots.map((s: any) => s.number)).toEqual(['1.1', '1.2']);
