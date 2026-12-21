@@ -40,7 +40,7 @@ export const nav = [
       ['sound/narration', 'Narration'],
       ['sound/ambience-and-effects', 'Ambience and sound effects'],
       ['sound/music', 'Music'],
-      ['sound/recitation', 'Recitation recordings'],
+      ['sound/recitation', 'Recitation'],
     ],
   },
   {

@@ -15,7 +15,7 @@ Under each picture you'll see its project, its shot, and whether it's a candidat
 
 ## Audio
 
-Voices, ambience, effects, music and recitation recordings.
+Voices, ambience, effects, music and recitation.
 
 ![The Audio page, with recordings and generated sound.](/docs/img/media-audio.webp)
 
@@ -25,7 +25,7 @@ Each item has a player, its length and its project, and shows where it came from
 - **recorded** in Noor by a person,
 - **imported** by a person, with the credit.
 
-Recitation is only ever recorded or imported. It never appears as generated.
+Each recitation says whether it was recorded or imported, or names the model that voiced it.
 
 ## Video generation {soon}
 

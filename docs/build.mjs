@@ -103,7 +103,7 @@ let manifest = {};
 const loadManifest = () => { manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/img/manifest.json'), 'utf8')); };
 const CALLOUT = {
   NOTE: ['note', 'info', 'Note'], TIP: ['tip', 'lightbulb', 'Tip'], WARNING: ['warning', 'triangle-alert', 'Important'],
-  RULE: ['rule', 'lock', 'Platform rule'], SOON: ['soon', 'clock', 'Coming soon'],
+  RULE: ['rule', 'lock', 'Rule'], SOON: ['soon', 'clock', 'Coming soon'],
 };
 
 function makeMarked(page) {

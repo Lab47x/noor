@@ -26,10 +26,10 @@ Agents look like rounded squares with two letters, such as **Sw** for the Screen
 | Agent | What it does |
 | --- | --- |
 | **Coordinator** | Talks with you in the project chat, opens threads, routes follow-ups and keeps project memory. |
-| **Researcher** | Runs only when a project turns on source review. Checks every line, prompt and caption against the approved sources, and asks you about anything it's unsure of. |
+| **Researcher** | Checks every line, prompt and caption against the approved sources, and asks you about anything it's unsure of. |
 | **Screenwriter** | Writes the script: scenes and lines, from your brief, the sources and the project instructions. Also does revisions. |
 | **Casting director** | Makes character sheets, location references and style frames, always following each character's depiction. |
-| **Voice director** | Voices narration and dialogue, times each line, and checks that every recitation line has a recording. |
+| **Voice director** | Voices narration and dialogue, and times each line. Voices recitation too, or asks for recordings where the project takes recordings only. |
 | **Storyboard artist** | Breaks each scene into shots and draws keyframe candidates using the style and character references. |
 | **Continuity reviewer** | Checks keyframes against the depiction rules, the style and the continuity notes. After two failed tries, it asks you. |
 | **Sound designer** | Builds the ambience and spot effects to match the script and the timing. |
@@ -40,7 +40,7 @@ Agents look like rounded squares with two letters, such as **Sw** for the Screen
 
 ## Every agent follows the same rules
 
-No agent can step around your project's rules. Every agent's work passes through the same checks: the project's preset and overrides, each character's depiction, the budgets, and the fixed rule that AI never generates recitation.
+Agents follow the rules you set: the project's preset and overrides, and each character's depiction. Noor checks every AI job against the project's settings and budgets before it runs, whichever agent asked for it. See [Rules and presets](/docs/workspace/rules/).
 
 ## Placeholder media
 

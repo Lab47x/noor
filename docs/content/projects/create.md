@@ -35,7 +35,7 @@ Choose **Create project**. Noor opens the project's Overview with the coordinato
 :::
 
 > [!NOTE] Rules come from the preset
-> Depiction, music, source review and approval gates come from the preset you picked. You can change any of them for this project later, on its **Rules** tab, without changing the preset. See [Rule settings](/docs/reference/rule-settings/).
+> Your written rules and settings such as music, recitation, source review and approval gates come from the preset you picked. You can change any of them for this project later, on its **Rules** tab, without changing the preset. See [Rule settings](/docs/reference/rule-settings/).
 
 ## The Overview tab
 
@@ -47,7 +47,7 @@ From top to bottom it shows:
 
 - **The title and description,** with the name in the source language if the project has one.
 - **Details:** the project's stage (Planning, Scripting, Storyboarding, Production, Assembly or Delivered), mode, length, aspect ratio, languages, rule preset and overrides, music setting, visual style, lead and spend against budget. Click the preset to open the project's rules.
-- **Before the render:** anything that stops the project from rendering, such as recitation lines with no recording, and warnings such as an unlocked script or shots that aren't approved yet. You can record or upload a missing recording right here.
+- **Before the render:** anything that stops the project from rendering, such as a missing recording in a project that takes recordings only for recitation, and warnings such as an unlocked script or shots that aren't approved yet. You can record or upload a missing recording right here.
 - **Instructions for every thread:** standing instructions that every agent in this project follows.
 - **Threads:** up to ten open threads. Choose **All threads** for the rest.
 - **Cast:** the characters in this project, how each may be shown, and their reference tokens.

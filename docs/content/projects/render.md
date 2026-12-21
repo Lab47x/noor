@@ -7,13 +7,13 @@ description: Rendering turns the approved pictures, narration, scene sound and r
 
 The **Render** button sits at the top right of a project's Overview, Script and Storyboard tabs. Noor checks the project before it renders. Look at **Before the render** on the project's Overview to see what's left:
 
-- **Blockers** stop the render. Today there's one kind: a recitation line with no recording.
+- **Blockers** stop the render. Today there's one kind: a recitation line with no recording, in a project whose rules take recordings only.
 - **Warnings** don't stop it, but you'll usually want to fix them first, for example a script that isn't locked yet, or shots without an approved keyframe.
 
-![The Before the render section, listing two recitation lines that need a recording.](/docs/img/project-overview.webp "While any recitation line has no recording, the button reads Render blocked.")
+![The Before the render section, listing two recitation lines that need a recording.](/docs/img/project-overview.webp "This project takes recordings only, so the button reads Render blocked while any recitation line has none.")
 
-> [!RULE] A missing recitation recording blocks the render
-> AI never generates recitation, so Noor can't fill a missing one in. While any recitation line in the working script has no recording, the button reads **Render blocked**. Click it to go to the Script tab and record or upload the missing lines. See [Recitation recordings](/docs/sound/recitation/).
+> [!NOTE] When a missing recording blocks the render
+> If the project's **Recitation** rule is **Recordings only**, the button reads **Render blocked** while any recitation line in the working script has no recording. Click it to go to the Script tab and record or upload the missing lines. In other projects a line without sound is only a warning, and plays as a pause. See [Recitation](/docs/sound/recitation/).
 
 ## Render
 
@@ -61,7 +61,7 @@ Noor also keeps every render in its library under `Documents/Noor/media`, so you
 | 4:5 | 1080 × 1350 |
 | 21:9 | 2520 × 1080 |
 
-The sound is mixed so speech always sits on top: ambience and music dip under narration and dialogue and go silent during a recitation, and the whole mix is levelled to −14 LUFS, a standard loudness for online video. The levels come from [Play a scene and set its sound](/docs/sound/ambience-and-effects/#play-a-scene-and-set-its-sound).
+The sound is mixed so speech always sits on top: ambience and music dip under every voice, or go silent during recitation if your rules say so, and the whole mix is levelled to −14 LUFS, a standard loudness for online video. The levels come from [Play a scene and set its sound](/docs/sound/ambience-and-effects/#play-a-scene-and-set-its-sound).
 
 A few things to know:
 

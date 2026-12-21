@@ -39,7 +39,7 @@ const SHOTS = [
   { name: 'shot-candidates', url: `${AN}/p/CAVE/storyboard`, wait: '.shot img', act: async p => { await p.locator('.shot', { hasText: '3.2' }).first().click(); await p.locator('[role=dialog] img').first().waitFor(); }, crop: '[role=dialog]' },
   { name: 'memory', main: true, url: `${AN}/p/CAVE/memory`, wait: '.mem-r article' },
   { name: 'project-rules', main: true, url: `${AN}/p/CAVE/rules`, wait: '.setbox' },
-  { name: 'workspace-rules', main: true, url: `${AN}/rules`, wait: '.preset' },
+  { name: 'workspace-rules', main: true, url: `${AN}/rules`, wait: '.ruleset fieldset' },
   { name: 'characters', main: true, url: `${AN}/characters`, wait: '.ccard' },
   { name: 'character-sheet', url: `${AN}/characters`, wait: '.ccard', act: async p => { await p.locator('.ccard').first().click(); await p.locator('#ch-name').waitFor(); }, crop: '[role=dialog]' },
   { name: 'agents', main: true, url: `${AN}/agents`, wait: 'table.tbl' },

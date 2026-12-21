@@ -15,8 +15,8 @@ The model you connect in [Accounts](/docs/accounts/overview/) writes: scripts, r
 
 You use your own account at each company and pay it directly. Noor never charges you for media.
 
-> [!RULE] Recitation is never generated
-> No provider is ever asked to make recitation. Noor refuses speech jobs for recitation lines before any provider is called. See [Recitation recordings](/docs/sound/recitation/).
+> [!NOTE] Your rules come first
+> Noor checks every job against the project's rules before it calls a provider. For example, with **Recitation** set to **Recordings only**, no provider is ever asked to voice a recitation line. See [Rules and presets](/docs/workspace/rules/).
 
 ## Add your keys
 

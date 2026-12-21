@@ -42,7 +42,7 @@ Every image and video job for a character follows its depiction setting:
 | **Silhouette** | Only a dark outline against light. |
 | **Never shown** | The character never appears in a picture. They may be heard or mentioned. |
 
-Each rule preset also names a default depiction for new characters, shown on the **Rules** page. Check the setting on every new sheet before you save it.
+A new character starts with the depiction set in the workspace's default preset, on the **Rules** page. Check the setting on every new sheet before you save it.
 
 > [!TIP] Depiction is set per character, not per project
 > A single story can mix depictions: a lead shown in full and another figure never shown. The **Continuity reviewer** checks keyframes against each character's setting, and the storyboard tags every shot with the characters in it and how they may be shown.

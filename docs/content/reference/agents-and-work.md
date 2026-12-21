@@ -9,11 +9,11 @@ When you [start a thread by hand](/docs/projects/threads/#start-a-thread-by-hand
 
 | Kind of work | Agent | What the thread makes |
 | --- | --- | --- |
-| **Research and sources** | Researcher | Checks each line, prompt and caption against the approved sources and raises anything unsure as a question. Only runs when the project's source review is on. |
+| **Research and sources** | Researcher | Checks each line, prompt and caption against the approved sources and raises anything unsure as a question. |
 | **Script** | Screenwriter | Scenes and lines, each line marked with the source it rests on. |
 | **Revision** | Screenwriter | Changes to an existing script, from your notes. |
 | **Cast and style** | Casting director | Character sheets, location references and style frames, following each character's depiction. |
-| **Voice** | Voice director | Voiced narration and dialogue with timings, and a list of recitation lines still waiting for a recording. |
+| **Voice** | Voice director | Voiced lines with timings, and a list of recitation lines that still need words or a recording. |
 | **Storyboard** | Storyboard artist | Shots for a scene, each with a camera move, a length and keyframe candidates to pick from. |
 | **Continuity review** | Continuity reviewer | A check of keyframes against depiction, style and continuity notes. After two failed tries, it asks you. |
 | **Sound design** | Sound designer | Ambience for each scene and effects for sound cues. |
@@ -47,6 +47,5 @@ The **Memory** column is what each agent is allowed to do with project memory. A
 
 ## Rules every agent follows
 
-- **Project rules:** depiction, music, source review, gates, narration only and lip sync. See [Rule settings](/docs/reference/rule-settings/).
+- **Project rules:** the ones you wrote, and the settings for depiction, music, recitation, source review, gates, narration only and lip sync. See [Rule settings](/docs/reference/rule-settings/).
 - **Budgets:** a job that would go over the thread's or the project's budget is refused and flagged in the thread.
-- **Recitation:** no agent can make recitation audio. The Voice director only lists recitation lines that still need a recording and asks a person for them.

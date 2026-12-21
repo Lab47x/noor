@@ -24,7 +24,7 @@ Click the workspace's name at the top left of the sidebar. A menu lists your wor
 
 ## Create a workspace
 
-You name your first workspace the first time you open Noor. To add another, click the workspace's name at the top left of the sidebar and choose **New workspace**. Enter a **Name**, then choose **Create workspace**. A new workspace starts with the built-in rule presets and no projects.
+You name your first workspace the first time you open Noor. To add another, click the workspace's name at the top left of the sidebar and choose **New workspace**. Enter a **Name**, then choose **Create workspace**. A new workspace starts with no projects and one empty rule preset, **My rules**.
 
 ## The workspace budget
 

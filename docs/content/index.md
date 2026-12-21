@@ -43,7 +43,7 @@ description: Learn how to plan, write, picture and voice a story in Noor, the de
 - [{icon:audio-lines} Narration](/docs/sound/narration/) How narration lines are voiced and timed.
 - [{icon:volume-2} Ambience and sound effects](/docs/sound/ambience-and-effects/) Room tone, background life and spot effects for every scene.
 - [{icon:music} Music](/docs/sound/music/) Choose no music, your own tracks, or generated music per project.
-- [{icon:mic} Recitation recordings](/docs/sound/recitation/) Record or import recitation. AI never generates it.
+- [{icon:mic} Recitation](/docs/sound/recitation/) Record it, import it or have it voiced. Your rules decide.
 :::
 
 <h2 class="home-h" id="set-up">Set up your workspace</h2>
@@ -51,7 +51,7 @@ description: Learn how to plan, write, picture and voice a story in Noor, the de
 
 :::cards
 - [{icon:users} Characters](/docs/workspace/characters/) Character sheets, reference tokens and how each one may be shown.
-- [{icon:sliders-horizontal} Rules and presets](/docs/workspace/rules/) Depiction, music, source review and approval gates as settings.
+- [{icon:sliders-horizontal} Rules and presets](/docs/workspace/rules/) Write the rules your agents follow. Noor has none of its own.
 - [{icon:bot} Agents](/docs/workspace/agents/) Meet the Screenwriter, Storyboard artist, Voice director and the rest.
 - [{icon:key-round} Connect a model](/docs/accounts/overview/) Use Claude Code, ChatGPT or an API key so agents can write.
 :::
