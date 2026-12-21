@@ -56,13 +56,23 @@ describe('upgrading to 0006', () => {
     for (const p of presets) expect(RuleSetSchema.parse(p.rules)).toEqual(p.rules);
   });
 
-  it('keeps what a project was set up with as rules people can edit, without the recitation rule', async () => {
+  it('keeps what a project was set up with as rules people can edit, recordings only and silence around recitation included', async () => {
     const of = async (key: string) => RuleSetSchema.parse((await one<{ rules: unknown }>(
       `SELECT e.rules FROM project_effective_rules e JOIN projects p ON p.id = e.project_id WHERE p.key = $1`, [key])).rules);
-    expect(await of('CAVE')).toMatchObject({ custom: QURAN.depiction_notes, music: 'none', depiction_default: 'no_face', recitation: 'any', recitation_quiet: false, gates: QURAN.gates });
-    expect(await of('SEA')).toMatchObject({ custom: ['Only the sea.'], music: 'imported', depiction_default: 'no_face' });
+    expect(await of('CAVE')).toMatchObject({ custom: QURAN.depiction_notes, music: 'none', depiction_default: 'no_face', recitation: 'recorded', recitation_quiet: true, gates: QURAN.gates });
+    expect(await of('SEA')).toMatchObject({ custom: ['Only the sea.'], music: 'imported', depiction_default: 'no_face', recitation: 'recorded', recitation_quiet: true });
     const { rule_overrides } = await one<{ rule_overrides: unknown }>(`SELECT rule_overrides FROM projects WHERE key = 'SEA'`);
     expect(RuleOverridesSchema.parse(rule_overrides)).toEqual({ custom: ['Only the sea.'], music: 'imported' });
+  });
+
+  it('each project chooses from there: an existing one can allow AI voice, and a new one starts with it allowed', async () => {
+    const recordingsOnly = async (key: string) => (await one<{ r: boolean }>('SELECT noor_recordings_only(id) AS r FROM projects WHERE key = $1', [key])).r;
+    expect(await recordingsOnly('CAVE')).toBe(true);
+    await pg.query(`UPDATE projects SET rule_overrides = '{"recitation":"any"}' WHERE key = 'CAVE'`);
+    expect(await recordingsOnly('CAVE')).toBe(false);
+    expect(await recordingsOnly('SEA')).toBe(true);
+    await pg.query(`INSERT INTO projects (workspace_id, key, name, rule_preset_id) SELECT workspace_id, 'NEW', 'New', id FROM rule_presets WHERE is_default`);
+    expect(await recordingsOnly('NEW')).toBe(false);
   });
 
   it('no agent is told a rule of Noor\'s', async () => {

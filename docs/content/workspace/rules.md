@@ -18,6 +18,9 @@ Click a preset to open or close it. Under each one you see the projects that use
 > [!NOTE] Who can change presets
 > Workspace owners and admins can edit presets. Everyone else can read them.
 
+> [!NOTE] Projects from an earlier version of Noor
+> Earlier versions had a built-in rule that recitation is always a recording, with silence around it. Presets and projects made then keep both as settings: **Recordings only**, and **Silence around recitation** on. Change them whenever you like. **My rules** becomes the default for new projects, and restricts nothing.
+
 ## Write your own rules
 
 Under **Your rules**, write a rule in your own words and choose **Add rule**. For example:

@@ -18,6 +18,8 @@ Your project's **Recitation** rule has two choices. Change it on the project's *
 
 A second rule, **Silence around recitation**, stops ambience, effects and music while a recitation plays. See [Rule settings](/docs/reference/rule-settings/#recitation).
 
+If you made a project before this was a setting, it stays on **Recordings only** with the silence on until you change it.
+
 ## Record a recitation in Noor
 
 :::steps

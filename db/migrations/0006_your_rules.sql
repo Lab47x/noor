@@ -1,10 +1,12 @@
 -- Rules belong to the people who use Noor.
 --   * The fixed platform rule (AI never generates recitation) is gone. In its place each preset or project may set
 --     recitation: 'any' (AI voice or recordings, the start) or 'recorded' (recordings only), and
---     recitation_quiet (ambience, effects and music fall silent around recitation). Both start unset.
+--     recitation_quiet (ambience, effects and music fall silent around recitation). New presets start with neither set.
 --   * custom: rules in people's own words. It takes over the old depiction_notes.
 --   * The built-in presets go. A workspace gets one empty preset, "My rules", as its default. Presets a project uses
 --     stay as they are, since that project was set up with them; people can now edit and delete every preset.
+--   * Existing presets keep what Noor held them to until now: recordings only, and silence around recitation. An
+--     upgrade never changes what a project makes; its people do, on the Rules page or the project's Rules tab.
 -- Guards below hold a project to its own settings, never to a rule of Noor's.
 
 -- ---------------------------------------------------------------- presets and overrides
@@ -23,7 +25,7 @@ WHERE rp.slug = built_in.slug AND rp.name = built_in.name AND rp.rules = built_i
 
 UPDATE rule_presets
 SET rules = (rules - 'depiction_notes')
-  || jsonb_build_object('custom', coalesce(rules->'depiction_notes', '[]'::jsonb), 'recitation', 'any', 'recitation_quiet', false);
+  || jsonb_build_object('custom', coalesce(rules->'depiction_notes', '[]'::jsonb), 'recitation', 'recorded', 'recitation_quiet', true);
 
 UPDATE projects
 SET rule_overrides = (rule_overrides - 'depiction_notes') || jsonb_build_object('custom', rule_overrides->'depiction_notes')
