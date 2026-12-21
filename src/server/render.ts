@@ -234,7 +234,7 @@ export class FfmpegRenderer implements RenderService {
       let p = norm.get(key);
       if (!p) {
         const out = path.join(dir, `shot-${k++}.jpg`);
-        p = src().then(input => this.must([...input, '-vf', `scale=${W2}:${H2}:force_original_aspect_ratio=increase,crop=${W2}:${H2},setsar=1`,
+        p = src().then(input => this.must([...input, '-vf', `scale=${W2}:${H2}:force_original_aspect_ratio=increase,crop=${W2}:${H2},setsar=1,format=yuvj420p`,
           '-frames:v', '1', '-q:v', '2', out], 'Preparing an image')).then(() => out);
         norm.set(key, p);
       }
