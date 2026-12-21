@@ -1,5 +1,5 @@
 // Tiny data layer: fetch JSON from the API, cache per path, refetch after mutations and on a slow poll.
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public code?: string, public data?: unknown) { super(message); }
@@ -52,6 +52,25 @@ export function useApi<T = any>(path: string | null): { data: T | undefined; err
   }, [path, v]);
   const data = state.path === path ? state.data : (path ? (cache.get(path) as T | undefined) : undefined);
   return { data, error: state.path === path ? state.error : null, loading: !!path && data === undefined && !state.error };
+}
+
+/**
+ * A value the person edits in place: a change shows at once and is sent to the server, one after another, and the
+ * server's copy takes over again when it arrives. A change the server refuses is undone.
+ */
+export function useSaved<T>(server: T, send: (v: T) => Promise<unknown>, failed: (e: ApiError) => void): [T, (v: T) => void] {
+  const [local, setLocal] = useState<{ value: T } | null>(null);
+  const pending = useRef(0);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  useEffect(() => { if (!pending.current) setLocal(null); }, [server]);
+  const set = (value: T) => {
+    setLocal({ value });
+    pending.current++;
+    queue.current = queue.current.then(() => send(value))
+      .catch(e => { failed(e as ApiError); setLocal(null); })
+      .finally(() => { if (!--pending.current) invalidate(); });
+  };
+  return [local ? local.value : server, set];
 }
 
 export const mediaUrl = (assetId: string) => `/api/assets/${assetId}/file`;

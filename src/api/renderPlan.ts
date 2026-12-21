@@ -15,7 +15,7 @@ export interface PlanClip {
   fade_in_ms: number; fade_out_ms: number;
   /** Dips under speech (ambience and music). */
   duck: boolean;
-  /** Falls silent around recitation (ambience, effects and music). */
+  /** Falls silent around recitation, where the project asks for it (ambience, effects and music). */
   hush: boolean;
   /** For a recitation recording: its reference, so a render that cannot read it can say which. */
   label?: string;
@@ -26,7 +26,7 @@ export interface RenderPlan {
   language: string; duration_ms: number; width: number; height: number; fps: number;
   clips: PlanClip[]; shots: PlanShot[]; subtitles: SubCue[];
   speech: [number, number][]; duck_db: number;
-  /** Recitation and the quiet either side of it, from the start of the story: nothing else sounds here. */
+  /** Where the project asks for silence around recitation: nothing else sounds here, from the start of the story. */
   hush: [number, number][];
 }
 

@@ -57,16 +57,13 @@ async function startRefusal(sql: Sql, projectId: string, type: ThreadType): Prom
   if (threadTypeComingSoon(type)) {
     return refuse(422, 'coming_soon', `${THREAD_TYPE_LABEL[type]} threads need video generation. ${VIDEO_COMING_SOON} The edit gives each still a slow camera move.`);
   }
-  if (type !== 'music' && type !== 'research') return null;
+  if (type !== 'music') return null;
   const rules = await loadRules(sql, projectId);
-  if (type === 'music' && rules.music === 'none') {
+  if (rules.music === 'none') {
     return refuse(422, 'music_not_enabled', 'Music is off for this project, so a music thread cannot start. You can turn it on in the project rules.');
   }
-  if (type === 'music' && rules.music === 'imported') {
+  if (rules.music === 'imported') {
     return refuse(422, 'music_not_enabled', 'This project uses imported music only, so a music thread cannot start. Upload a track in the project rules and it plays under the story.');
-  }
-  if (type === 'research' && !rules.source_review.enabled) {
-    return refuse(422, 'source_review_off', 'Source review is off for this project, so a research thread cannot start. You can turn it on in the project rules.');
   }
   return null;
 }
@@ -192,7 +189,7 @@ export interface PassOutcome {
   progress?: number;
   /** Why the thread waits or failed, in a sentence. */
   reason?: string;
-  /** Recitation lines still waiting for a person's recording. The thread waits on you until they all have one. */
+  /** Where the project takes recordings only: recitation lines waiting for one. The thread waits on you until they all have one. */
   recordings?: { lineId: string; ref: string }[];
   outcomes: JobOutcome[];
 }
@@ -231,7 +228,7 @@ export async function runThread(sql: Sql, threadId: string, work: Work): Promise
   if (out.recordings?.length) {
     const refs = out.recordings.map(m => m.ref).join(' and ');
     const n = out.recordings.length;
-    await postEvent(sql, t.id, 'flag', `Recitation is never generated. ${refs} ${n === 1 ? 'has' : 'have'} no recording. Please record or upload ${n === 1 ? 'it' : 'them'} in the Script view.`,
+    await postEvent(sql, t.id, 'flag', `This project takes recordings only for recitation. ${refs} ${n === 1 ? 'has' : 'have'} no recording. Please record or upload ${n === 1 ? 'it' : 'them'} in the Script view.`,
       { missing: out.recordings.map(m => m.lineId) });
     out = { ...out, status: 'waiting_on_you', progress: out.progress ?? 80, checklist: [...out.checklist, { text: `${ASK_FOR}${refs}`, state: 'doing' }],
       reason: `${n} recitation line${n === 1 ? ' needs' : 's need'} a recording: ${refs}.` };

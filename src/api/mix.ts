@@ -1,6 +1,6 @@
 // The sound mix, sample by sample, the way Play scene plays it: each sound at its start and level with its
-// fades, ambience and music dipping under speech (down 150 ms before a line, back up after it), and every sound
-// but the recitation itself falling silent around a recitation line. Works in blocks
+// fades, ambience and music dipping under speech (down 150 ms before a line, back up after it), and, where the
+// project asks for silence around recitation, every other sound falling silent around those lines. Works in blocks
 // so a long story never needs the whole mix in memory. Pure: the FFmpeg side decodes and encodes.
 import { dbToGain } from '../shared/timeline';
 import type { PlanClip } from './renderPlan';
@@ -36,8 +36,8 @@ export function duckCurve(speech: [number, number][], durationMs: number, duckDb
 }
 
 /**
- * Silence around recitation, one value per 10 ms: 0 inside each window, 1 outside, with a 30 ms fade down and a
- * 120 ms fade back up, like the preview.
+ * Silence around recitation (when the project's rules ask for it), one value per 10 ms: 0 inside each window,
+ * 1 outside, with a 30 ms fade down and a 120 ms fade back up, like the preview.
  */
 export function hushCurve(hush: [number, number][], durationMs: number): Float32Array {
   const steps = Math.ceil(durationMs / STEP_MS) + 2;

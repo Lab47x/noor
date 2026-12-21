@@ -181,7 +181,7 @@ describe('importing a script', () => {
     const sb = await storyboard();
     expect(sb.data[0].shots[0]).toMatchObject({ number: '1.1', status: 'planned' });
     const chat = await api(env, 'GET', `/api/projects/${cafeId}/messages`);
-    expect(chat.data.at(-1).body).toMatch(/imported the script as version 1: 2 scenes, \d+ lines and \d+ shots, broken down by its layout\. 1 recitation line needs a recording\./);
+    expect(chat.data.at(-1).body).toMatch(/imported the script as version 1: 2 scenes, \d+ lines and \d+ shots, broken down by its layout\. 1 recitation line needs a voice or a recording\./);
     expect((await api(env, 'POST', `/api/projects/${cafeId}/script/import`, { text: '  ' })).status).toBe(422);
     expect((await api(env, 'POST', `/api/projects/${cafeId}/script/import`, { text: CAFE, mode: 'model' })).data.code).toBe('no_model');
   });
@@ -199,7 +199,6 @@ describe('importing a script', () => {
     expect(r.status).toBe(201);
     expect(r.data).toMatchObject({ version: 2, scenes: 1, lines: 3, shots: 2, via: 'model', model: 'claude-opus-5-5' });
     expect(calls[0].system).toMatch(/Keep the creator's words exactly/);
-    expect(calls[0].system).toMatch(/never write verse text yourself/);
     const sb = await storyboard();
     expect(sb.data).toHaveLength(1);
     expect(sb.data[0].shots.map((s: any) => s.number)).toEqual(['1.1', '1.2']);
@@ -307,7 +306,7 @@ describe('editing by hand', () => {
   });
 });
 
-describe('round trips and recordings', () => {
+describe('round trips and recitation', () => {
   it('a speaker in a script without capitals survives Edit as text', async () => {
     const sceneId = (await script()).data.scenes[0].id;
     expect((await api(env, 'POST', `/api/scenes/${sceneId}/lines`, { kind: 'dialogue', speaker: 'أحمد', text: 'مرحبا', after_id: null })).status).toBe(201);
@@ -331,5 +330,49 @@ describe('round trips and recordings', () => {
     expect(a.status).toBe('candidate');
     const ready = await api(env, 'GET', `/api/projects/${cafeId}`);
     expect(JSON.stringify(ready.data.readiness)).toMatch(/18:26/);
+  });
+
+  it('AI voices a recitation line, a recording takes its place, and recordings only sets the AI voice aside', async () => {
+    const recited = async () => (await script()).data.scenes.flatMap((s: any) => s.lines).filter((l: any) => l.kind === 'recitation') as any[];
+    const readiness = async () => (await api(env, 'GET', `/api/projects/${cafeId}/readiness`)).data;
+    const sceneId = (await script()).data.scenes[0].id;
+    const add = async (o: object) => (await api(env, 'POST', `/api/scenes/${sceneId}/lines`, { kind: 'recitation', after_id: null, ...o })).data.id as string;
+    const spoken = await add({ source_ref: '18:9', text: 'Or did you think the companions of the cave were a wonder?' });
+    const wordless = await add({ source_ref: '18:10' });
+
+    // The voice thread voices the line that has words, and says which one has none.
+    const t = await api(env, 'POST', `/api/projects/${cafeId}/threads`, { title: 'Voice scene 1', type: 'voice' });
+    const run = await api(env, 'POST', `/api/threads/${t.data.id}/run`);
+    expect(run.data.outcomes.every((o: any) => o.status === 'succeeded')).toBe(true);
+    const [voiced] = await sql`SELECT id, kind, role, status, license FROM assets WHERE line_id = ${spoken}`;
+    expect(voiced).toMatchObject({ kind: 'audio_recitation', role: 'recitation', status: 'selected', license: 'generated' });
+    expect(await sql`SELECT 1 FROM assets WHERE line_id = ${wordless}`).toHaveLength(0);
+    expect(JSON.stringify((await api(env, 'GET', `/api/threads/${t.data.id}`)).data)).toMatch(/18:10/);
+
+    // New words put the old voice aside.
+    expect((await api(env, 'PATCH', `/api/lines/${spoken}`, { text: 'Did you think they were a wonder?' })).data).toMatchObject({ revoice: true, rerecord: false });
+    expect((await recited()).find(l => l.id === spoken).recording).toBeNull();
+    const again = await api(env, 'POST', '/api/jobs', { project_id: cafeId, capability: 'speech', line_id: spoken, request: { text: 'Did you think they were a wonder?' } });
+    expect(again.status).toBe(201);
+    expect((await recited()).find(l => l.id === spoken).recording).toMatchObject({ id: again.data.assetIds[0] });
+    expect((await readiness()).blockers).toEqual([]);
+
+    // Recordings only: the AI voice stays in the library but no longer counts, and the render waits.
+    await api(env, 'PATCH', `/api/projects/${cafeId}`, { rule_overrides: { recitation: 'recorded' } });
+    expect((await recited()).find(l => l.id === spoken).recording).toBeNull();
+    expect((await readiness()).blockers.map((b: any) => b.source_ref)).toContain('18:9');
+    await api(env, 'PATCH', `/api/projects/${cafeId}`, { rule_overrides: {} });
+    expect((await recited()).find(l => l.id === spoken).recording).toBeTruthy();
+
+    // A person's recording plays instead of the AI voice, and keeps the line from being deleted.
+    const form = new FormData();
+    form.set('file', new File([MP3], 'r.mp3', { type: 'audio/mpeg' }));
+    form.set('source', 'recorded');
+    const rec = await api(env, 'POST', `/api/lines/${spoken}/recording`, form);
+    expect(rec.status).toBe(201);
+    const [now] = await sql`SELECT license FROM assets WHERE line_id = ${spoken} AND status = 'selected'`;
+    expect(now.license).toBe('user_recording');
+    expect((await api(env, 'DELETE', `/api/lines/${spoken}`)).status).toBe(409);
+    expect((await api(env, 'DELETE', `/api/lines/${wordless}`)).status).toBe(200);
   });
 });

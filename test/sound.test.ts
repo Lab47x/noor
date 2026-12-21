@@ -59,8 +59,10 @@ describe('laying out a scene', () => {
     expect(out.bed).toBeNull();
   });
 
-  it('nothing else sounds under a recitation line, with quiet either side', () => {
-    const out = layoutScene(scene, [line('a', 10, 'narration', 'Then they said.', { asset_id: 'v', asset_ms: 1000 }), line('r', 20, 'recitation', '', { asset_id: 'rec', asset_ms: 5000 })], [], DEFAULT_LEVELS);
+  it('where the project asks for silence, nothing else sounds under a recitation line, with quiet either side', () => {
+    const lines = [line('a', 10, 'narration', 'Then they said.', { asset_id: 'v', asset_ms: 1000 }), line('r', 20, 'recitation', '', { asset_id: 'rec', asset_ms: 5000 })];
+    expect(layoutScene(scene, lines, [], DEFAULT_LEVELS).hush).toEqual([]);
+    const out = layoutScene(scene, lines, [], DEFAULT_LEVELS, { quietRecitation: true });
     const r = out.lines[1];
     expect(out.hush).toEqual([[r.start_ms - TIMING.recitationQuiet, r.start_ms + 5000 + TIMING.recitationQuiet]]);
     expect(out.speech).toHaveLength(2);

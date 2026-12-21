@@ -1,7 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { CAPABILITIES, UUID_RE } from '../../shared/domain';
-import { RECITATION_RULE } from '../../shared/rules';
 import { keepAsset } from '../assets';
 import { dbRuleError, fail, json, projectAccess, workspaceAccess, type AppEnv } from '../context';
 import { outcomeStatus, runJob } from '../jobs';
@@ -15,8 +14,8 @@ export const MAX_RECORDING_BYTES = 50 * 1024 * 1024;
 export const AUDIO_TYPES = /^audio\/(webm|ogg|mpeg|mp3|mp4|aac|wav|x-wav|wave|flac|x-m4a|m4a)(;.*)?$/;
 
 /**
- * Attach a recitation recording to a recitation line. This is the only way recitation audio enters Noor:
- * a person records it in the browser or imports a file. Imports need a credit line.
+ * Attach a person's recording to a recitation line: recorded in the app or imported from a file. It replaces an AI
+ * voice on that line. Imports need a credit line.
  */
 media.post('/lines/:id/recording', async c => {
   const id = c.req.param('id');
@@ -165,5 +164,5 @@ media.post('/jobs', async c => {
 media.get('/providers', async c => {
   const ref = c.req.query('ws');
   const settings = ref ? (await workspaceSettings(c, ref)).settings : undefined;
-  return c.json({ providers: await providerStatus(c.env, settings), recitation_rule: RECITATION_RULE });
+  return c.json({ providers: await providerStatus(c.env, settings) });
 });

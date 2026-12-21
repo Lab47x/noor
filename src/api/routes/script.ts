@@ -5,7 +5,7 @@ import { UUID_RE } from '../../shared/domain';
 import { holdBack, setAsideFor } from '../assets';
 import { fail, json, projectAccess, type AppEnv, type Ctx } from '../context';
 import { outcomeStatus } from '../jobs';
-import { workspaceMedia } from '../queries';
+import { loadRules, workspaceMedia } from '../queries';
 import { drawShot } from '../runner';
 import { LINE_KINDS, REFERENCE_NEEDED, breakdown, saveDraft, scriptToText } from '../script';
 
@@ -65,9 +65,8 @@ script.post('/projects/:id/script/import', async c => {
   if (cur?.status === 'locked' && !b.replace_locked) {
     fail(409, `Version ${cur.version} is locked. Importing makes version ${cur.version + 1} as a new draft, and version ${cur.version} stays in the history.`, 'script_locked');
   }
-  const [proj] = await sql<{ name: string; source_language: string; narration_only: boolean }[]>`
-    SELECT pr.name, pr.source_language, coalesce((r.rules->>'narration_only')::boolean, false) AS narration_only
-    FROM projects pr LEFT JOIN project_effective_rules r ON r.project_id = pr.id WHERE pr.id = ${p.id}`;
+  const [proj] = await sql<{ name: string; source_language: string }[]>`SELECT name, source_language FROM projects WHERE id = ${p.id}`;
+  const rules = await loadRules(sql, p.id);
   // The workspace's characters, plus the speakers the working script already has, so a script edited as text reads
   // its speakers back even in a script without capitals (Arabic, Chinese) where NAME: cannot be told by its case.
   const characters = (await sql<{ name: string }[]>`
@@ -80,7 +79,7 @@ script.post('/projects/:id/script/import', async c => {
   try {
     result = await breakdown(sql, c.env, {
       text: b.text, mode: b.mode, workspaceId: p.workspace_id, projectId: p.id, userId: user.id,
-      projectName: proj.name, narrationOnly: proj.narration_only, characters,
+      projectName: proj.name, rules, characters,
     });
   } catch (e) {
     const err = e as Error & { status?: number; code?: string };
@@ -92,7 +91,7 @@ script.post('/projects/:id/script/import', async c => {
   const recitations = result.draft.scenes.flatMap(s => s.lines).filter(l => l.kind === 'recitation');
   const unnamed = recitations.filter(l => l.source_ref === REFERENCE_NEEDED).length;
   await sql`INSERT INTO coordinator_messages (project_id, author_kind, body)
-            VALUES (${p.id}, 'system', ${`${user.display_name} imported the script as version ${saved.version}: ${saved.scenes} scene${saved.scenes === 1 ? '' : 's'}, ${saved.lines} lines and ${saved.shots} shots, ${how}.${recitations.length ? ` ${recitations.length} recitation line${recitations.length === 1 ? ' needs' : 's need'} a recording${unnamed ? ` (${unnamed} without a reference yet)` : ''}.` : ''}`})`;
+            VALUES (${p.id}, 'system', ${`${user.display_name} imported the script as version ${saved.version}: ${saved.scenes} scene${saved.scenes === 1 ? '' : 's'}, ${saved.lines} lines and ${saved.shots} shots, ${how}.${recitations.length ? ` ${recitations.length} recitation line${recitations.length === 1 ? ' needs' : 's need'} a ${rules.recitation === 'recorded' ? 'recording' : 'voice or a recording'}${unnamed ? ` (${unnamed} without a reference yet)` : ''}.` : ''}`})`;
   return c.json({ ...saved, via: result.via, model: result.model ?? null, note: result.note ?? null, recitations: recitations.length }, 201);
 });
 
@@ -143,7 +142,7 @@ script.patch('/lines/:id', async c => {
   const ref = b.source_ref ?? line.source_ref;
   if (kind === 'recitation' && !ref) fail(422, 'A recitation line names what is recited, for example 18:25.', 'needs_reference');
   if (line.kind === 'recitation' && kind !== 'recitation') {
-    const [rec] = await sql`SELECT 1 FROM assets WHERE line_id = ${r.id} AND kind = 'audio_recitation' LIMIT 1`;
+    const [rec] = await sql`SELECT 1 FROM assets WHERE line_id = ${r.id} AND kind = 'audio_recitation' AND license <> 'generated' LIMIT 1`;
     if (rec) fail(409, 'This line has a recitation recording, so it stays a recitation line.', 'has_recording');
   }
   const sid = await speakerId(c, r.project.workspace_id, b.speaker);
@@ -159,9 +158,10 @@ script.patch('/lines/:id', async c => {
     if (changedRef) {
       rerecord = (await holdBack(tx, { lineId: r.id, kind: 'audio_recitation' })) > 0;
     }
-    // Narration voiced from the old words no longer matches: it is set aside so the next voice pass voices the line again.
+    // A voice made from the old words no longer matches: it is set aside so the next voice pass voices the line again.
     if (!changedWords) return 0;
-    return setAsideFor(tx, { lineId: r.id, kind: 'audio_voice' });
+    return (await setAsideFor(tx, { lineId: r.id, kind: 'audio_voice' }))
+      + (await setAsideFor(tx, { lineId: r.id, kind: 'audio_recitation', generatedOnly: true }));
   });
   return c.json({ ok: true, revoice: revoiced > 0, rerecord });
 });
@@ -199,7 +199,7 @@ script.post('/scenes/:id/lines', async c => {
 script.delete('/lines/:id', async c => {
   const r = await editable(c, 'line', c.req.param('id'));
   const sql = c.get('sql');
-  const [rec] = await sql`SELECT 1 FROM assets WHERE line_id = ${r.id} AND kind = 'audio_recitation' LIMIT 1`;
+  const [rec] = await sql`SELECT 1 FROM assets WHERE line_id = ${r.id} AND kind = 'audio_recitation' AND license <> 'generated' LIMIT 1`;
   if (rec) fail(409, 'This line has a recitation recording. It stays in the script.', 'has_recording');
   await sql.begin(async tx => {
     await tx`UPDATE shots SET line_ids = array_remove(line_ids, ${r.id}::uuid) WHERE scene_id = ${r.scene_id}`;

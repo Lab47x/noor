@@ -18,19 +18,19 @@ async function ids() {
   return { cave, lhk, rec: rec.id as string, narr: narr.id as string, abu: abu.id as string };
 }
 
-describe('AI never generates recitation (database)', () => {
+describe('a project that takes recordings only for recitation (database)', () => {
   it('rejects a recitation asset with a generated licence', async () => {
     const { cave, rec } = await ids();
     await expect(sql`
       INSERT INTO assets (workspace_id, project_id, kind, line_id, license)
-      VALUES (${cave.workspace_id}, ${cave.id}, 'audio_recitation', ${rec}, 'generated')`).rejects.toThrow(/recitation_never_generated/);
+      VALUES (${cave.workspace_id}, ${cave.id}, 'audio_recitation', ${rec}, 'generated')`).rejects.toThrow(/recordings_only/);
   });
 
   it('rejects generated voice audio attached to a recitation line', async () => {
     const { cave, rec } = await ids();
     await expect(sql`
       INSERT INTO assets (workspace_id, project_id, kind, line_id, license)
-      VALUES (${cave.workspace_id}, ${cave.id}, 'audio_voice', ${rec}, 'generated')`).rejects.toThrow(/recitation_never_generated/);
+      VALUES (${cave.workspace_id}, ${cave.id}, 'audio_voice', ${rec}, 'generated')`).rejects.toThrow(/recordings_only/);
   });
 
   it('rejects speech, music and sound jobs that target a recitation line', async () => {
@@ -38,7 +38,7 @@ describe('AI never generates recitation (database)', () => {
     for (const cap of ['speech', 'sfx', 'voice_design']) {
       await expect(sql`
         INSERT INTO jobs (workspace_id, project_id, line_id, capability, provider, model_id, status)
-        VALUES (${cave.workspace_id}, ${cave.id}, ${rec}, ${cap}, 'stub', 'x', 'running')`).rejects.toThrow(/recitation_never_generated/);
+        VALUES (${cave.workspace_id}, ${cave.id}, ${rec}, ${cap}, 'stub', 'x', 'running')`).rejects.toThrow(/recordings_only/);
     }
   });
 
@@ -55,7 +55,7 @@ describe('AI never generates recitation (database)', () => {
     const [j] = await sql`
       INSERT INTO jobs (workspace_id, project_id, line_id, capability, provider, model_id, status)
       VALUES (${cave.workspace_id}, ${cave.id}, ${rec}, 'speech', 'stub', 'x', 'refused') RETURNING id`;
-    await expect(sql`UPDATE jobs SET status = 'running' WHERE id = ${j.id}`).rejects.toThrow(/recitation_never_generated/);
+    await expect(sql`UPDATE jobs SET status = 'running' WHERE id = ${j.id}`).rejects.toThrow(/recordings_only/);
   });
 
   it('a speech job must name a narration or dialogue line', async () => {
@@ -89,6 +89,33 @@ describe('AI never generates recitation (database)', () => {
     await expect(sql`
       INSERT INTO assets (workspace_id, project_id, kind, line_id, license, status)
       VALUES (${cave.workspace_id}, ${cave.id}, 'audio_recitation', ${rec}, 'licensed_import', 'candidate')`).rejects.toThrow(/import_needs_credit/);
+  });
+});
+
+describe('recitation is a setting (database)', () => {
+  it('a project that allows any voice keeps, plays and renders generated recitation; recordings only sets it aside', async () => {
+    const { lhk } = await ids();
+    const [scene] = await sql`SELECT sc.id FROM scenes sc JOIN current_scripts cs ON cs.id = sc.script_id WHERE cs.project_id = ${lhk.id} LIMIT 1`;
+    const [l] = await sql`INSERT INTO lines (scene_id, ord, kind, text, source_ref) VALUES (${scene.id}, 990, 'recitation', 'Some words', '18:25') RETURNING id`;
+    const [job] = await sql`
+      INSERT INTO jobs (workspace_id, project_id, line_id, capability, provider, model_id, status)
+      VALUES (${lhk.workspace_id}, ${lhk.id}, ${l.id}, 'speech', 'stub', 'x', 'running') RETURNING id`;
+    expect(job.id).toBeTruthy();
+    await sql`INSERT INTO assets (workspace_id, project_id, kind, role, line_id, license, status)
+              VALUES (${lhk.workspace_id}, ${lhk.id}, 'audio_recitation', 'recitation', ${l.id}, 'generated', 'selected')`;
+    expect(await sql`SELECT * FROM missing_recitations(${lhk.id})`).toHaveLength(0);
+    await sql`UPDATE projects SET rule_overrides = '{"recitation":"recorded"}' WHERE id = ${lhk.id}`;
+    expect((await sql`SELECT * FROM missing_recitations(${lhk.id})`).map(m => m.source_ref)).toEqual(['18:25']);
+    await expect(sql`INSERT INTO renders (project_id, language, status) VALUES (${lhk.id}, 'en', 'queued')`).rejects.toThrow(/render_blocked/);
+    await sql`UPDATE projects SET rule_overrides = '{}' WHERE id = ${lhk.id}`;
+    const [r] = await sql`INSERT INTO renders (project_id, language, status) VALUES (${lhk.id}, 'en', 'queued') RETURNING status`;
+    expect(r.status).toBe('queued');
+  });
+
+  it('knows only the two settings', async () => {
+    const { lhk } = await ids();
+    await expect(sql`UPDATE projects SET rule_overrides = '{"recitation":"sung"}' WHERE id = ${lhk.id}`).rejects.toThrow(/projects_recitation_override_check/);
+    await expect(sql`UPDATE rule_presets SET rules = rules || '{"recitation":"sung"}' WHERE workspace_id = ${lhk.workspace_id}`).rejects.toThrow(/rule_presets_recitation_check/);
   });
 });
 

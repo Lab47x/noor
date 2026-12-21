@@ -1,5 +1,5 @@
 -- Development seed: two example workspaces that show the platform is creator-agnostic.
---   Al Noor Studio  : narrated Quran stories (example preset modelled on the reference episode)
+--   Al Noor Studio  : narrated Quran stories (this studio's own rules, modelled on the reference episode)
 --   Tidewater Tales : an original fiction short with generated music and full depiction
 -- Everything here is sample content. Recitation lines carry only a verse reference, never verse text.
 -- Run on an empty database after the migrations (npm run db:seed). Not for production branches.
@@ -33,17 +33,17 @@ INSERT INTO rule_presets (workspace_id, slug, name, description, is_default, rul
 SELECT w.id, p.slug, p.name, p.description, p.is_default, p.rules::jsonb
 FROM (VALUES
   ('al-noor-studio', 'narrated-quran-story', 'Narrated Quran story',
-   'Example preset modelled on the reference episode: a narrator tells everything and sources are reviewed.', true,
-   '{"depiction_default":"no_face","depiction_notes":["Prophets appear only as light.","Companions are never shown.","Other people: no face unless their character sheet says otherwise."],"music":"none","source_review":{"enabled":true,"approvers":["Hana (scholar)","Abu"]},"gates":["sources","script_lock","cast_style","board","final"],"narration_only":true,"lip_sync":false}'),
+   'A narrator tells everything, sources are reviewed, and recitation is always a recording.', true,
+   '{"custom":["Prophets appear only as light.","Companions are never shown.","Other people: no face unless their character sheet says otherwise."],"depiction_default":"no_face","music":"none","recitation":"recorded","recitation_quiet":true,"source_review":{"enabled":true,"approvers":["Hana (scholar)","Abu"]},"gates":["sources","script_lock","cast_style","board","final"],"narration_only":true,"lip_sync":false}'),
   ('al-noor-studio', 'open-fiction', 'Open fiction',
-   'For original stories. Everything is allowed unless you add a rule.', false,
-   '{"depiction_default":"full","depiction_notes":["Full depiction for every character, faces and lip sync included."],"music":"generated","source_review":{"enabled":false,"approvers":[]},"gates":["script_lock","cast_style","final"],"narration_only":false,"lip_sync":true}'),
+   'For original stories: only a few approval gates.', false,
+   '{"custom":[],"depiction_default":"full","music":"generated","recitation":"any","recitation_quiet":false,"source_review":{"enabled":false,"approvers":[]},"gates":["script_lock","cast_style","final"],"narration_only":false,"lip_sync":true}'),
   ('tidewater', 'open-fiction', 'Open fiction',
-   'For original stories. Everything is allowed unless you add a rule.', true,
-   '{"depiction_default":"full","depiction_notes":["Full depiction for every character, faces and lip sync included."],"music":"generated","source_review":{"enabled":false,"approvers":[]},"gates":["script_lock","cast_style","final"],"narration_only":false,"lip_sync":true}'),
+   'For original stories: only a few approval gates.', true,
+   '{"custom":[],"depiction_default":"full","music":"generated","recitation":"any","recitation_quiet":false,"source_review":{"enabled":false,"approvers":[]},"gates":["script_lock","cast_style","final"],"narration_only":false,"lip_sync":true}'),
   ('tidewater', 'documentary', 'Documentary',
    'Narrator-led. Every claim is checked against sources before the script locks.', false,
-   '{"depiction_default":"full","depiction_notes":["Real people only from licensed footage or stills."],"music":"imported","source_review":{"enabled":true,"approvers":["Editor"]},"gates":["sources","script_lock","final"],"narration_only":true,"lip_sync":false}')
+   '{"custom":["Real people only from licensed footage or stills."],"depiction_default":"full","music":"imported","recitation":"any","recitation_quiet":false,"source_review":{"enabled":true,"approvers":["Editor"]},"gates":["sources","script_lock","final"],"narration_only":true,"lip_sync":false}')
 ) AS p(ws, slug, name, description, is_default, rules)
 JOIN workspaces w ON w.slug = p.ws;
 
@@ -164,7 +164,7 @@ INSERT INTO memory_files (workspace_id, project_id, path, content, updated_by_ki
 SELECT w.id, NULL, m.path, m.content, 'user', u.id, NULL
 FROM (VALUES
   ('house-style.md', E'# House style\n\nEvery Al Noor title shares these rules. Projects inherit them and can add stricter ones.\n\n- Hand-drawn anime look, cinematic light, painterly skies.\n- Narrator-led: nobody speaks on screen.\n- Calm pacing. A shot is never shorter than 4 seconds.'),
-  ('rules.md', E'# Workspace rules\n\n- Prophets appear only as light: never a face, a figure or a silhouette.\n- Verse text and translations come from the source pack only. Agents never type them.\n- Music: none (preset Narrated Quran story). Projects may override it.\n\n## Platform rule, fixed for every project\n- AI never generates Quran recitation. Each recitation line takes a recording made in the app or uploaded.')
+  ('rules.md', E'# Workspace rules\n\n- Prophets appear only as light: never a face, a figure or a silhouette.\n- Verse text and translations come from the source pack only. Agents never type them.\n- Music: none (preset Narrated Quran story). Projects may override it.\n- Recitation: recordings only (same preset). Each recitation line takes a recording made in the app or uploaded.')
 ) AS m(path, content)
 CROSS JOIN workspaces w CROSS JOIN users u
 WHERE w.slug = 'al-noor-studio' AND u.email = 'abu@example.com';
@@ -173,7 +173,7 @@ INSERT INTO memory_files (workspace_id, project_id, path, content, updated_by_ki
 SELECT p.workspace_id, p.id, m.path, m.content, 'coordinator', (SELECT id FROM users WHERE email = 'abu@example.com')
 FROM (VALUES
   ('CAVE', 'MEMORY.md', E'# The Sleepers of the Cave\n\nIndex of this project''s memory. Every thread reads this first, then what its job needs. Threads read; only the coordinator writes, after a person approves.\n\n- `rules.md`: depiction, sound and source rules\n- `style.md`: the look, palettes per scene, camera moves\n- `characters/youths.md`, `characters/dog.md`\n- `continuity.md`: wardrobe, props and time of day per scene\n- `sources.md`: approved text, translations and verse map\n- `decisions.md`: log of approvals'),
-  ('CAVE', 'rules.md', E'# Rules\n\nPreset: Narrated Quran story, no overrides.\n\n## Depiction\n- **The youths:** no face. Back view, silhouettes or hooded at a distance.\n- **Their number:** keep it unknown. 18:22 leaves it to Allah, so never frame a countable group.\n- **The dog:** may be shown fully. Never named in narration.\n- **The king:** silhouette only, as a shadow on walls.\n\n## Sound\n- Music: none (from the preset). Ambience, effects and voice only.\n- Nothing sits under a recitation line; 400 ms of silence either side.\n\n## Recitation\n- Never generated. 18:25 and 18:26 still need recordings.'),
+  ('CAVE', 'rules.md', E'# Rules\n\nPreset: Narrated Quran story, no overrides.\n\n## Depiction\n- **The youths:** no face. Back view, silhouettes or hooded at a distance.\n- **Their number:** keep it unknown. 18:22 leaves it to Allah, so never frame a countable group.\n- **The dog:** may be shown fully. Never named in narration.\n- **The king:** silhouette only, as a shadow on walls.\n\n## Sound\n- Music: none (from the preset). Ambience, effects and voice only.\n- Nothing sits under a recitation line; 400 ms of silence either side.\n\n## Recitation\n- Recordings only (from the preset). 18:25 and 18:26 still need recordings.'),
   ('CAVE', 'style.md', E'# Style\n\nStyle token `@noor_anime_v2`.\n\n- Golden dusk for the city, cool blue night for the flight, amber shafts in the cave.\n- Camera: push in, pull out or pan, never more than 8% scale over a shot.\n- Subtitles: two lines at most, 42 characters a line.'),
   ('CAVE', 'characters/youths.md', E'# The youths\n\nToken `@youths_back`.\n\n- Wool cloaks in muted indigo and undyed brown, hoods up when travelling.\n- Never a face. The group always runs off frame.'),
   ('CAVE', 'characters/dog.md', E'# The dog\n\nToken `@dog_ref`.\n\n- Lean, sandy coat, darker muzzle.\n- In the cave it lies at the entrance with forelegs stretched (18:18).'),
@@ -356,7 +356,7 @@ FROM (VALUES
   ('CAVE', 16, 'message',   'agent',  'Building ambience beds per scene first, then spot effects. Nothing will sit under the recitation.', '{}', 3),
   ('CAVE', 9,  'system',    'system', 'Coordinator started this thread.', '{}', 60),
   ('CAVE', 9,  'tool_call', 'agent',  'recordings.check', '{"arg":"narration v3 · 5 recitation lines","result":"2 missing"}', 50),
-  ('CAVE', 9,  'flag',      'agent',  'Recitation is never generated. 18:25 and 18:26 have no recording, so I can''t time scene 6. Please record them in the Script view or upload a file.', '{}', 7),
+  ('CAVE', 9,  'flag',      'agent',  'This project takes recordings only for recitation. 18:25 and 18:26 have no recording, so I can''t time scene 6. Please record them in the Script view or upload a file.', '{}', 7),
   ('CAVE', 11, 'system',    'system', 'Coordinator started this thread.', '{}', 300),
   ('CAVE', 11, 'job_update','agent',  'Take 1 failed the continuity check: faces turned to camera at 00:04.', '{}', 240),
   ('CAVE', 11, 'job_update','agent',  'Take 2 failed the same check. I stopped after two tries.', '{}', 180),
@@ -394,7 +394,7 @@ FROM (VALUES
   ('CAVE', 'user', 'abu@example.com', 'Let''s get scenes 3 to 6 moving. Narration for 4 to 6, keyframes for the cave at dawn, and a soundscape that follows the script. Keep faces hidden.', '[]', 10),
   ('CAVE', 'coordinator', NULL, 'Started three threads in parallel. I queued the rough cut behind the keyframes and sound, and localisation behind the script lock. All of them read rules.md first.', '["CAVE-14","CAVE-15","CAVE-16"]', 9),
   ('CAVE', 'coordinator', NULL, 'CAVE-17 found two issues that need your call: the count of the youths in shot 1.3, and a commentary detail in line 5.2.', '["CAVE-17"]', 2),
-  ('CAVE', 'coordinator', NULL, 'CAVE-9 needs two recitation recordings, 18:25 and 18:26. Recitation is never generated, so please record or upload them. The rough cut waits for them.', '["CAVE-9"]', 1),
+  ('CAVE', 'coordinator', NULL, 'CAVE-9 needs two recitation recordings, 18:25 and 18:26. This project takes recordings only, so please record or upload them. The rough cut waits for them.', '["CAVE-9"]', 1),
   ('LHK', 'user', 'abu@example.com', 'Sketch a score for the storm scene. Piano and low strings, nothing busy.', '[]', 9),
   ('LHK', 'coordinator', NULL, 'Generated music is on for this project, so I started the Composer.', '["LHK-4"]', 8)
 ) AS m(pkey, author, email, body, refs, ago)

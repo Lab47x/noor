@@ -55,9 +55,9 @@ const say = async text => {
   return page.locator('.chat .msg').last();
 };
 
-await step('the coordinator refuses to generate recitation', async () => {
+await step('the coordinator points to recording where the project takes recordings only', async () => {
   const last = await say('Generate the recitation for 18:25 with a nice voice');
-  await last.locator('.tx', { hasText: /never generates Quran recitation/ }).waitFor();
+  await last.locator('.tx', { hasText: /takes recordings only for recitation/ }).waitFor();
 });
 
 await step('the coordinator routes a follow-up to the thread already on scene 3', async () => {
@@ -120,7 +120,8 @@ await step('upload the other line with a credit', async () => {
 
 await step('rules: override music, then return to the preset', async () => {
   await page.goto(BASE + '/w/al-noor-studio/p/CAVE/rules');
-  await page.locator('.setrow.fixed', { hasText: 'Platform rule' }).waitFor();
+  await page.locator('.wr-list', { hasText: 'Prophets appear only as light.' }).waitFor();
+  await page.locator('[aria-label="Recitation"] button.on', { hasText: 'Recordings only' }).waitFor();
   await page.locator('[aria-label="Music setting"] button', { hasText: 'Imported tracks only' }).click();
   await page.locator('.setrow', { hasText: 'Music' }).locator('.ovr').waitFor();
   await page.locator('button', { hasText: 'Import a track' }).waitFor();
@@ -152,11 +153,35 @@ await step('memory shows the recorded decision', async () => {
 });
 
 await step('workspace pages render', async () => {
-  for (const [path, text] of [['running', 'Working'], ['projects', 'The Sleepers of the Cave'], ['scripts', 'Narration v3'], ['characters', 'The youths of the cave'], ['agents', 'Storyboard artist'], ['rules', 'Platform rule'], ['media/images', 'Image generation'], ['media/audio', 'Audio']]) {
+  for (const [path, text] of [['running', 'Working'], ['projects', 'The Sleepers of the Cave'], ['scripts', 'Narration v3'], ['characters', 'The youths of the cave'], ['agents', 'Storyboard artist'], ['rules', 'Noor has no rules of its own'], ['media/images', 'Image generation'], ['media/audio', 'Audio']]) {
     await page.goto(`${BASE}/w/al-noor-studio/${path}`);
     await page.locator('#main', { hasText: text }).waitFor();
     await shot('09-' + path.replace('/', '-'));
   }
+});
+
+await step('rules: people write their own preset, and make it the default', async () => {
+  await page.goto(`${BASE}/w/al-noor-studio/rules`);
+  await page.getByRole('button', { name: 'New preset' }).click();
+  await page.fill('#pr-name', 'Bedtime stories');
+  await page.getByRole('button', { name: 'Create preset' }).click();
+  const card = page.locator('.ruleset', { hasText: 'Bedtime stories' });
+  await card.locator('.rs-h small', { hasText: 'No rules yet' }).waitFor();
+  const add = card.getByRole('textbox', { name: 'Add a rule' });
+  for (const rule of ['Nothing scary after sunset.', 'Every story ends at home.']) { await add.fill(rule); await add.press('Enter'); await card.locator('.wr-list li', { hasText: rule }).waitFor(); }
+  await card.getByRole('button', { name: 'Edit rule: Nothing scary after sunset.' }).click();
+  await card.getByRole('textbox', { name: 'Edit the rule' }).fill('Nothing scary, ever.');
+  await card.getByRole('button', { name: 'Save' }).click();
+  await card.getByRole('button', { name: 'Remove rule: Every story ends at home.' }).click();
+  await card.locator('[aria-label="Music setting"] button', { hasText: 'None' }).click();
+  await card.getByRole('button', { name: 'Make default' }).click();
+  await toast(/Bedtime stories is the default/);
+  await page.reload();
+  const first = page.locator('.ruleset').first();
+  await first.locator('.rs-h', { hasText: 'Bedtime stories' }).locator('.chip', { hasText: 'Default' }).waitFor();
+  await first.locator('.rs-h small', { hasText: '1 written rule · Music: none' }).waitFor();
+  if ((await first.locator('.wr-list li').allTextContents()).join() !== 'Nothing scary, ever.') throw new Error('the written rules were not saved');
+  await shot('09-rules-own');
 });
 
 await step('video generation shows Coming soon and cannot be started', async () => {

@@ -1,46 +1,42 @@
 import { describe, expect, it } from 'vitest';
 import { modeComingSoon, parseThreadRef, threadTypeComingSoon, uiState } from '../src/shared/domain';
-import { PRESET_TEMPLATES, RuleOverridesSchema, asksForRecitation, checkJobPolicy, effectiveRules, type RuleSet } from '../src/shared/rules';
+import { NO_RULES, RuleOverridesSchema, RuleSetSchema, asksForRecitation, checkJobPolicy, effectiveRules, rulesForPrompt, rulesInBrief, type RuleSet } from '../src/shared/rules';
 
-const open: RuleSet = PRESET_TEMPLATES.find(p => p.slug === 'open-fiction')!.rules;
-const narrated: RuleSet = PRESET_TEMPLATES.find(p => p.slug === 'narrated-quran-story')!.rules;
+const open = NO_RULES;
+const recorded: RuleSet = { ...NO_RULES, recitation: 'recorded' };
 
-describe('fixed recitation rule', () => {
-  it('refuses every generative capability on a recitation line, whatever the preset', () => {
-    for (const rules of [open, narrated]) {
-      for (const capability of ['speech', 'music', 'sfx', 'voice_design', 'video', 'image', 'render'] as const) {
-        const r = checkJobPolicy({ capability, lineKind: 'recitation', rules });
-        expect(r.ok, capability).toBe(false);
-        if (!r.ok) expect(r.code).toBe('recitation_never_generated');
-      }
+describe('Noor sets no rules of its own', () => {
+  it('a new preset limits nothing', () => {
+    expect(RuleSetSchema.parse(NO_RULES)).toEqual(NO_RULES);
+    expect(rulesInBrief(NO_RULES)).toEqual([]);
+    expect(rulesForPrompt(NO_RULES)).toBe('');
+    for (const capability of ['image', 'music', 'sfx', 'voice_design', 'llm', 'render', 'align', 'transcribe'] as const) {
+      expect(checkJobPolicy({ capability, rules: NO_RULES }).ok, capability).toBe(true);
     }
   });
 
-  it('allows analysing a recording of a recitation line (alignment, transcription)', () => {
-    expect(checkJobPolicy({ capability: 'align', lineKind: 'recitation', rules: open }).ok).toBe(true);
-    expect(checkJobPolicy({ capability: 'transcribe', lineKind: 'recitation', rules: open }).ok).toBe(true);
+  it('AI may voice recitation, and prompts may ask for it', () => {
+    expect(checkJobPolicy({ capability: 'speech', lineKind: 'recitation', rules: open }).ok).toBe(true);
+    expect(checkJobPolicy({ capability: 'music', rules: open, prompt: 'A soft Quran recitation of Surah al-Kahf' }).ok).toBe(true);
+  });
+});
+
+describe('recordings only, when a project sets it', () => {
+  it('refuses every way of making sound for a recitation line', () => {
+    for (const capability of ['speech', 'music', 'sfx', 'voice_design', 'video'] as const) {
+      expect(checkJobPolicy({ capability, lineKind: 'recitation', rules: recorded }), capability).toMatchObject({ ok: false, code: 'recordings_only' });
+    }
+    expect(checkJobPolicy({ capability: 'align', lineKind: 'recitation', rules: recorded }).ok).toBe(true);
+    expect(checkJobPolicy({ capability: 'transcribe', lineKind: 'recitation', rules: recorded }).ok).toBe(true);
   });
 
-  it('refuses free-text audio prompts that ask for recitation', () => {
-    const r = checkJobPolicy({ capability: 'music', rules: open, prompt: 'A soft Quran recitation of Surah al-Kahf' });
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.code).toBe('recitation_never_generated');
-    const s = checkJobPolicy({ capability: 'sfx', rules: open, prompt: 'tajweed reading in a mosque' });
-    expect(s.ok).toBe(false);
-  });
-
-  it('does not refuse ordinary prompts', () => {
-    expect(checkJobPolicy({ capability: 'sfx', rules: open, prompt: 'wind across a mountain ridge at night' }).ok).toBe(true);
-    expect(checkJobPolicy({ capability: 'image', rules: narrated, prompt: 'cave mouth at dawn' }).ok).toBe(true);
-  });
-
-  it('speech only voices narration or dialogue lines', () => {
-    expect(checkJobPolicy({ capability: 'speech', lineKind: 'narration', rules: open }).ok).toBe(true);
-    expect(checkJobPolicy({ capability: 'speech', lineKind: 'dialogue', rules: open }).ok).toBe(true);
-    const none = checkJobPolicy({ capability: 'speech', rules: open });
-    expect(none.ok).toBe(false);
-    const cue = checkJobPolicy({ capability: 'speech', lineKind: 'sfx_cue', rules: open });
-    expect(cue.ok).toBe(false);
+  it('refuses free-text sound prompts that ask for recitation, and nothing else', () => {
+    expect(checkJobPolicy({ capability: 'music', rules: recorded, prompt: 'A soft Quran recitation of Surah al-Kahf' })).toMatchObject({ code: 'recordings_only' });
+    expect(checkJobPolicy({ capability: 'sfx', rules: recorded, prompt: 'tajweed reading in a mosque' })).toMatchObject({ code: 'recordings_only' });
+    expect(checkJobPolicy({ capability: 'sfx', rules: recorded, prompt: 'wind across a mountain ridge at night' }).ok).toBe(true);
+    expect(checkJobPolicy({ capability: 'image', rules: recorded, prompt: 'cave mouth at dawn' }).ok).toBe(true);
+    // Narration may say that someone recites.
+    expect(checkJobPolicy({ capability: 'speech', lineKind: 'narration', rules: recorded, prompt: 'Her father recited it every night.' }).ok).toBe(true);
   });
 
   it('spots asks for recitation in chat', () => {
@@ -50,32 +46,40 @@ describe('fixed recitation rule', () => {
   });
 });
 
-describe('music is a per-project setting', () => {
-  it('generated music only when the effective rules say generated', () => {
+describe('speech and music', () => {
+  it('speech voices lines that are spoken', () => {
+    expect(checkJobPolicy({ capability: 'speech', lineKind: 'narration', rules: open }).ok).toBe(true);
+    expect(checkJobPolicy({ capability: 'speech', lineKind: 'dialogue', rules: open }).ok).toBe(true);
+    expect(checkJobPolicy({ capability: 'speech', rules: open })).toMatchObject({ code: 'speech_needs_line' });
+    expect(checkJobPolicy({ capability: 'speech', lineKind: 'sfx_cue', rules: open })).toMatchObject({ code: 'speech_line_kind' });
+  });
+
+  it('music follows the project\'s setting', () => {
     expect(checkJobPolicy({ capability: 'music', rules: open }).ok).toBe(true);
-    const none = checkJobPolicy({ capability: 'music', rules: narrated });
-    expect(none.ok).toBe(false);
-    if (!none.ok) expect(none.code).toBe('music_not_enabled');
-    const imported = checkJobPolicy({ capability: 'music', rules: effectiveRules(open, { music: 'imported' }) });
-    expect(imported.ok).toBe(false);
+    expect(checkJobPolicy({ capability: 'music', rules: effectiveRules(open, { music: 'none' }) })).toMatchObject({ code: 'music_not_enabled' });
+    expect(checkJobPolicy({ capability: 'music', rules: effectiveRules(open, { music: 'imported' }) })).toMatchObject({ code: 'music_not_enabled' });
   });
 });
 
 describe('presets and overrides', () => {
   it('overrides replace top-level keys', () => {
-    const r = effectiveRules(narrated, { music: 'imported', source_review: { enabled: false, approvers: [] } });
-    expect(r.music).toBe('imported');
-    expect(r.source_review.enabled).toBe(false);
-    expect(r.depiction_default).toBe('no_face');
+    const preset: RuleSet = { ...recorded, custom: ['No faces.'], music: 'none', depiction_default: 'no_face' };
+    const r = effectiveRules(preset, { music: 'imported', custom: ['Only the sea.'] });
+    expect(r).toMatchObject({ music: 'imported', custom: ['Only the sea.'], recitation: 'recorded', depiction_default: 'no_face' });
   });
 
-  it('rejects unknown override keys, including any attempt to switch the recitation rule', () => {
-    expect(() => RuleOverridesSchema.parse({ allow_ai_recitation: true })).toThrow();
+  it('an override sets only what it names', () => {
+    expect(RuleOverridesSchema.parse({ recitation: 'recorded' })).toEqual({ recitation: 'recorded' });
+    expect(() => RuleOverridesSchema.parse({ no_such_rule: true })).toThrow();
     expect(() => RuleOverridesSchema.parse({ music: 'loud' })).toThrow();
+    expect(() => RuleOverridesSchema.parse({ custom: ['  '] })).toThrow();
   });
 
-  it('no preset template sets music for everyone: each one is just an example', () => {
-    expect(new Set(PRESET_TEMPLATES.map(p => p.rules.music)).size).toBeGreaterThan(1);
+  it('tells models the written rules first, then the settings that limit something', () => {
+    const text = rulesForPrompt({ ...recorded, custom: ['Never show the king.', 'Ravens mean bad news.'], music: 'none', gates: ['final'] });
+    expect(text).toBe('The creator\'s rules for this project. Follow every one:\n- Never show the king.\n- Ravens mean bad news.\n\n'
+      + 'Project settings: No music. Recitation comes only from recordings a person makes or imports; it is never voiced by AI. A person approves at these points: final review.');
+    expect(rulesInBrief({ ...recorded, custom: ['a', 'b'] })).toEqual(['2 written rules', 'Recitation: recordings only']);
   });
 });
 

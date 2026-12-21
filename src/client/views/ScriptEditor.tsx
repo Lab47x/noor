@@ -9,7 +9,7 @@ interface ImportResult { version: number; scenes: number; lines: number; shots: 
 interface ProviderLine { capability: string; provider: string; model: string; stub: boolean }
 
 export const LINE_KIND_LABEL: Record<string, string> = {
-  narration: 'Narration', dialogue: 'Dialogue', recitation: 'Recitation (recorded by a person)', sfx_cue: 'Sound cue', music_cue: 'Music cue', on_screen_text: 'On-screen text',
+  narration: 'Narration', dialogue: 'Dialogue', recitation: 'Recitation', sfx_cue: 'Sound cue', music_cue: 'Music cue', on_screen_text: 'On-screen text',
 };
 
 const EXAMPLE = `Title: The Corner Café
@@ -63,7 +63,7 @@ export function ScriptImportForm({ projectId, initial = '', locked, version, onD
           <li><b>Narration</b> is plain text. A blank line starts a new narration line.</li>
           <li><b>Dialogue</b>: <code>MAYA: One flat white, please.</code>, or <code>MAYA (quietly): …</code></li>
           <li><b>Scene sound</b>: <code>AMBIENCE: busy café chatter, espresso machine</code> for the bed under the scene, <code>[SFX: a cup set on a saucer]</code> for a sound at that moment.</li>
-          <li><b>Recitation</b>: <code>RECITATION (18:25)</code>. A person records it; AI never voices it.</li>
+          <li><b>Recitation</b>: <code>RECITATION (18:25): the words</code>. Leave the words out if you will add a recording.</li>
           <li><b>Music</b> <code>[MUSIC: …]</code> and <b>on-screen text</b> <code>[ON SCREEN: …]</code> follow the project's rules.</li>
         </ul>
         <p>{model ? `With ${model} connected, the model reads the script instead, keeps your words, and plans the shots.` : 'Connect a model in Settings, Accounts and it reads looser scripts too, keeping your words.'}</p>
@@ -145,7 +145,7 @@ export function LineModal({ line, sceneId, mode, onClose }: { line: EditableLine
           <textarea id="ln-text" className="inp" autoFocus value={text} onChange={e => setText(e.target.value)} style={{ minHeight: 90 }}
             placeholder={kind === 'sfx_cue' ? 'A cup set down on a saucer' : kind === 'narration' ? 'The café opens at seven.' : ''} /></div>
         {(kind === 'narration' || kind === 'dialogue') && <div className="field"><label htmlFor="ln-dir">Direction</label><input id="ln-dir" className="inp" value={direction} onChange={e => setDirection(e.target.value)} placeholder="warm, unhurried" /></div>}
-        {kind === 'recitation' && <div className="dimmer" style={{ fontSize: 12.5 }}>Recitation is never generated. Record or upload it on the Script tab once the line is saved.</div>}
+        {kind === 'recitation' && <div className="dimmer" style={{ fontSize: 12.5 }}>Once the line is saved you can record or upload it on the Script tab. With its words here, a voice thread can voice it too, unless the project's rules take recordings only.</div>}
         {err && <div className="flag"><Icon name="triangle-alert" sm /><div>{err}</div></div>}
       </div>
     </Modal>
