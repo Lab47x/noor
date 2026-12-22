@@ -3,7 +3,7 @@ title: Claude Code on this computer
 description: If Claude Code is installed and signed in on your computer, Noor can use it to write, with your own Claude plan.
 ---
 
-Noor runs **your own Claude Code** to do its writing. Claude Code keeps its own sign-in: Noor never sees your password or token. Requests count toward your Claude plan.
+Noor runs **your own Claude Code** to do its writing. Claude Code keeps its own sign-in: Noor never sees your password or token. Requests count toward your Claude plan, not toward your [budget](/docs/accounts/budgets/).
 
 ## Before you start
 

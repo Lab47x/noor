@@ -35,9 +35,13 @@ Threads only run when a person runs them. Open the thread and choose {icon:play}
 
 The thread has a question you haven't answered. Scroll the feed to the decision card, pick an option, then approve.
 
-### A thread says a job would go over its budget
+### A thread stopped at a budget
 
-Noor refused the job before it reached the provider, so nothing was charged. The flag in the thread says how much was spent and how much more the job would cost. A project's budget is set when you create it, and each thread gets its agent's default budget, shown on the [Agents](/docs/workspace/agents/) page. See [Budgets](/docs/get-started/concepts/#budgets).
+Noor stopped before the job reached the provider, so nothing was charged. The flag in the thread says how much was spent and the most the job would cost. Choose **Change the budget**, then **Save and go on**: the thread keeps what it made and carries on. See [Budgets](/docs/accounts/budgets/).
+
+### Writing is paused although a model is connected
+
+Your Claude or ChatGPT plan is used up or signed out, and Noor won't spend money on your API key without asking. Wait until the plan is back, sign in again in **Settings › Accounts**, or choose **Go on and pay** in **Settings › Budget**. See [When your plan runs out](/docs/accounts/budgets/#when-your-plan-runs-out).
 
 ### A thread failed
 

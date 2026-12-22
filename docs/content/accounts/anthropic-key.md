@@ -40,4 +40,4 @@ Pick a **Model** on the card to choose which Claude model Noor uses.
 - **Remove** deletes the key from Noor.
 
 > [!TIP] Keep an eye on cost
-> Every request Noor makes is billed to your Anthropic account. Set spending limits in the Claude Console, and use project and thread budgets in Noor. See [Budgets](/docs/get-started/concepts/#budgets).
+> Every request Noor makes is billed to your Anthropic account. Set spending limits in the Claude Console, and a budget in Noor. See [Budgets](/docs/accounts/budgets/).

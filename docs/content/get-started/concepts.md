@@ -88,10 +88,10 @@ Animated video is {soon}. See [Coming soon](/docs/help/coming-soon/).
 
 ## Budgets
 
-Every call to an AI provider costs a little money, paid to that provider. Noor tracks it at three levels:
+Noor uses your own accounts and never bills you. Writing through your Claude or ChatGPT plan is covered by that plan. Pictures and sound, and writing with an API key, cost a little money, paid to the company that makes them. A budget is the most Noor may spend that way:
 
-- each **thread** has a budget, shown as cost of budget on the thread,
-- each **project** has a budget, shown on its Overview,
+- each **thread** can have a budget, shown next to its cost,
+- each **project** can have a budget, shown on its Overview,
 - each **workspace** has a monthly budget, shown at the bottom of the sidebar.
 
-Before every provider call, Noor estimates the cost and checks the thread and project budgets. If the call would go over either one, Noor doesn't make it, and the thread shows a flag saying how much has been spent and how much more the call would cost.
+Before every paid job, Noor works out the most it can cost. If that would pass any of the three, the job doesn't run: the thread stops, keeps what it made and asks you. Read more: [Budgets](/docs/accounts/budgets/).

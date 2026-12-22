@@ -14,7 +14,7 @@ description: A workspace holds everything your projects share: characters, style
 | **Agents** and their instructions | Agents. See [Agents](/docs/workspace/agents/). |
 | **Rule presets** | Rules. See [Rules and presets](/docs/workspace/rules/). |
 | **Workspace memory files** shared by every project | A project's Memory tab, under From the workspace |
-| **A monthly budget** | The meter at the bottom of the sidebar |
+| **A monthly budget** | The meter at the bottom of the sidebar, and **Settings › Budget** |
 
 Use one workspace for everything you make. Start a second when you want a clean set of characters and rules, for example for a client or a separate series.
 
@@ -28,7 +28,7 @@ You name your first workspace the first time you open Noor. To add another, clic
 
 ## The workspace budget
 
-The meter at the bottom of the sidebar shows how much the workspace has spent with AI providers this month, against its monthly budget. Each project and thread also has its own budget. See [Budgets](/docs/get-started/concepts/#budgets).
+The meter at the bottom of the sidebar shows how much the workspace has spent on your own API keys this month, against its monthly budget. Work your Claude or ChatGPT plan covers isn't in it. Click the meter to change the budget. See [Budgets](/docs/accounts/budgets/).
 
 ## Scripts across projects
 

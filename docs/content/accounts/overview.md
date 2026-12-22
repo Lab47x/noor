@@ -32,8 +32,10 @@ Connect as many as you like. Noor never charges you for these requests: you pay 
 
 When more than one is connected, a **Model to use** menu appears in the box at the top:
 
-- **Automatic (first connected)** uses the first connected account in the order on the page: Claude Code, Anthropic API key, ChatGPT, OpenAI API key.
+- **Automatic (plans first)** uses a plan when one is connected: Claude Code, then ChatGPT. Without a plan it uses an API key: Anthropic, then OpenAI.
 - Pick one to always use it.
+
+When a plan is used up or signed out, Noor pauses writing instead of moving to a key that costs money, unless you allow it. See [When your plan runs out](/docs/accounts/budgets/#when-your-plan-runs-out).
 
 Each connection also has a **Model** menu once it's connected, so you can choose which of that company's models to use.
 

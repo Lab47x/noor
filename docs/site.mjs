@@ -62,6 +62,7 @@ export const nav = [
       ['accounts/chatgpt', 'ChatGPT'],
       ['accounts/openai-key', 'OpenAI API key'],
       ['accounts/media-providers', 'Image and voice providers'],
+      ['accounts/budgets', 'Budgets'],
       ['accounts/privacy', 'Your data and keys'],
     ],
   },

@@ -22,7 +22,7 @@ description: Short definitions of the words Noor uses, from agent to workspace.
 : What a thread should make, what to read first, and what done looks like.
 
 **Budget**
-: The most a thread or a project may spend on AI jobs. A job that would go over is refused and flagged. See [Concepts](/docs/get-started/concepts/#budgets).
+: The most a thread, a project or a workspace in a month may spend on your own API keys. A job that would go over doesn't run. Work your Claude or ChatGPT plan covers doesn't count. See [Budgets](/docs/accounts/budgets/).
 
 **Candidate**
 : One of several pictures made for a shot. You pick one to be the keyframe.

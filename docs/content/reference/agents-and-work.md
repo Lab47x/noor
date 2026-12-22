@@ -48,5 +48,5 @@ The **Memory** column is what each agent is allowed to do with project memory. A
 ## Rules every agent follows
 
 - **Project rules:** depiction, music, source review, gates, narration only and lip sync. See [Rule settings](/docs/reference/rule-settings/).
-- **Budgets:** a job that would go over the thread's or the project's budget is refused and flagged in the thread.
+- **Budgets:** a paid job that would go over the thread's, the project's or the month's budget doesn't run, and the thread stops and asks you. Work your Claude or ChatGPT plan covers never counts.
 - **Recitation:** no agent can make recitation audio. The Voice director only lists recitation lines that still need a recording and asks a person for them.
