@@ -112,7 +112,9 @@ export class FfmpegRenderer implements RenderService {
         if (!f) {
           f = job.read(assetId).then(async (src: MediaSource | null) => {
             if (!src) return null;
-            if ('path' in src) return src.path;
+            // Windows FFmpeg can report a valid library file as missing past MAX_PATH.
+            // Use the extended path for both sound decoding and picture preparation.
+            if ('path' in src) return path.toNamespacedPath(src.path);
             const file = path.join(dir, `in-${n++}.${src.ext.replace(/[^a-z0-9]/gi, '') || 'bin'}`);
             await fsp.writeFile(file, src.bytes);
             return file;
@@ -152,7 +154,7 @@ export class FfmpegRenderer implements RenderService {
   /** Decodes a sound to interleaved 48 kHz stereo floats. */
   private async decode(file: string): Promise<Pcm | null> {
     const r = await this.run(['-hide_banner', '-nostdin', '-v', 'error', '-i', file, '-f', 'f32le', '-ac', '2', '-ar', String(SAMPLE_RATE), 'pipe:1'], { binaryOut: true });
-    if (r.code !== 0 || !r.out?.length) return null;
+    if (r.code !== 0 || !r.out || r.out.length < 8) return null;
     const ab = new ArrayBuffer(r.out.length - (r.out.length % 8));
     new Uint8Array(ab).set(r.out.subarray(0, ab.byteLength));
     const data = new Float32Array(ab);
@@ -187,7 +189,9 @@ export class FfmpegRenderer implements RenderService {
               if (clip.layer === 'recitation') {
                 throw new Error(`The recitation recording${clip.label ? ` for ${clip.label}` : ''} is missing or cannot be read. Record or import it again, then render.`);
               }
-              release(clip.asset_id); continue;
+              // Unvoiced lines have no scheduled clip. A selected clip must survive export.
+              const layer = clip.layer === 'effects' ? 'sound effect' : clip.layer;
+              throw new Error(`The ${layer} clip at ${(clip.start_ms / 1000).toFixed(2)} s is missing or cannot be read. Restore the file or choose another take, then render again.`);
             }
             const end = Math.min(clipEndFrame(clip), clip.loop ? Infinity : clipStartFrame(clip) + pcm.frames);
             live.push({ clip, pcm, end });

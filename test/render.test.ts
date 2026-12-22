@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { duckCurve, hushCurve, mixBlock, type Pcm } from '../src/api/mix';
+import { noiseBed } from '../src/api/providers/wav';
 import { planRender, shotFrames, splitCue, srtTime, toSrt, type PlanClip } from '../src/api/renderPlan';
 import { FileBucket } from '../src/server/files';
 import { FfmpegRenderer } from '../src/server/render';
@@ -164,7 +165,41 @@ describe('the library folder', () => {
   });
 });
 
-describe('a recitation recording that cannot be read', () => {
+describe('source media in a render', () => {
+  it.skipIf(!hasFfmpeg)('keeps picture and sound from library paths longer than 260 characters', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'noor-library-'));
+    try {
+      const folder = path.join(root, ...Array(4).fill('project-'.repeat(8)));
+      fs.mkdirSync(folder, { recursive: true });
+      fs.writeFileSync(path.join(folder, 'room.wav'), noiseBed(4000));
+      fs.writeFileSync(path.join(folder, 'white.ppm'), Buffer.concat([Buffer.from('P6\n8 8\n255\n'), Buffer.alloc(8 * 8 * 3, 255)]));
+      const plan = planRender(tl([scene({ number: 1, start_ms: 0, duration_ms: 4000,
+        bed: { asset_id: 'room.wav', duration_ms: 4000, gain_db: -14, imported: true, credit: null },
+        shots: [{ id: 'a', number: '1.1', start_ms: 0, duration_ms: 4000, asset_id: 'white.ppm', picked: true, move: 'static', description: '' }],
+      })]), { aspect: '16:9' });
+      const result = await new FfmpegRenderer().render({
+        plan: { ...plan, width: 256, height: 144 }, title: 'Library',
+        read: async id => ({ path: path.join(folder, id) }), onProgress: () => undefined,
+      });
+      try {
+        expect(Number.isFinite(result.loudness_lufs)).toBe(true);
+        // A failed image import previously substituted a dark frame without failing the render.
+        const frame = execFileSync('ffmpeg', ['-v', 'error', '-ss', '1', '-i', result.mp4,
+          '-frames:v', '1', '-vf', 'scale=2:2', '-pix_fmt', 'gray', '-f', 'rawvideo', 'pipe:1']);
+        expect(frame[0]).toBeGreaterThan(220);
+      } finally { await result.cleanup(); }
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+  });
+
+  it.skipIf(!hasFfmpeg)('reports the layer and time instead of silently dropping an unreadable imported cue', async () => {
+    const plan = planRender(tl([scene({ number: 1, start_ms: 0, duration_ms: 3000,
+      effects: [{ line_id: 'c1', text: 'Door bell', asset_id: 'bell', start_ms: 1200, duration_ms: 1000, gain_db: -8, cue_gain_db: 0, offset_ms: 0, credit: null, imported: true }],
+    })]), { aspect: '16:9' });
+    await expect(new FfmpegRenderer().render({ plan, title: 'Café', onProgress: () => undefined,
+      read: async () => ({ ext: 'wav', bytes: new Uint8Array([1, 2, 3]) }),
+    })).rejects.toThrow(/sound effect clip at 1.20 s is missing or cannot be read/);
+  });
+
   it.skipIf(!hasFfmpeg)('stops the render instead of leaving silence where it belongs', async () => {
     const plan = planRender(tl([scene({ number: 1, start_ms: 0, duration_ms: 3000,
       lines: [{ id: 'r1', kind: 'recitation', ord: 10, text: '', speaker: '', source_ref: '18:25', start_ms: 600, duration_ms: 2000, asset_id: 'gone', estimated: false, gain_db: 0 }],
