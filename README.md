@@ -126,3 +126,12 @@ build/                app icon and macOS entitlements
 scripts/              build, dev server, SQL helpers
 test/                 vitest tests, browser and desktop smoke tests
 ```
+
+## Licence
+
+Noor's own code is under the [MIT licence](LICENSE). The parts it uses keep their own licences:
+
+- **Icons:** Lucide, under the ISC and MIT licences in [`licenses/lucide.txt`](licenses/lucide.txt).
+- **FFmpeg:** an LGPL build, with its licence and exact source next to the binary in the app.
+- **Claude Agent SDK** (`@anthropic-ai/claude-agent-sdk`): Anthropic's own terms, not an open-source licence.
+- **Other npm packages and the fonts:** the licence in each package.
