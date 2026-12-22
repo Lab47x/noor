@@ -15,6 +15,7 @@ import { Spend } from './Spend';
 import { TimingEditor } from './TimingEditor';
 import { MotionGuide } from './MotionGuide';
 import { ProjectChat } from './ProjectChat';
+import { Handovers, type ReviewTarget } from './Handovers';
 import { FilmPlayer } from './FilmPlayer';
 import { ScenePlayer } from './ScenePlayer';
 import { LineModal, SceneAmbience, ScriptImportForm, ScriptTextModal, ShotEditor, type EditableLine } from './ScriptEditor';
@@ -38,6 +39,7 @@ export interface ProjectDetail {
 export function ProjectView({ projectId, tab }: { projectId: string; tab: Tab }) {
   const { ws } = useWs();
   const [show, setChat] = useState(() => !window.matchMedia('(max-width: 1120px)').matches);
+  const [review, setReview] = useState<ReviewTarget>();
   const { data: p, error } = useApi<ProjectDetail>(`/api/projects/${projectId}`);
   if (error) return <><Header crumbs={['Project']} /><ErrorBox error={error} /></>;
   if (!p) return <><Header crumbs={['Project']} /><Loading /></>;
@@ -54,6 +56,7 @@ export function ProjectView({ projectId, tab }: { projectId: string; tab: Tab })
   </>;
   return <>
     <Header crumbs={crumbs} mid={tabs} right={render} />
+    <Handovers key={p.id} project={p} target={review} open={setReview} />
     <div className={show ? 'project-layout with-conversation' : 'project-layout'}>
       <div className="project-canvas">
         {tab === 'threads' ? <ThreadsTab p={p} /> :
@@ -64,7 +67,7 @@ export function ProjectView({ projectId, tab }: { projectId: string; tab: Tab })
           <Overview p={p} />}
       </div>
       <div className="project-conversation" hidden={!show}>
-        <ProjectChat key={p.id} p={p} visible={show} onClose={() => setChat(false)} />
+        <ProjectChat key={p.id} p={p} visible={show} onClose={() => setChat(false)} onReview={setReview} />
       </div>
     </div>
   </>;

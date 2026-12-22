@@ -206,7 +206,7 @@ projects.get('/projects/:id/messages', async c => {
   const p = await projectAccess(c, c.req.param('id'));
   const sql = c.get('sql');
   return c.json(await sql`
-    SELECT m.id::text AS id, m.author_kind, m.body, m.refs, m.memory_path, m.created_at, m.pinned_at,
+    SELECT m.id::text AS id, m.author_kind, m.body, m.refs, m.memory_path, m.created_at, m.pinned_at, m.handover_id,
            u.display_name AS user_name, u.initials AS user_initials, u.color AS user_color,
            coalesce((SELECT json_agg(json_build_object('ref', r.ref, 'id', t.id, 'title', t.title, 'status', t.status,
                                                        'type', t.type, 'agent_abbrev', a.abbrev, 'agent_color', a.color, 'agent_name', a.name))

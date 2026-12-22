@@ -22,6 +22,7 @@ export default async function setup() {
   const port = await freePort();
   const server = new PGLiteSocketServer({ db, host: '127.0.0.1', port, maxConnections: 8 });
   await server.start();
+  process.env.NOOR_TEST_PGLITE = '1';
   process.env.TEST_DATABASE_URL = `postgres://postgres:postgres@127.0.0.1:${port}/postgres`;
   return async () => {
     await server.stop();

@@ -8,6 +8,7 @@ import { uiState, type ThreadStatus } from '../../shared/domain';
 import { timecode } from '../../shared/filmPlayback';
 import type { ProjectDetail } from './Project';
 import type { FilmSelection } from './FilmPlayer';
+import type { ReviewTarget } from './Handovers';
 import { ChatWork } from './ChatWork';
 import '../styles/conversation.css';
 
@@ -15,12 +16,13 @@ interface Ref { id: string; ref: string; title: string; status: ThreadStatus }
 interface ChatMsg {
   id: string; author_kind: 'user' | 'coordinator' | 'system'; body: string; memory_path: string | null; created_at: string;
   user_name: string | null; user_initials: string | null; user_color: string | null; pinned_at: string | null; threads: Ref[];
+  handover_id: string | null;
 }
-interface Props { p: ProjectDetail; visible: boolean; onClose?(): void; selection?: FilmSelection }
+interface Props { p: ProjectDetail; visible: boolean; onClose?(): void; selection?: FilmSelection; onReview?(target: ReviewTarget): void }
 type Target = Pick<FilmSelection, 'frame' | 'fps' | 'shot' | 'reviewKey'>;
 const labels: Record<string, string> = { claude_code: 'Claude Code', anthropic: 'Claude', chatgpt: 'ChatGPT', openai: 'OpenAI' };
 
-export function ProjectChat({ p, selection, visible, onClose }: Props) {
+export function ProjectChat({ p, selection, visible, onClose, onReview }: Props) {
   const { ws } = useWs();
   const toast = useToast();
   const path = '/api/projects/' + p.id;
@@ -42,6 +44,9 @@ export function ProjectChat({ p, selection, visible, onClose }: Props) {
   const scoped = selection && !reply && (scope === 'revision' || scope === 'continuity');
   const frame = scoped ? target || selection : undefined;
   const last = data?.at(-1);
+  // Only standalone navigation commands are local. Preserve directions, frame notes and specialist replies verbatim.
+  const reviewCommand = onReview && !reply && scope === 'project' &&
+    text.trim().match(/^(?:(?:open|show|review|approve|reopen) (?:the |my )?(storyboard|prototype)(?: review)?|(?:show |open )?(?:stage reviews|handovers))[.!?]?$/i);
   const current = opened === undefined && last?.threads.length === 1 ? last.id + last.threads[0].id : opened;
   useEffect(() => {
     if (visible) box.current?.scrollTo({ top: box.current.scrollHeight });
@@ -59,6 +64,12 @@ export function ProjectChat({ p, selection, visible, onClose }: Props) {
   async function send(raw: string) {
     const body = raw.trim();
     if (!body || sending || selection?.preview) return;
+    if (reviewCommand && body === text.trim()) {
+      const stage = reviewCommand[1]?.toLowerCase();
+      onReview?.(stage === 'storyboard' || stage === 'prototype' ? { stage } : {});
+      setText('');
+      return;
+    }
     if (frame && selection) {
       selection.pause();
       if (frame.reviewKey !== selection.reviewKey) return warn(new Error('The cut changed. Select the frame again.'));
@@ -106,6 +117,7 @@ export function ProjectChat({ p, selection, visible, onClose }: Props) {
               aria-pressed={!!m.pinned_at} onClick={() => pin(m)}>{m.pinned_at ? 'Pinned' : 'Pin'}</button>}
           </div>
           <div className="tx">{m.body}</div>
+          {m.handover_id && onReview && <button className="btn sm" onClick={() => onReview({ id: m.handover_id! })}>View saved review</button>}
           {m.threads.map(t => {
             const key = m.id + t.id;
             return <div key={key}>
@@ -137,6 +149,7 @@ export function ProjectChat({ p, selection, visible, onClose }: Props) {
           {frame && <span className="mono">{frame.shot && 'Shot ' + frame.shot + ' · '}{timecode(frame.frame, frame.fps)}</span>}
           {frame && selection && target && frame.frame !== selection.frame && <button className="btn sm" onClick={() => setTarget(undefined)}>Use playhead</button>}
           {!reply && scope === 'project' && !text && <button className="chip btnish" onClick={() => send('What needs me right now?')}>What needs me?</button>}
+          {onReview && !reply && scope === 'project' && !text && <button className="chip btnish" onClick={() => onReview({})}>Stage reviews</button>}
           {frame && frame.shot && !text && <button className="chip btnish" onClick={() => send('Hold this shot ½s longer')}>Hold this shot ½s longer</button>}
         </div>
         <form className="composer" onSubmit={e => { e.preventDefault(); void send(text); }}>
@@ -146,7 +159,7 @@ export function ProjectChat({ p, selection, visible, onClose }: Props) {
               scope === 'pin' ? 'Keep the reveal until the last shot…' : 'Direct your film or ask a question…'}
             onChange={e => { if (e.target.value) freeze(); else setTarget(undefined); setText(e.target.value); }}
             onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(text); } }} />
-          <div className="bar"><span className="dimmer">{reply || frame ? 'No generation on send' : scope === 'pin' ? 'For future model prompts' : llm ? 'Uses connected model' : 'Local routing'}</span>
+          <div className="bar"><span className="dimmer">{reviewCommand ? 'Opens review · No credits' : reply || frame ? 'No generation on send' : scope === 'pin' ? 'For future model prompts' : llm ? 'Uses connected model' : 'Local routing'}</span>
             <span className="grow" /><button className="btn pri sm" type="submit" disabled={!text.trim() || !!sending}>
               <Icon name="arrow-up" sm />{scope === 'pin' && !reply ? 'Pin' : 'Send'}</button></div>
         </form>

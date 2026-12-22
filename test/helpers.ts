@@ -25,7 +25,8 @@ export async function resetDb() {
 }
 
 export function db() {
-  return postgres(TEST_DB, { max: 2, onnotice: () => {} });
+  // PGlite shares one backend session. Match the desktop pool, keeping real Postgres concurrent.
+  return postgres(TEST_DB, { max: process.env.NOOR_TEST_PGLITE ? 1 : 2, onnotice: () => {} });
 }
 
 export class MemoryBucket implements MediaBucket {

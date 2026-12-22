@@ -14,9 +14,20 @@ export interface FilmSelection {
   pause(): void; localEdit(body: string, frame: number): boolean;
   preview?: ReactNode;
 }
-interface Props { projectId: string; aspect: string; onClose(): void; chat?(selection: FilmSelection): ReactNode }
+interface Props {
+  projectId: string; aspect: string; onClose(): void; chat?(selection: FilmSelection): ReactNode;
+  snapshot?: { timeline: Timeline; aspect: string; title: string };
+}
 
-export function FilmPlayer({ projectId, aspect, onClose, chat }: Props) {
+export function FilmPlayer({ projectId, aspect, onClose, chat, snapshot }: Props) {
+  return <Modal title={snapshot?.title || 'Play film'} onClose={onClose} wide>
+    {snapshot ? snapshot.timeline.project_id !== projectId ? <p role="alert">This review belongs to another project.</p> :
+      <Screening key={snapshot.timeline.review_key ?? snapshot.title} saved={snapshot.timeline} aspect={snapshot.aspect} /> :
+      <CurrentFilm key={projectId} projectId={projectId} aspect={aspect} chat={chat} />}
+  </Modal>;
+}
+
+function CurrentFilm({ projectId, aspect, chat }: Pick<Props, 'projectId' | 'aspect' | 'chat'>) {
   const [timeline, setTimeline] = useState<Timeline>();
   const [error, setError] = useState('');
   // Read a fresh cut on open and pin it for this viewing. Polls must not splice edits into a playing film.
@@ -29,11 +40,8 @@ export function FilmPlayer({ projectId, aspect, onClose, chat }: Props) {
     return () => { open = false; };
   }, [projectId]);
 
-  return <Modal title="Play film" onClose={onClose} wide>
-    {error ? <p role="alert">{error}</p> : timeline?.project_id !== projectId ? <Loading /> :
-      !timeline.scenes.length || !timeline.duration_ms ? <p>There are no scenes to play yet.</p> :
-      <Screening saved={timeline} aspect={aspect} onSave={setTimeline} chat={chat} />}
-  </Modal>;
+  return error ? <p role="alert">{error}</p> : timeline?.project_id !== projectId ? <Loading /> :
+    <Screening saved={timeline} aspect={aspect} onSave={setTimeline} chat={chat} />;
 }
 
 function sceneNotes(scene: TimelineScene) {
@@ -47,7 +55,17 @@ function sceneNotes(scene: TimelineScene) {
   ].filter(Boolean).join(' ');
 }
 
-function Screening({ saved, aspect, onSave, chat }: { saved: Timeline; aspect: string; onSave(tl: Timeline): void; chat: Props['chat'] }) {
+interface ScreeningProps {
+  saved: Timeline; aspect: string; onSave?(tl: Timeline): void; chat?: Props['chat'];
+}
+
+function Screening(props: ScreeningProps) {
+  const { scenes, duration_ms } = props.saved;
+  if (!scenes.length || !duration_ms) return <p>There are no scenes to play yet.</p>;
+  return <Playback {...props} />;
+}
+
+function Playback({ saved, aspect, onSave, chat }: ScreeningProps) {
   const toast = useToast();
   const [edit, setEdit] = useState<PictureEdit>();
   const [revised, setRevised] = useState(false);
@@ -135,6 +153,7 @@ function Screening({ saved, aspect, onSave, chat }: { saved: Timeline; aspect: s
   // Compare both versions on the same film clock. The sound mix is identical, so a
   // viewer can switch A/B during playback without a restart or an audible gap.
   function localEdit(body: string, target: number) {
+    if (!onSave) return false;
     const proposal = pictureEdit(saved, target, body);
     if (!proposal) return false;
     if (saving || edit) return true;
@@ -160,7 +179,7 @@ function Screening({ saved, aspect, onSave, chat }: { saved: Timeline; aspect: s
     setIssue('');
   }
   async function accept() {
-    if (!edit || saving) return;
+    if (!onSave || !edit || saving) return;
     stop();
     setSaving(true);
     try {
@@ -202,6 +221,7 @@ function Screening({ saved, aspect, onSave, chat }: { saved: Timeline; aspect: s
         {film.scenes.map(({ scene: s }, i) => <option key={s.id} value={i}>Scene {s.number} · {s.title}</option>)}
       </select>
       <span className="chip">Stills · {fps} fps</span>
+      {!onSave && <span className="chip">Saved review · Read only</span>}
       {edit && <span className="chip">{revised ? 'Preview' : 'Original'}</span>}
       {quiet && <span className="chip">Quiet interval</span>}
     </div>
@@ -252,15 +272,16 @@ function Screening({ saved, aspect, onSave, chat }: { saved: Timeline; aspect: s
         stop(); setRange({ start: 0, end: frames }); setLoop(false);
       }}>Clear</button>}
     </div>
-    {!!timeline.conflicts?.length && <p className="studio-warning" role="alert">{timeline.conflicts.join(' ')} Fix the cut timing to play with sound.</p>}
+    {!!timeline.conflicts?.length && <p className="studio-warning" role="alert">{timeline.conflicts.join(' ')} {onSave
+      ? 'Fix the cut timing to play with sound.' : 'Timing conflicts prevent playback. You can still inspect individual frames.'}</p>}
     {soundError && <p role="alert">{soundError}</p>}
     {(notes || broken.size > 0) && <ul className="sp-notes">
       {notes && <li>Scene {scene.number} · {notes}</li>}
       {broken.size > 0 && <li>{broken.size} selected media {broken.size === 1 ? 'file is' : 'files are'} missing or unreadable.</li>}
     </ul>}
-    <div hidden={!!edit}><FrameNotes key={saved.review_key} projectId={saved.project_id} timeline={saved} frame={frame} onSeek={seek} /></div>
+    {onSave && <div hidden={!!edit}><FrameNotes key={saved.review_key} projectId={saved.project_id} timeline={saved} frame={frame} onSeek={seek} /></div>}
   </div>
-  {chat && saved.review_key && <div className="film-discussion">
+  {onSave && chat && saved.review_key && <div className="film-discussion">
     {chat({ frame, fps, shot: shot?.number, reviewKey: saved.review_key, pause: stop, localEdit, preview })}
   </div>}
   </div>;
