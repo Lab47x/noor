@@ -42,11 +42,11 @@ describe('starting a thread', () => {
   it('the project rules decide what may start, whoever asks', async () => {
     const music = await createThread(sql, { projectId: cave.id, type: 'music', title: 'Score', startedBy: { kind: 'coordinator', userId: abu.id } });
     expect(music).toMatchObject({ ok: false, code: 'music_not_enabled' });
-    const research = await createThread(sql, { projectId: lhk.id, type: 'research', title: 'Sources', startedBy: { kind: 'user', user: abu } });
-    expect(research).toMatchObject({ ok: false, code: 'source_review_off' });
     const video = await createThread(sql, { projectId: lhk.id, type: 'animation', title: 'Animate', startedBy: { kind: 'user', user: abu } });
     expect(video).toMatchObject({ ok: false, code: 'coming_soon' });
     expect((await createThread(sql, { projectId: lhk.id, type: 'music', title: 'Score', startedBy: { kind: 'user', user: abu } })).ok).toBe(true);
+    // Research is open to every project, with source review on or off.
+    expect((await createThread(sql, { projectId: lhk.id, type: 'research', title: 'Sources', startedBy: { kind: 'user', user: abu } })).ok).toBe(true);
   });
 
   it('names the threads it waits on by ref, in the same project only', async () => {
@@ -125,7 +125,7 @@ describe('waiting on recordings', () => {
         status: 'waiting_on_you', wait_reason: '2 recitation lines need a recording: 18:25 and 18:26.',
         checklist: [{ text: 'Voice the lines', state: 'done' }, { text: 'Ask for 18:25 and 18:26', state: 'doing' }],
       });
-      expect((await events(t.id)).find(e => e.kind === 'flag')?.body).toMatch(/^Recitation is never generated\. 18:25 and 18:26 have no recording/);
+      expect((await events(t.id)).find(e => e.kind === 'flag')?.body).toMatch(/^This project takes recordings only for recitation\. 18:25 and 18:26 have no recording/);
     }
     // One recording in: still waiting.
     const [owner] = await sql<{ id: string }[]>`SELECT id FROM users WHERE email = 'abu@example.com'`;

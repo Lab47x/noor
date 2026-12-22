@@ -101,8 +101,7 @@ label > .nr-check { margin: 0; }
 :where(html:not([data-platform="mac"])) * { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 
 /* Icons beside a first line of text sit on that line. */
-.acct-inuse > .icw > .nr-icon, .platform-rule > .icw > .nr-icon { flex: none; margin-top: 2px; }
-.preset .pr > div > .icw > .nr-icon { flex: none; margin-top: 3px; }
+.acct-inuse > .icw > .nr-icon { flex: none; margin-top: 2px; }
 /* Storyboard tiles without a keyframe: the icon and the words together, in the middle. */
 .shot .art .missing { display: flex; align-items: center; justify-content: center; gap: 6px; }
 
@@ -216,3 +215,29 @@ label > .nr-check { margin: 0; }
 .render-err { font-size: 12.5px; color: var(--ink-2); white-space: pre-wrap; word-break: break-word; }
 .render-acts { display: flex; flex-wrap: wrap; gap: 6px; }
 .render-video { width: 100%; max-height: 60vh; border-radius: var(--radius-sm); background: #000; }
+
+/* ---------- Rules: presets people write, and the rule rows a project shares with them (components/RuleFields.tsx) ---------- */
+
+.ruleset { border: 1px solid var(--line); border-radius: 10px; margin-top: 12px; overflow: hidden; }
+.ruleset > fieldset { border: 0; border-top: 1px solid var(--line-faint); padding: 0; margin: 0; min-width: 0; }
+.rs-h { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 12px 14px; text-align: start; background: var(--bg-raised); color: var(--ink-3); cursor: pointer; }
+.rs-h:hover { background: var(--bg-hover); }
+.rs-h:focus-visible { outline-offset: -2px; }
+.rs-h > .icw > .nr-icon { flex: none; margin-top: 3px; }
+.rs-h .grow { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.rs-h b { display: flex; align-items: center; gap: 8px; font-weight: 500; font-size: 14px; color: var(--ink-1); }
+.rs-h small { font-size: 12.5px; line-height: 1.45; }
+.rs-f { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 14px; border-top: 1px solid var(--line-faint); font-size: 12.5px; color: var(--ink-3); }
+.rs-acts { margin-inline-start: auto; display: inline-flex; gap: 2px; }
+
+.setrow.written { flex-direction: column; align-items: stretch; gap: 10px; }
+.wr-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line-faint); border-radius: var(--radius-sm); }
+.wr-list li { display: flex; align-items: flex-start; gap: 8px; padding: 6px 6px 6px 12px; border-top: 1px solid var(--line-faint); }
+.wr-list li:first-child { border-top: 0; }
+.wr-text { flex: 1; min-width: 0; padding: 2px 0; font-size: 13px; line-height: 1.5; color: var(--ink-1); overflow-wrap: anywhere; }
+.wr-acts { display: inline-flex; flex: none; gap: 2px; }
+.wr-form { display: flex; gap: 6px; flex: 1; }
+.wr-form .inp { flex: 1; min-width: 0; }
+
+/* A recitation line that plays nothing yet, where the project lets AI voice it: not a request, so no amber. */
+.script .rc.open { color: var(--ink-3); }

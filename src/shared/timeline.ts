@@ -56,9 +56,9 @@ export const TIMING = {
   minShot: 3000,
   /** Ambience beds cross-fade between scenes. */
   crossfade: 1000,
-  /** A recitation line without a recording (or without a known length) holds this long. */
+  /** A recitation line without a voice or a recording (or without a known length) holds this long. */
   recitationFallback: 8000,
-  /** Nothing else sounds from this long before a recitation line until this long after it. */
+  /** Where a project asks for silence around recitation: from this long before the line until this long after it. */
   recitationQuiet: 400,
   /** A sound cue after the last line keeps the scene open until it ends, up to this long. */
   maxEffectTail: 10000,
@@ -136,7 +136,7 @@ export interface TimelineScene {
   shots: TimelineShot[];
   /** When someone speaks (narration, dialogue, recitation): ambience and music dip here. */
   speech: [number, number][];
-  /** Recitation, with TIMING.recitationQuiet either side: ambience, effects and music fall silent (from the scene's start). */
+  /** Where the project asks for silence around recitation: ambience, effects and music fall silent here (from the scene's start). */
   hush: [number, number][];
   missing: { voice: number; recitation: number; bed: boolean; effects: number; images: number };
 }

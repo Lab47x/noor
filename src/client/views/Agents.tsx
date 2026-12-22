@@ -49,7 +49,7 @@ export function AgentsView() {
           <div className="outdoc"><pre style={{ whiteSpace: 'pre-wrap', fontSize: 13 }}>{open.system_prompt}</pre></div>
           <h2 className="t2" style={{ fontSize: 13 }}>Tools</h2>
           <div className="prop-row">{open.tools.length ? open.tools.map(t => <span key={t} className="chip mono">{t}</span>) : <span className="dimmer">None</span>}</div>
-          <p className="dimmer" style={{ fontSize: 12.5, marginBottom: 0 }}>Every agent's media jobs go through the same rules: the project's preset and overrides, and the fixed rule that AI never generates Quran recitation.</p>
+          <p className="dimmer" style={{ fontSize: 12.5, marginBottom: 0 }}>Every agent's media jobs follow the rules you set: the project's preset, and what the project changes for itself.</p>
         </Modal>
       )}
     </>

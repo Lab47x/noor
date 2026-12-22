@@ -32,7 +32,7 @@ Ask the coordinator, for example:
 
 The coordinator starts a **Sound design** thread. Listen to the results in the thread or in **Audio** in the sidebar, then approve or ask for changes.
 
-The Sound designer follows two rules on its own: it places no effects on a recitation line, and it follows the project's music setting.
+The Sound designer follows the project's rules, including its music setting.
 
 ## How the mix is built
 
@@ -42,7 +42,7 @@ Noor builds each scene's sound from the script like this:
 - **The place comes first.** About 0.6 seconds of ambience plays before the first line, and about a second of quiet follows the last one. If a sound cue comes after the last line, the scene stays open until its sound ends, for up to 10 seconds.
 - **One looping bed per scene.** The ambience bed loops under the whole scene and crossfades into the next scene's bed over one second.
 - **Effects land on their lines.** A sound cue's effect plays when the next spoken line starts. You can move it earlier or later. An effect stops when its scene ends.
-- **Recitation plays alone.** Ambience, effects and music go silent from 0.4 seconds before each recitation line until 0.4 seconds after it. Narration and dialogue only lower them.
+- **Recitation can play alone.** If the project's **Silence around recitation** rule is on, ambience, effects and music go silent from 0.4 seconds before each recitation line until 0.4 seconds after it. If it's off, recitation lowers them like any other voice.
 - **Shots follow the lines.** Each shot starts with its first line and stays on screen for at least 3 seconds.
 
 ### Starting levels
@@ -50,7 +50,7 @@ Noor builds each scene's sound from the script like this:
 | Layer | Starting level |
 | --- | --- |
 | Narration and dialogue | 0 dB, the reference. |
-| Recitation | 0 dB, the same as narration. Nothing else plays under it. |
+| Recitation | 0 dB, the same as narration. |
 | Ambience | −10 dB, dipping 8 dB further under narration and dialogue. |
 | Effects | −8 dB, adjustable for each effect. |
 | Music | −12 dB, dipping under narration and dialogue like the ambience. Only when the project allows music. |
@@ -68,7 +68,7 @@ Choose **Play scene** on a scene's header in the **Storyboard** tab, or **Play**
 
 ### Play it
 
-Choose **Play**, then **Pause** or **Resume**. Drag the position slider to jump. Narration shows as subtitles over the pictures. A note lists anything still missing, such as lines not voiced yet, recitation lines without a recording, a scene with no ambience bed, or shots with no picture. A recitation line without a recording holds 8 seconds of quiet in its place.
+Choose **Play**, then **Pause** or **Resume**. Drag the position slider to jump. Narration shows as subtitles over the pictures. A note lists anything still missing, such as lines not voiced yet, recitation lines without a voice or recording, a scene with no ambience bed, or shots with no picture. A recitation line with neither holds its place for 8 seconds.
 
 ### Set the levels
 
@@ -94,8 +94,8 @@ Choose **Import** on the ambience bed or a cue to use a sound of your own, such 
 2. Choose **I recorded it** or **From a sound library**. A library sound needs a **Credit**.
 3. Tick **I have the right to use this sound in this project.**, then choose **Import sound**.
 
-> [!RULE] Recitation has its own recordings
-> Recitation is never imported here. Recitation lines keep their own **Record** and **Upload** buttons in the Script tab. See [Recitation recordings](/docs/sound/recitation/).
+> [!NOTE] Recitation has its own recordings
+> Recitation isn't imported here. Recitation lines keep their own **Record** and **Upload** buttons in the Script tab. See [Recitation](/docs/sound/recitation/).
 
 ## Sound providers
 

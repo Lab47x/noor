@@ -1,23 +1,31 @@
 ---
-title: Recitation recordings
-description: Recitation lines, such as verses of the Quran, take only a recording a person makes in Noor or imports. AI never generates recitation, and this is not a setting.
+title: Recitation
+description: Recitation lines, such as verses of the Quran, can be recorded, imported or voiced by AI. Your project's rules decide which.
 ---
 
-> [!RULE] AI never generates recitation
-> This is the one rule in Noor that no preset or project can change. Recitation lines take only a recording a person makes in Noor or imports with a credit. Agents may notice a missing recording and ask you for it, but they can never make one. Noor refuses any request to generate recitation audio, and a missing recording stops the render.
-
-## What a recitation line is
-
-In a script, a **recitation line** marks a place where a verse is recited, for example from the Quran. It holds the verse reference, such as `18:25`, and no text for an AI to read. The recitation itself always comes from a person.
+In a script, a **recitation line** marks a place where a verse is recited, for example from the Quran. It holds the verse reference, such as `18:25`, and can hold the words as well.
 
 Recitation lines appear in the Script tab as boxes with {icon:book-open} and the reference.
+
+## Decide where recitation comes from
+
+Your project's **Recitation** rule has two choices. Change it on the project's **Rules** tab, or in the preset for every project that follows it.
+
+| Choice | What happens |
+| --- | --- |
+| **AI voice or recordings** | A voice thread can voice the line, and you can record or upload it. This is how a new workspace starts. |
+| **Recordings only** | Only a recording a person makes or imports. AI never voices the line, and the render waits until every one has a recording. |
+
+A second rule, **Silence around recitation**, stops ambience, effects and music while a recitation plays. See [Rule settings](/docs/reference/rule-settings/#recitation).
+
+If you made a project before this was a setting, it stays on **Recordings only** with the silence on until you change it.
 
 ## Record a recitation in Noor
 
 :::steps
 ### Find the line
 
-Open the project's **Script** tab. Lines without a recording say **Recording needed**. You'll find the same list on the project's Overview under **Before the render**, and in voice threads that are waiting on you.
+Open the project's **Script** tab. A line without sound says **No voice yet**, or **Recording needed** where the project takes recordings only. Those projects also list the lines on the Overview under **Before the render**, and in voice threads that are waiting on you.
 
 ### Choose Record
 
@@ -52,16 +60,23 @@ The line shows **Licensed recording** with the credit.
 
 ## What Noor does with recordings
 
-- **Voices are timed around them.** The Voice director leaves room for each recitation and checks that every one has a recording before it times a scene.
-- **Nothing plays under them.** Ambience, effects and music go silent from 0.4 seconds before a recitation until 0.4 seconds after it, and no sound effects are placed on it.
-- **The render waits for them.** The project can't render while any recitation line in the working script has no recording. If a recording's file goes missing or can't be read, the render stops and names the verse.
+- **A recording comes first.** Once you add one, it plays instead of any AI voice on that line.
+- **They can hold the render.** With **Recordings only**, the project can't render while any recitation line in the working script has no recording. In every project, if a recording's file goes missing or can't be read, the render stops and names the verse.
 - **They belong to their verse.** If you change a line's reference, for example from 18:25 to 18:26, its recording is set aside, because it was for the old verse. A message titled **Reference changed** says so. Record or import the new verse.
 - **They're kept with their credit** in **Audio** in the sidebar, marked as recorded or imported.
 
-## What happens if you ask for recitation
+## Have AI voice a line
 
-If you ask the coordinator or an agent to make recitation in any way, for example "add a recited verse here", it explains that AI never generates recitation and lists the lines still waiting for a recording. Speech, music and sound jobs on a recitation line are refused before they reach any AI provider.
+This needs the **AI voice or recordings** choice.
 
-## Projects without recitation
+1. On the Script tab, choose **Edit line** and add the words to read. The voice reads exactly those words, so a line with only a reference is skipped.
+2. Ask the coordinator, for example "Voice the recitation in scene 6", or start a **Voice** thread and choose **Run**.
 
-Most projects never use recitation lines, and this page doesn't apply to them. The rule only matters when a script includes them.
+The line then shows **AI voice** and a player. It uses the workspace's narrator voice. If you change the words, the old voice is set aside and the next voice thread reads the new ones. Choose **Record instead** to use your own recording.
+
+> [!NOTE] It is a narrator reading, not a trained reciter
+> An AI voice reads the words you typed. It doesn't know the rules of recitation, so listen closely before you use it.
+
+## If your project takes recordings only
+
+If you ask the coordinator for recitation, it says the project takes recordings only and lists the lines still waiting. Speech, music and sound jobs that ask for recitation are refused before they reach any AI provider.

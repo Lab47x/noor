@@ -1,13 +1,13 @@
 // The job layer: every provider call goes through runJob.
 //   1. load the project's effective rules and the target line
-//   2. check policy (fixed recitation rule, music setting, speech targets)  -> refused jobs are recorded, never run
+//   2. hold it to those rules (recitation, music) and check speech targets  -> refused jobs are recorded, never run
 //   3. estimate cost and check the thread and project budgets
 //   4. record the job, call the provider, store outputs as media files and assets with provenance
 // Today providers answer synchronously (stubs). Async providers will move steps 4+ into a background
 // job queue in the desktop backend (submit, poll or wait, copy the file to the library) without changing this contract.
 import { UUID_RE, VIDEO_COMING_SOON, VIDEO_ENABLED, type Capability, type LineKind } from '../shared/domain';
 import { checkJobPolicy, type PolicyResult } from '../shared/rules';
-import { keepAsset } from './assets';
+import { keepAsset, playingAsset } from './assets';
 import type { Env, Sql } from './context';
 import { providersOf } from './providers/registry';
 import type { RequestFor, RunContext } from './providers/types';
@@ -127,7 +127,7 @@ export async function runJob<C extends Capability>(sql: Sql, env: Env, input: Jo
     }
   }
 
-  // 4. run (the database guard trigger checks the fixed rule again on insert)
+  // 4. run (the database guard checks the project's rules again on insert)
   const [job] = await insertJob('running', null);
   let result;
   try {
@@ -150,15 +150,19 @@ export async function runJob<C extends Capability>(sql: Sql, env: Env, input: Jo
   const text = input.capability === 'llm' ? textOf(result.outputs[0]?.body) : undefined;
   const assetIds: string[] = [];
   for (const out of input.capability === 'llm' ? [] : result.outputs) {
+    // A voiced recitation line plays unless a recording (or an earlier voice) already plays there.
+    const recitation = lineKind === 'recitation' && out.kind === 'audio_voice';
+    const plays = recitation && !(await sql`${playingAsset(sql, { owner: 'line_id', id: input.lineId!, kind: 'audio_recitation' })}`).length;
     const { id } = await keepAsset(sql, env.MEDIA, {
-      workspaceId: input.workspaceId, projectId: input.projectId, kind: out.kind, role: out.role, mime: out.mime, ext: out.ext,
+      workspaceId: input.workspaceId, projectId: input.projectId,
+      kind: recitation ? 'audio_recitation' : out.kind, role: recitation ? 'recitation' : out.role, mime: out.mime, ext: out.ext,
       body: out.body, durationMs: out.durationMs, width: out.width, height: out.height,
       owner: { lineId: input.lineId, shotId: input.shotId, characterId: input.characterId, sceneId: input.sceneId },
       provenance: {
         provider: provider.id, model_id: provider.model, prompt: promptOf(input.request).slice(0, 4000),
         job_id: job.id, thread_id: input.threadId ?? null, cost_usd: result.costUsd / result.outputs.length, ...out.meta,
       },
-      license: 'generated', createdBy: input.userId, status: 'candidate',
+      license: 'generated', createdBy: input.userId, status: plays ? 'selected' : 'candidate',
     });
     assetIds.push(id);
   }

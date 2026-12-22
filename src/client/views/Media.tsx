@@ -24,7 +24,7 @@ export function MediaView({ kind }: { kind: 'images' | 'video' | 'audio' }) {
   return (
     <>
       <Header crumbs={[TITLE[kind]]} />
-      <div className="subbar"><span className="dimmer" style={{ fontSize: 12.5 }}>{kind === 'audio' ? 'Voices, sound effects, music and recitation recordings. Recitation is only ever recorded or imported by a person.' : 'Every candidate keeps its prompt, model and the thread that made it.'}</span></div>
+      <div className="subbar"><span className="dimmer" style={{ fontSize: 12.5 }}>{kind === 'audio' ? 'Voices, recitation, sound effects and music, generated, recorded or imported.' : 'Every candidate keeps its prompt, model and the thread that made it.'}</span></div>
       <div className="body">
         {error ? <ErrorBox error={error} /> : !data ? <Loading /> : !data.length ? <Empty>Nothing here yet. Threads add {kind === 'audio' ? 'audio' : kind} as they run.</Empty> : kind === 'images' ? (
           <div className="gallery" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 12 }}>

@@ -9,6 +9,7 @@ import { z } from 'zod';
 import type { Env, Sql } from './context';
 import { runJob } from './jobs';
 import { connectedLlm } from './providers/registry';
+import { rulesForPrompt, type RuleSet } from '../shared/rules';
 import { TIMING, estimateLineMs } from '../shared/timeline';
 
 export const LINE_KINDS = ['narration', 'dialogue', 'recitation', 'sfx_cue', 'music_cue', 'on_screen_text'] as const;
@@ -22,7 +23,7 @@ export interface DraftScene {
 }
 export interface DraftScript { title: string; logline: string; scenes: DraftScene[] }
 
-/** A recitation line whose reference is unknown still names something, so it is never voiced and the creator sees it. */
+/** A recitation line whose reference is unknown still names something, so the creator sees it. */
 export const REFERENCE_NEEDED = 'Reference needed';
 const MAX_LINE_CHARS = 320;
 /** The longest line the database keeps. */
@@ -319,7 +320,7 @@ export function parseModelBreakdown(raw: string): DraftScript | null {
   r.data.scenes.forEach((s, i) => {
     const all: DraftLine[] = s.lines.map(l => ({
       kind: l.kind, speaker: clean(l.speaker), text: l.text.trim(), direction: clean(l.direction),
-      // A recitation line always names what is recited; the creator records it, nothing voices it.
+      // A recitation line always names what is recited.
       source_ref: l.kind === 'recitation' ? clean(l.source_ref) || REFERENCE_NEEDED : clean(l.source_ref),
     }));
     // Empty lines go; the shots' line numbers follow the lines that stay.
@@ -337,13 +338,14 @@ export function parseModelBreakdown(raw: string): DraftScript | null {
   return draft;
 }
 
-function breakdownPrompt(o: { characters: string[]; narrationOnly: boolean; projectName: string }): string {
+function breakdownPrompt(o: { characters: string[]; rules: RuleSet; projectName: string }): string {
   return [
     `You break a creator's script into scenes for "${o.projectName}" in Noor, an app that turns a script into still images with narration and scene sound (no video).`,
     'Keep the creator\'s words exactly: copy every narration and dialogue line as written, in order. Do not add, drop, shorten or rewrite lines. Split a long paragraph into lines at sentence ends, about one to three sentences each.',
     'Line kinds: narration, dialogue (with speaker), recitation, sfx_cue (a spot sound at that moment: a cup set down, footsteps, a door bell), music_cue, on_screen_text.',
-    'Recitation (scripture or Quran recited aloud) is never voiced by AI: the creator records it. Mark it as kind "recitation" with the reference in source_ref (for example "18:25"). Copy any text the creator wrote for it; never write verse text yourself.',
-    o.narrationOnly ? 'This project is narration only: nobody speaks on screen, so voiced words are narration lines.' : '',
+    'Mark scripture or Quran recited aloud as kind "recitation", with the reference in source_ref (for example "18:25"). Put in text only the words the creator wrote for it, if any; never write verse text yourself.',
+    o.rules.narration_only ? 'This project is narration only: nobody speaks on screen, so voiced words are narration lines.' : '',
+    rulesForPrompt(o.rules),
     'For each scene give: title, slug (for example "INT. CORNER CAFÉ - MORNING"), a one sentence summary, time_of_day, and ambience: the background sound of the place for the whole scene, described for a sound designer (for a coffee shop: murmured conversation, espresso machine, cups on saucers, footsteps on tiles; no music).',
     'Add sfx_cue lines where the script implies a distinct sound, placed just before the line it belongs to. Keep them short.',
     'Plan shots: still images, about one per 6 to 10 seconds of narration. Each shot lists the indexes (from 0) of the scene lines it covers, a one sentence description, an image prompt (the place, light, framing and what is seen; describe people by role and look, never by real names of public figures), the characters in it by name, and camera {size: wide|medium-wide|medium|close, move: push|pull|pan-l|pan-r|static}. The first shot of a scene establishes the place.',
@@ -358,7 +360,7 @@ export interface Breakdown { draft: DraftScript; via: 'model' | 'layout'; model?
 
 /** Breaks a script into a draft: with the connected model when there is one (and the mode allows), else by layout. */
 export async function breakdown(sql: Sql, env: Env, o: {
-  text: string; mode: BreakdownMode; workspaceId: string; projectId: string; userId: string; projectName: string; narrationOnly: boolean; characters: string[];
+  text: string; mode: BreakdownMode; workspaceId: string; projectId: string; userId: string; projectName: string; rules: RuleSet; characters: string[];
 }): Promise<Breakdown> {
   const layout = () => {
     const d = parsePlainScript(o.text, { characters: o.characters, fallbackTitle: o.projectName });

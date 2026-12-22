@@ -1,4 +1,4 @@
-// Renders: start one (blocked while a recitation line has no recording), follow its progress, and list the
+// Renders: start one (blocked while a recording is missing in a project that takes recordings only), follow its progress, and list the
 // finished files (MP4, WAV mix, SRT subtitles).
 import { Hono } from 'hono';
 import { z } from 'zod';

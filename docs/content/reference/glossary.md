@@ -78,11 +78,8 @@ description: Short definitions of the words Noor uses, from agent to workspace.
 **Placeholder**
 : A free stand-in picture or sound, used when no provider key is set. Marked **stub** in Media.
 
-**Platform rule**
-: The one rule that isn't a setting: AI never generates recitation.
-
 **Preset**
-: A named set of rules in a workspace, such as **Documentary**. Each project follows one.
+: A named set of rules in a workspace, such as **My rules**. Each project follows one. See [Rules and presets](/docs/workspace/rules/).
 
 **Project**
 : One story, with its own script, storyboard, memory, rules, chat and threads.
@@ -91,7 +88,7 @@ description: Short definitions of the words Noor uses, from agent to workspace.
 : Where a file came from: the provider, model, prompt, cost and thread that made it.
 
 **Recitation**
-: A line of recited scripture, such as a verse of the Quran. It takes only a recording a person makes or imports. See [Recitation recordings](/docs/sound/recitation/).
+: A line of recited scripture, such as a verse of the Quran. It can be recorded, imported or voiced by AI, as the project's rules allow. See [Recitation](/docs/sound/recitation/).
 
 **Reference token**
 : A short name for a character, such as `@maren`, that ties pictures to the character sheet.

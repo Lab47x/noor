@@ -28,13 +28,13 @@ Above the box, Noor suggests a few common asks, such as **What needs me right no
 | New work, like "draft the narration for scene 2" | Starts a thread with the right agent, or several threads for several jobs. |
 | A follow-up on work already under way | Sends it to the open thread doing that work instead of starting a new one. |
 | "What needs me right now?" | Lists the threads waiting on you and why. |
-| "Which recitation lines need a recording?" | Lists the recitation lines with no recording yet. |
+| "Which recitation lines need a recording?" | Lists the recitation lines with no voice or recording yet. |
 | Something the project's rules don't allow | Says no and explains which rule stops it, for example when music is off for this project. |
 
 The project rules always decide what may start. For example, if music is set to **None**, the coordinator won't start a Composer thread.
 
-> [!RULE] The coordinator never makes recitation
-> If you ask for recitation audio, the coordinator explains that AI never generates it and tells you which lines still need a recording you make or import. See [Recitation recordings](/docs/sound/recitation/).
+> [!NOTE] Asking for recitation
+> Where the project takes recordings only, the coordinator says so and lists the lines that still need one. Anywhere else, it opens a voice thread. See [Recitation](/docs/sound/recitation/).
 
 ## With a model, or in offline mode
 

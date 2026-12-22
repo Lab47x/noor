@@ -17,7 +17,7 @@ Ask the coordinator, for example:
 
 The coordinator starts a **Voice** thread. When it's done, play any line from the thread or the Script tab, then approve the thread or ask for changes.
 
-Before it voices anything, the Voice director checks every **recitation** line for a recording. If one is missing, the thread asks you for it and waits. AI never voices recitation. See [Recitation recordings](/docs/sound/recitation/).
+**Recitation** lines follow the project's **Recitation** rule. The Voice director voices the ones that have words, or, where the project takes recordings only, asks you for the missing recordings and waits. See [Recitation](/docs/sound/recitation/).
 
 ## Direct the delivery
 

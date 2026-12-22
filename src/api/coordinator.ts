@@ -1,10 +1,11 @@
-// The project coordinator. Recitation asks, recording checks and status questions are answered from the
-// database, always. Everything else goes to the connected language model (Settings, Accounts), which
-// answers and picks threads to start; without one, or if its answer can't be read, asks are routed to
-// thread types by keyword (offline mode). Either way the project rules decide what may start.
+// The project coordinator. Recording checks and status questions are answered from the database, always; so are
+// asks to generate recitation where the project takes recordings only. Everything else goes to the connected
+// language model (Settings, Accounts), which answers and picks threads to start; without one, or if its answer
+// can't be read, asks are routed to thread types by keyword (offline mode). Either way the project rules decide
+// what may start.
 import { z } from 'zod';
 import { THREAD_TYPES, VIDEO_COMING_SOON, VIDEO_ENABLED, threadTypeComingSoon, type ThreadType } from '../shared/domain';
-import { asksForRecitation, MUSIC_LABEL, RECITATION_RULE, type RuleSet } from '../shared/rules';
+import { asksForRecitation, MUSIC_LABEL, rulesForPrompt, type RuleSet } from '../shared/rules';
 import type { Env, Sql } from './context';
 import { outcomeMessage, runJob } from './jobs';
 import { connectedLlm } from './providers/registry';
@@ -16,7 +17,7 @@ const KEYWORDS: [ThreadType, RegExp][] = [
   ['localization', /\b(translat\w*|subtitles?|dubs?|dubbing|locali[sz]\w*|captions?)\b/i],
   ['music', /\b(music|score|soundtrack|melody|nasheed|theme tune)\b/i],
   ['sound', /\b(sound ?scape|ambien\w*|sfx|sound effects?|foley|footsteps|wind|storm sound)\b/i],
-  ['voice', /\b(voice|voices|narrator take|record(ing)? (the )?narration|read (it|the lines) aloud|tts)\b/i],
+  ['voice', /\b(voice|voices|recit(e|es|ing|ations?)|narrator take|record(ing)? (the )?narration|read (it|the lines) aloud|tts)\b/i],
   // Animation before storyboard: "animate shot 2" asks for motion, not a new keyframe.
   ['animation', /\b(animat\w*|motion|camera move|image[- ]to[- ]video|clip)\b/i],
   ['storyboard', /\b(keyframes?|storyboard|frames?|shots?|images?|illustrat\w*|stills?)\b/i],
@@ -44,17 +45,21 @@ export async function reply(sql: Sql, env: Env, projectId: string, userId: strin
   const [project] = await sql<{ key: string; name: string }[]>`SELECT key, name FROM projects WHERE id = ${projectId}`;
   const rules = await loadRules(sql, projectId);
 
-  if (asksForRecitation(text)) {
+  if (rules.recitation === 'recorded' && asksForRecitation(text)) {
     const missing = await missingRecitations(sql, projectId);
     const list = missing.length ? ` Lines still waiting for a recording: ${missing.map(m => m.source_ref).join(', ')}.` : '';
-    return { body: `I can't do that. ${RECITATION_RULE} You can record a line in the Script view or upload a file.${list}`, refs: [], created: [], mode: 'offline' };
+    return { body: `This project takes recordings only for recitation, so I can't have it voiced. Record a line in the Script view or upload a file, or change Recitation in the project rules.${list}`, refs: [], created: [], mode: 'offline' };
   }
 
   if (RECORDING_ASK.test(text)) {
     const missing = await missingRecitations(sql, projectId);
+    if (missing.length && rules.recitation !== 'recorded') {
+      const n = missing.length;
+      return { body: `${n} recitation line${n === 1 ? ' has' : 's have'} no voice or recording: ${missing.map(m => `scene ${m.scene_number} (${m.source_ref})`).join(', ')}. Record or upload ${n === 1 ? 'it' : 'them'} in the Script view, or ask me to voice ${n === 1 ? 'it' : 'them'}.`, refs: [], created: [], mode: 'offline' };
+    }
     return missing.length
       ? { body: `${missing.length} recitation line${missing.length === 1 ? '' : 's'} need${missing.length === 1 ? 's' : ''} a recording: ${missing.map(m => `scene ${m.scene_number} (${m.source_ref})`).join(', ')}. Record them in the Script view or upload a file. The render waits for them.`, refs: [], created: [], mode: 'offline' }
-      : { body: 'Every recitation line in the working script has a recording.', refs: [], created: [], mode: 'offline' };
+      : { body: rules.recitation === 'recorded' ? 'Every recitation line in the working script has a recording.' : 'Every recitation line in the working script has a voice or a recording.', refs: [], created: [], mode: 'offline' };
   }
 
   if (STATUS_ASK.test(text)) {
@@ -173,8 +178,7 @@ async function askModel(sql: Sql, env: Env, projectId: string, userId: string, t
     memory,
     `Thread types: script (outline, narration, dialogue, rewrites), research (sources and fact checks), cast_style (characters, style frames), storyboard (shots, keyframes, stills),${VIDEO_ENABLED ? ' animation (image to video, motion),' : ''} voice (narration and dialogue voices), sound (ambience, sound effects), music (score), localization (translation, subtitles, dubs), edit (assembly, render), continuity, revision, general.`,
     !VIDEO_ENABLED && `${VIDEO_COMING_SOON} Never start animation or motion threads; if the creator asks for video or animation, say it is coming soon. Stills get a slow camera move in the edit.`,
-    `Project rules: music is ${MUSIC_LABEL[rules.music].toLowerCase()}; source review is ${rules.source_review.enabled ? 'on' : 'off'}.${rules.depiction_notes.length ? ` Depiction: ${rules.depiction_notes.join(' ')}` : ''}`,
-    `A fixed rule you never break: ${RECITATION_RULE} Never write out Quran verses for recitation, in Arabic or in translation. Refer to a verse by its reference (for example 18:10), and say that a person records or imports the recitation.`,
+    rulesForPrompt(rules),
     open.length ? `Open threads:\n${open.map(t => `${t.ref} ${t.title} (${t.type}, ${t.status.replace(/_/g, ' ')})`).join('\n')}` : 'There are no open threads.',
     history && `The conversation so far:\n${history}`,
     'Reply with one JSON object and nothing else: {"reply": "what you say to the creator, in plain sentences", "start": [{"type": "a thread type", "title": "a short title"}]}. Start threads only when the creator asks for work. Do not start a thread for work an open thread already covers; name that thread in your reply instead. Use "start": [] for questions and conversation.',

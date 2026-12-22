@@ -259,7 +259,7 @@ describe('media providers through the API', () => {
     await api(env, 'PUT', '/api/workspaces/tidewater/media', { narrator_voice: null });
   });
 
-  it('recitation is still never voiced, whatever provider is connected', async () => {
+  it('a project that takes recordings only never sends recitation to a provider', async () => {
     const env = makeEnv({ MEDIA_KEYS: mediaKeys() });
     await api(env, 'PUT', '/api/media/keys/elevenlabs_key', { key: ELEVEN_GOOD });
     const [line] = await sql`SELECT l.id FROM lines l JOIN scenes sc ON sc.id = l.scene_id JOIN current_scripts cs ON cs.id = sc.script_id

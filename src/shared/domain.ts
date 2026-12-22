@@ -19,6 +19,8 @@ export type Depiction = (typeof DEPICTIONS)[number];
 
 export const LINE_KINDS = ['narration', 'dialogue', 'recitation', 'sfx_cue', 'music_cue', 'on_screen_text'] as const;
 export type LineKind = (typeof LINE_KINDS)[number];
+/** Line kinds a voice speaks. */
+export const SPOKEN_KINDS: readonly LineKind[] = ['narration', 'dialogue', 'recitation'];
 
 export const CAPABILITIES = ['llm', 'image', 'video', 'speech', 'voice_design', 'music', 'sfx', 'align', 'transcribe', 'render'] as const;
 export type Capability = (typeof CAPABILITIES)[number];

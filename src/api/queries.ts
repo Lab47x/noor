@@ -87,7 +87,7 @@ export async function threadDetail(sql: Sql, threadId: string) {
   return { ...t, ...extra, events, decisions, depends_on: deps, blocks, outputs };
 }
 
-/** Recitation lines with no selected recording in the project's working script. */
+/** Recitation lines with nothing to play in the project's working script (an AI voice counts unless the project takes recordings only). */
 export function missingRecitations(sql: Sql, projectId: string) {
   return sql<{ line_id: string; scene_number: number; scene_title: string; ord: number; source_ref: string }[]>`
     SELECT * FROM missing_recitations(${projectId})`;
@@ -100,13 +100,20 @@ export async function readiness(sql: Sql, projectId: string) {
   const [shots] = await sql<{ total: number; ready: number }[]>`
     SELECT count(*)::int AS total, count(*) FILTER (WHERE status IN ('approved','done'))::int AS ready
     FROM current_shots WHERE project_id = ${projectId}`;
-  const blockers: { kind: string; message: string; line_id?: string; source_ref?: string }[] = missing.map(m => ({
+  const { recitation } = await loadRules(sql, projectId);
+  // Missing recordings hold the render only where the project's rules say recordings only.
+  const blockers: { kind: string; message: string; line_id?: string; source_ref?: string }[] = recitation !== 'recorded' ? [] : missing.map(m => ({
     kind: 'missing_recitation', line_id: m.line_id, source_ref: m.source_ref,
     message: `Scene ${m.scene_number}, line ${m.ord} (${m.source_ref}) has no recording.`,
   }));
   const warnings: string[] = [];
   if (!script) warnings.push('No script yet.');
   else if (script.status !== 'locked') warnings.push(`${script.title || 'The script'} is not locked yet.`);
+  if (missing.length && recitation !== 'recorded') {
+    const n = missing.length;
+    const which = missing.slice(0, 3).map(m => m.source_ref).join(', ') + (n > 3 ? ` and ${n - 3} more` : '');
+    warnings.push(`${n} recitation line${n === 1 ? ' has' : 's have'} no voice or recording yet (${which}), so ${n === 1 ? 'it plays' : 'they play'} as a pause.`);
+  }
   if (shots.total && shots.ready < shots.total) warnings.push(`${shots.total - shots.ready} of ${shots.total} shots are not approved.`);
   return { ready: blockers.length === 0, blockers, warnings, script: script ?? null, shots };
 }

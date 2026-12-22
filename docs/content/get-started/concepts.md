@@ -61,18 +61,17 @@ Threads never write memory. They report back, and the coordinator updates memory
 
 ## Rules
 
-Each creator makes different stories, so Noor's content rules are **settings**, not fixed choices:
+Each creator makes different stories, so Noor has no content rules of its own. You set yours:
 
+- **Your rules,** written in your own words, such as "Nothing scary after sunset".
 - **Depiction:** how each character may be shown: in full, with no face, only as light, as a silhouette, or never.
 - **Music:** none, only tracks you import, or generated.
+- **Recitation:** voiced by AI or recorded, or recordings only, and whether everything else falls silent around it.
 - **Source review:** whether a Researcher checks the script against your sources, and who approves them.
 - **Approval gates:** which checkpoints need a person.
 - **Narration only** and **lip sync.**
 
-A workspace keeps **presets** of these rules. Each project picks one and can override single rules. Read more: [Rules and presets](/docs/workspace/rules/).
-
-> [!RULE] One rule that is not a setting
-> AI never generates Quran recitation, in any project. Recitation lines take only a recording a person makes in Noor or imports. Agents may notice that a recording is missing and ask for it, but they can't make one, and a missing recording stops the render. See [Recitation recordings](/docs/sound/recitation/).
+A workspace keeps **presets** of these rules. Each project picks one and can override single rules. A new workspace starts with one empty preset. Read more: [Rules and presets](/docs/workspace/rules/).
 
 ## What a finished story is made of
 
@@ -82,7 +81,7 @@ Today, a story in Noor is made from:
 - **Narration:** a narrator's voice, one line at a time. The narration sets the timing for everything else.
 - **Scene sound:** a background bed for each scene, such as a café's murmur, plus spot effects like a cup on a saucer or a door bell.
 - **Music,** only if the project allows it.
-- **Recitation,** only from recordings a person adds.
+- **Recitation,** from recordings you add or an AI voice, as your rules allow.
 
 Animated video is {soon}. See [Coming soon](/docs/help/coming-soon/).
 

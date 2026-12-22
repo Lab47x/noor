@@ -49,7 +49,7 @@ The project's music rule is **None** or **Imported tracks only**. Change it on t
 
 ### The coordinator won't make recitation
 
-That's by design and can't be changed. AI never generates recitation. Record the line in the **Script** tab or upload a recording. See [Recitation recordings](/docs/sound/recitation/).
+The project's **Recitation** rule is **Recordings only**. Record the line in the **Script** tab or upload a recording, or change the rule on the project's **Rules** tab. If the rule already allows an AI voice, check that the line has words: a line with only a reference is skipped. See [Recitation](/docs/sound/recitation/).
 
 ## Accounts and keys
 
@@ -87,7 +87,7 @@ Noor needs permission to use the microphone. {os:Open **System Settings › Priv
 
 ### The render button says "Render blocked"
 
-At least one recitation line has no recording. Click the button to go to the **Script** tab, then record or upload the missing lines. The project's **Rules** tab also shows how many lines still need one. See [Render](/docs/projects/render/).
+The project's rules take recordings only for recitation, and at least one line has none. Click the button to go to the **Script** tab, then record or upload the missing lines. The project's **Rules** tab shows how many lines still need one, and is where you can change the rule. See [Render](/docs/projects/render/).
 
 ### A render says a recitation recording "is missing or cannot be read"
 

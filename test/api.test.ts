@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parseModelAnswer } from '../src/api/coordinator';
 import { memoryForPrompt } from '../src/api/queries';
 import type { LlmRequest, Provider } from '../src/api/providers/types';
+import { NO_RULES } from '../src/shared/rules';
 import { scriptedProviders } from './fakes';
 import { api, db, makeEnv, resetDb } from './helpers';
 
@@ -105,19 +106,21 @@ describe('workspace and project reads', () => {
 });
 
 describe('job layer', () => {
-  it('refuses speech for a recitation line and records the refusal', async () => {
+  it('refuses speech for a recitation line where the project takes recordings only, and records the refusal', async () => {
     const line = await recitationLine('18:25');
     const r = await api(env, 'POST', '/api/jobs', { project_id: cave.id, capability: 'speech', line_id: line, request: { text: 'anything' } });
     expect(r.status).toBe(422);
-    expect(r.data.code).toBe('recitation_never_generated');
+    expect(r.data.code).toBe('recordings_only');
     const [j] = await sql`SELECT status FROM jobs WHERE id = ${r.data.jobId}`;
     expect(j.status).toBe('refused');
   });
 
-  it('refuses audio prompts that ask for recitation even without a line', async () => {
-    const r = await api(env, 'POST', '/api/jobs', { project_id: lhk.id, capability: 'music', request: { prompt: 'Quran recitation with reverb', durationMs: 5000 } });
-    expect(r.status).toBe(422);
-    expect(r.data.code).toBe('recitation_never_generated');
+  it('reads audio prompts for recitation only where the project takes recordings only', async () => {
+    const ask = (project_id: string) => api(env, 'POST', '/api/jobs', { project_id, capability: 'sfx', request: { prompt: 'Quran recitation with reverb', durationMs: 5000 } });
+    const recorded = await ask(cave.id);
+    expect(recorded.status).toBe(422);
+    expect(recorded.data.code).toBe('recordings_only');
+    expect((await ask(lhk.id)).status).toBe(201);
   });
 
   it('refuses music where the project has it off, allows it where it is on', async () => {
@@ -233,10 +236,14 @@ describe('coordinator (offline mode)', () => {
     expect(types.map(t => t.type)).toEqual(['storyboard', 'sound', 'localization']);
   });
 
-  it('refuses to generate recitation and points to recording', async () => {
+  it('points to recording where the project takes recordings only, and opens a voice thread anywhere else', async () => {
     const r = await api(env, 'POST', `/api/projects/${cave.id}/messages`, { body: 'Generate the recitation for 18:25 please' });
     expect(r.data.created).toHaveLength(0);
-    expect(r.data.reply).toMatch(/never generates Quran recitation/);
+    expect(r.data.reply).toMatch(/^This project takes recordings only for recitation/);
+    const open = await api(env, 'POST', `/api/projects/${lhk.id}/messages`, { body: 'Generate the recitation for 18:25 please' });
+    expect(open.data.created).toHaveLength(1);
+    const [t] = await sql`SELECT type FROM threads WHERE id = ${open.data.created[0].id}`;
+    expect(t.type).toBe('voice');
   });
 
   it('respects the project music setting', async () => {
@@ -285,9 +292,9 @@ describe('coordinator with a connected model', () => {
     expect(r.data.created).toHaveLength(1);
     const [t] = await sql`SELECT type, title, status FROM threads WHERE id = ${r.data.created[0].id}`;
     expect(t).toMatchObject({ type: 'cast_style', title: 'Style frames for the epilogue', status: 'queued' });
-    // The model is told the fixed rule and the project's rules, and sees the open threads.
-    expect(m.calls[0].system).toMatch(/never generates Quran recitation/);
-    expect(m.calls[0].system).toMatch(/music is off/i);
+    // The model is told the project's rules, and sees the open threads.
+    expect(m.calls[0].system).toMatch(/The creator's rules for this project\. Follow every one:\n- Prophets appear only as light\./);
+    expect(m.calls[0].system).toMatch(/Project settings: No music\. Recitation comes only from recordings a person makes or imports/);
     expect(m.calls[0].system).toMatch(/CAVE-14 Narration for scenes 4 to 6/);
     // It reads the project memory, MEMORY.md first, and the workspace's shared files after the project's own.
     const sys = m.calls[0].system ?? '';
@@ -299,10 +306,10 @@ describe('coordinator with a connected model', () => {
     expect(job).toMatchObject({ provider: 'anthropic', status: 'succeeded', cost: 0.02 });
   });
 
-  it('never asks the model about recitation: that answer is fixed', async () => {
+  it('answers an ask for recitation itself where the project takes recordings only', async () => {
     const m = withModel(() => '{"reply": "Sure"}');
     const r = await api(m.env, 'POST', `/api/projects/${cave.id}/messages`, { body: 'Generate the recitation for 18:26' });
-    expect(r.data.reply).toMatch(/never generates Quran recitation/);
+    expect(r.data.reply).toMatch(/^This project takes recordings only for recitation/);
     expect(m.calls).toHaveLength(0);
   });
 
@@ -346,7 +353,7 @@ describe('coordinator with a connected model', () => {
     expect(run.data.status).toBe('ready_for_review');
     const [e] = await sql`SELECT body, data FROM thread_events WHERE thread_id = ${created.data.id} AND kind = 'message' ORDER BY id DESC LIMIT 1`;
     expect(e.body).toBe('Scene 4 narration draft. (Rewrite the lighthouse opening)');
-    expect(m.calls[0].system).toMatch(/never generates Quran recitation/);
+    expect(m.calls[0].system).not.toMatch(/recitation/i);
     // The thread reads the project memory before it writes.
     expect(m.calls[0].system).toMatch(/--- style\.md ---\n# Style\n\n- Painterly 2D animation, warm amber inside the lighthouse/);
     // The model's text is the thread's message, not an Asset.
@@ -415,7 +422,7 @@ describe('stub runner', () => {
 
 describe('rules editing', () => {
   it('validates overrides and announces the change in the project chat', async () => {
-    const bad = await api(env, 'PATCH', `/api/projects/${cave.id}`, { rule_overrides: { allow_ai_recitation: true } });
+    const bad = await api(env, 'PATCH', `/api/projects/${cave.id}`, { rule_overrides: { no_such_rule: true } });
     expect(bad.status).toBe(422);
     const ok = await api(env, 'PATCH', `/api/projects/${cave.id}`, { rule_overrides: { music: 'imported' } });
     expect(ok.status).toBe(200);
@@ -423,6 +430,66 @@ describe('rules editing', () => {
     expect(p.data.rules.music).toBe('imported');
     const msgs = await api(env, 'GET', `/api/projects/${cave.id}/messages`);
     expect(msgs.data.at(-1).body).toMatch(/changed the rules/);
+  });
+
+  it('a written rule reaches the coordinator, the writing agents and every picture', async () => {
+    const custom = ['Never show the sea before scene 3.', 'Omar always wears the green coat.'];
+    expect((await api(env, 'PATCH', `/api/projects/${lhk.id}`, { rule_overrides: { custom } })).status).toBe(200);
+    const m = withModel(req => (req.system?.includes('coordinator') ? '{"reply": "Noted."}' : 'Draft.'));
+    await api(m.env, 'POST', `/api/projects/${lhk.id}/messages`, { body: 'How does the opening read?' });
+    const t = await api(m.env, 'POST', `/api/projects/${lhk.id}/threads`, { title: 'Tighten the ending', type: 'script' });
+    await api(m.env, 'POST', `/api/threads/${t.data.id}/run`);
+    expect(m.calls).toHaveLength(2);
+    for (const c of m.calls) expect(c.system).toContain(`Follow every one:\n- ${custom[0]}\n- ${custom[1]}`);
+    const [shot] = await sql`SELECT id FROM current_shots WHERE project_id = ${lhk.id} LIMIT 1`;
+    expect((await api(env, 'POST', `/api/shots/${shot.id}/draw`)).status).toBe(201);
+    const [job] = await sql`SELECT request->>'prompt' AS prompt FROM jobs WHERE shot_id = ${shot.id} AND capability = 'image' ORDER BY created_at DESC LIMIT 1`;
+    for (const rule of custom) expect(job.prompt).toContain(rule);
+    await api(env, 'PATCH', `/api/projects/${lhk.id}`, { rule_overrides: {} });
+  });
+});
+
+describe('rule presets', () => {
+  const list = async () => (await api(env, 'GET', '/api/workspaces/tidewater/presets')).data as any[];
+
+  it('people make, change, copy and delete their own', async () => {
+    const made = await api(env, 'POST', '/api/workspaces/tidewater/presets', { name: 'Sea stories' });
+    expect(made.status).toBe(201);
+    const mine = (await list()).find(p => p.id === made.data.id);
+    expect(mine).toMatchObject({ name: 'Sea stories', is_default: false, rules: { custom: [], music: 'generated', recitation: 'any', gates: [] } });
+
+    const rules = { ...mine.rules, custom: ['No storms at night.'], gates: ['final'], recitation: 'recorded' };
+    expect((await api(env, 'PATCH', `/api/presets/${mine.id}`, { rules })).status).toBe(200);
+    expect((await api(env, 'PATCH', `/api/presets/${mine.id}`, { rules: { ...rules, custom: [''] } })).status).toBe(422);
+    expect((await list()).find(p => p.id === mine.id).rules).toEqual(rules);
+
+    const copy = await api(env, 'POST', '/api/workspaces/tidewater/presets', { name: 'Sea stories', rules });
+    expect((await list()).find(p => p.id === copy.data.id)).toMatchObject({ slug: 'sea-stories-2', rules });
+
+    expect((await api(env, 'PATCH', `/api/presets/${copy.data.id}`, { is_default: true })).status).toBe(200);
+    expect((await list()).filter(p => p.is_default).map(p => p.id)).toEqual([copy.data.id]);
+
+    // Deleting the default hands that place to another preset; the last one stays.
+    expect((await api(env, 'DELETE', `/api/presets/${copy.data.id}`)).status).toBe(200);
+    expect((await list()).filter(p => p.is_default)).toHaveLength(1);
+    expect((await api(env, 'DELETE', `/api/presets/${mine.id}`)).status).toBe(200);
+  });
+
+  it('keeps a preset a project uses, and asks for an admin', async () => {
+    const [used] = await sql`SELECT rule_preset_id AS id FROM projects WHERE id = ${lhk.id}`;
+    const r = await api(env, 'DELETE', `/api/presets/${used.id}`);
+    expect(r.status).toBe(409);
+    expect(r.data.code).toBe('preset_in_use');
+    expect((await api(env, 'POST', '/api/workspaces/tidewater/presets', { name: 'Mine' }, 'maryam@example.com')).status).toBe(403);
+    expect((await api(env, 'DELETE', `/api/presets/${used.id}`, undefined, 'hana@example.com')).status).toBe(404);
+  });
+
+  it('a workspace always keeps one', async () => {
+    const w = await api(env, 'POST', '/api/workspaces', { name: 'One preset' });
+    const [only] = (await api(env, 'GET', `/api/workspaces/${w.data.slug}/presets`)).data;
+    const r = await api(env, 'DELETE', `/api/presets/${only.id}`);
+    expect(r.status).toBe(409);
+    expect(r.data.code).toBe('last_preset');
   });
 });
 
@@ -458,7 +525,7 @@ describe('video generation (coming soon)', () => {
 });
 
 describe('workspaces', () => {
-  it('creates a workspace with the built-in presets, owned by the caller, ready for a project', async () => {
+  it('creates a workspace with one empty preset, owned by the caller, ready for a project', async () => {
     const r = await api(env, 'POST', '/api/workspaces', { name: 'Harbour Stories' });
     expect(r.status).toBe(201);
     expect(r.data.slug).toBe('harbour-stories');
@@ -467,8 +534,8 @@ describe('workspaces', () => {
     const me = await api(env, 'GET', '/api/me');
     expect(me.data.workspaces.find((w: any) => w.slug === 'harbour-stories').role).toBe('owner');
     const presets = await api(env, 'GET', '/api/workspaces/harbour-stories/presets');
-    expect(presets.data.map((p: any) => p.name)).toEqual(expect.arrayContaining(['Open fiction', 'Narrated Quran story', 'Documentary']));
-    expect(presets.data.filter((p: any) => p.is_default)).toHaveLength(1);
+    expect(presets.data).toHaveLength(1);
+    expect(presets.data[0]).toMatchObject({ name: 'My rules', is_default: true, rules: NO_RULES });
     const p = await api(env, 'POST', '/api/workspaces/harbour-stories/projects', { key: 'CAFE', name: 'The coffee shop' });
     expect(p.status).toBe(201);
     expect((await api(env, 'POST', '/api/workspaces', { name: '' })).status).toBe(422);

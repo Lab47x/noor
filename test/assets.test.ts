@@ -58,10 +58,10 @@ describe('keeping a file', () => {
     expect([await statusOf(a.id), await statusOf(b.id)]).toEqual(['selected', 'selected']);
   });
 
-  it('still refuses a generated recitation (the fixed rule lives in the database too)', async () => {
+  it('refuses a generated recitation where the project takes recordings only (the database holds it too)', async () => {
     const e = await keepAsset(sql, new MemoryBucket(), voice({ kind: 'audio_recitation', owner: { lineId: recitation } })).catch(err => err);
     expect(e).toBeInstanceOf(Error);
-    expect(`${e.message} ${e.constraint_name ?? ''}`).toMatch(/recitation/i);
+    expect(`${e.message} ${e.constraint_name ?? ''}`).toMatch(/recordings_only/);
     expect(await playing({ owner: 'line_id', id: recitation, kind: 'audio_recitation' })).toBeNull();
   });
 });

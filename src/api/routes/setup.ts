@@ -3,7 +3,7 @@
 // workspaces come from the workspace menu. There are no Noor accounts in the offline app.
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { PRESET_TEMPLATES } from '../../shared/rules';
+import { FIRST_PRESET, NO_RULES } from '../../shared/rules';
 import { fail, json, withDb, type AppEnv, type Sql } from '../context';
 
 export const setup = new Hono<AppEnv>();
@@ -26,7 +26,7 @@ const slugify = (name: string) => {
   return s.length >= 2 ? s : 'workspace';
 };
 
-/** Makes a workspace owned by `userId`, with the built-in rule presets (the first one is the default). */
+/** Makes a workspace owned by `userId`, with one empty rule preset for its people to fill in. */
 export async function createWorkspace(sql: Sql, userId: string, name: string, avoid: string[] = []): Promise<{ id: string; slug: string }> {
   const base = slugify(name);
   const taken = new Set([...avoid, ...(await sql<{ slug: string }[]>`SELECT slug FROM workspaces WHERE slug LIKE ${base + '%'}`).map(r => r.slug)]);
@@ -37,11 +37,9 @@ export async function createWorkspace(sql: Sql, userId: string, name: string, av
     INSERT INTO workspaces (slug, name, initials, color) VALUES (${slug}, ${name.trim()}, ${initialsOf(name)}, ${COLORS[n % COLORS.length]})
     RETURNING id`;
   await sql`INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (${ws.id}, ${userId}, 'owner')`;
-  for (const [i, p] of PRESET_TEMPLATES.entries()) {
-    await sql`
-      INSERT INTO rule_presets (workspace_id, slug, name, description, rules, is_default)
-      VALUES (${ws.id}, ${p.slug}, ${p.name}, ${p.description}, ${sql.json(p.rules as never)}, ${i === 0})`;
-  }
+  await sql`
+    INSERT INTO rule_presets (workspace_id, slug, name, rules, is_default)
+    VALUES (${ws.id}, ${FIRST_PRESET.slug}, ${FIRST_PRESET.name}, ${sql.json(NO_RULES as never)}, true)`;
   return { id: ws.id, slug };
 }
 

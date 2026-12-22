@@ -68,7 +68,7 @@ Follow-ups stay in the thread. If the thread was ready for review, resolved, idl
 A thread that needs a person moves to {state:input} or {state:review} and shows up in your Inbox:
 
 - **A decision card** asks you to choose between options. See [Decisions and reviews](/docs/projects/decisions-and-reviews/).
-- **A recording request** lists recitation lines that need a recording. You can record or upload right in the thread.
+- **A recording request** lists recitation lines that need a recording, in projects that take recordings only. You can record or upload right in the thread.
 - **A flag** is a warning from the agent, such as a request that would go over budget.
 
 ![A voice thread waiting on two recitation recordings.](/docs/img/thread-waiting.webp "This thread can't time scene 6 until a person records two lines.")
