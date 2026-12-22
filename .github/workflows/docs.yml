@@ -19,7 +19,7 @@ on:
       - 'src/client/styles/tokens.css'
       - 'src/client/lib/noor-ds.js'
       - 'src/client/components/ui.tsx'
-      - 'LICENSE-lucide.txt'
+      - 'licenses/lucide.txt'
   pull_request:
     paths:
       - 'docs/**'
@@ -27,7 +27,7 @@ on:
       - 'src/client/styles/tokens.css'
       - 'src/client/lib/noor-ds.js'
       - 'src/client/components/ui.tsx'
-      - 'LICENSE-lucide.txt'
+      - 'licenses/lucide.txt'
   workflow_dispatch:
 
 concurrency:

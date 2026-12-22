@@ -364,7 +364,7 @@ function build() {
 
   copyDir(path.join(ROOT, 'public'), DIST);
   fs.writeFileSync(path.join(DIST, 'favicon.svg'), LOGO.replace('class="logo" ', 'xmlns="http://www.w3.org/2000/svg" '));
-  fs.copyFileSync(path.join(APP, 'LICENSE-lucide.txt'), path.join(DIST, 'assets/LICENSE-lucide.txt'));
+  fs.copyFileSync(path.join(APP, 'licenses/lucide.txt'), path.join(DIST, 'assets/LICENSE-lucide.txt'));
 
   // Render every page first (the sidebar needs each page's badge), then write them.
   const list = collectPages();
