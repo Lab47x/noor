@@ -4,6 +4,7 @@
 // To test a packaged app instead, set NOOR_APP_EXECUTABLE to its executable, e.g. release/win-unpacked/Noor.exe.
 import { execFileSync } from 'node:child_process';
 import { sayToProject, reviewFromChat, timeInChat } from './conversation.mjs';
+import { reviewStages } from './handovers.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -75,7 +76,7 @@ await step('window chrome: dark and light themes, sidebar shown and hidden', asy
   await app.evaluate(({ BrowserWindow }) => {
     const w = BrowserWindow.getAllWindows()[0];
     w.setBounds({ x: 40, y: 60, width: 1280, height: 800 });
-    w.show(); w.focus();
+    if (!process.env.NOOR_TEST_HIDDEN) { w.show(); w.focus(); }
   });
   const set = async (theme, hidden) => {
     await page.evaluate(([t, h]) => { localStorage.setItem('noor-theme', t); localStorage.setItem('noor-nosb', h ? '1' : '0'); }, [theme, hidden]);
@@ -194,6 +195,8 @@ await step('render a story to MP4, WAV and subtitles with the FFmpeg the app shi
   await page.screenshot({ path: `${OUT}/app-02c-render.png` });
 });
 
+await step('approve two film stages and replay a superseded review from chat', () => reviewStages(page, origin, studioShot));
+
 await step('Settings, Accounts lists the four connections and seals keys with the keychain key', async () => {
   await page.goto(origin + '/w/al-noor-studio/settings');
   for (const id of ['claude_code', 'anthropic_key', 'chatgpt', 'openai_key']) await page.locator(`[data-connection="${id}"]`).waitFor();
@@ -221,9 +224,14 @@ await step('Settings, Media providers shows the three provider keys and this wor
 });
 
 await step('links to other sites never open inside the window', async () => {
+  // Capture the OS handoff in the test process. Don't open a real external browser.
+  await app.evaluate(({ shell }) => {
+    shell.openExternal = async url => { globalThis.noorTestExternal = url; };
+  });
   await page.evaluate(() => { location.href = 'https://example.com/'; });
   await page.waitForTimeout(500);
   if (!page.url().startsWith(origin)) throw new Error(`window left Noor: ${page.url()}`);
+  if (await app.evaluate(() => globalThis.noorTestExternal) !== 'https://example.com/') throw new Error('external URL was not handed to the OS');
 });
 
 await step('quitting stops the backend', async () => {

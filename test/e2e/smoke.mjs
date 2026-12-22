@@ -1,6 +1,7 @@
 // Browser smoke test against a running dev server started fresh with `npm run dev:reset`.
 // Usage: node test/e2e/smoke.mjs [baseUrl]. Screenshots go to test-output/ (gitignored).
 import { sayToProject, reviewFromChat, timeInChat } from './conversation.mjs';
+import { reviewStages } from './handovers.mjs';
 import fs from 'node:fs';
 import { chromium } from 'playwright';
 
@@ -389,6 +390,8 @@ await step('render the story: MP4, WAV mix and subtitles', async () => {
   await shot('15-render');
   await row.getByRole('button', { name: 'Close' }).click();
 });
+
+await step('approve two film stages and replay a superseded review from chat', () => reviewStages(page, BASE, shot));
 
 await step('command menu and keyboard', async () => {
   await page.goto(BASE + '/w/al-noor-studio/inbox');

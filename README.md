@@ -14,6 +14,16 @@ In **Storyboard → Play film**, pause on a shot with another shot after it in t
 
 Editors can open **Inspect work** from the conversation or thread. It shows the current brief, previous runs, available prompts, ordered references, takes, camera guides, render plans, decisions and charges or estimates. Older jobs may lack recorded input details. A pass approval applies to that run. Script locking and provider spending have separate controls.
 
+### Reviewing the whole film
+
+Choose **Stage reviews** in the project conversation or type “Review the storyboard”. This opens the review locally. Typing “Approve the prototype” also opens the review and leaves the final decision to you.
+
+1. **Lock the script.** Even a pasted script can be read and signed here. Noor reuses an existing review of the same words. Revisions to a locked script start a new version.
+2. **Review the storyboard.** Pick a keyframe for each shot, then request a review. Inspect the saved shot order, prompts, references, camera directions and project rules. If the board includes temporary art, acknowledge that before approving it.
+3. **Review the prototype.** Play the captured cut with its own picture timing and sound. Check silent sections, placeholder audio and applicable camera guides. Approving this cut hands it to production planning. No generation starts and no credits are spent. Source review, spending and final delivery remain separate decisions.
+
+Editors can request changes or reopen an approval with a reason. A timing or audio edit leaves the storyboard approval intact. Reopening the board requires a fresh prototype decision. Open an earlier receipt in the conversation to see what changed or play the saved cut read-only. Reviews keep the exact choices and reference existing files in the library, so keep those files available. These decisions cover the whole film. The Render button still exports the working edit.
+
 ### Studio capabilities
 
 - **First run.** A new install starts empty. The welcome screen asks for your name and your first workspace, and can add the sample projects to look around in. There is no account: the person at this computer owns everything. More workspaces come from the workspace menu, each with one empty rule preset.
@@ -68,10 +78,13 @@ Development data lives in `.noor-dev/`. In development (`AUTH_MODE=dev`) you can
 ```sh
 npm run typecheck
 npm test             # rules, database guards and upgrades, API and the desktop backend, on an in-memory PGlite
+npm run build && npm run test:studio  # Chrome and Electron with disposable data, including native guide and handovers
 npm run dev:reset    # then, in another shell:
 npm run test:e2e     # browser smoke test with Playwright; screenshots in test-output/
 npm run build && npm run test:app   # the desktop app itself (on Linux without a display: xvfb-run -a node test/e2e/app.mjs)
 ```
+
+Run `npm run build:guide` before `test:studio`. Have FFmpeg and Chrome or Playwright Chromium installed. The studio suite uses simulated microphones, captures only the app, and hides the development Electron window. Append `-- --browser-only` or `-- --desktop-only` to select one suite. On Linux without a display, use `xvfb-run -a npm run test:studio`.
 
 Set `TEST_DATABASE_URL` to run `npm test` against another local Postgres instead. The render test runs a real render when `ffmpeg` is on the PATH and is skipped otherwise.
 

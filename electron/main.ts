@@ -184,6 +184,7 @@ function installGuards() {
 
 function createWindow() {
   const theme = savedTheme();
+  const hiddenTest = !app.isPackaged && !!process.env.NOOR_USER_DATA && process.env.NOOR_TEST_HIDDEN === '1';
   nativeTheme.themeSource = theme;
   win = new BrowserWindow({
     width: 1440,
@@ -195,7 +196,8 @@ function createWindow() {
     backgroundColor: BACKGROUND[theme],
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: path.join(__dirname, 'preload.cjs') },
   });
-  win.once('ready-to-show', () => win?.show());
+  if (hiddenTest) win.webContents.setBackgroundThrottling(false);
+  else win.once('ready-to-show', () => win?.show());
   // Links to other sites open in the person's browser; the window never leaves Noor.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url) && !fromApp(url)) void shell.openExternal(url);

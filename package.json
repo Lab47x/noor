@@ -23,6 +23,7 @@
     "test": "vitest run",
     "test:e2e": "node test/e2e/smoke.mjs",
     "test:app": "node test/e2e/app.mjs",
+    "test:studio": "node test/e2e/studio.mjs",
     "db:migrate": "node scripts/db.mjs migrate",
     "db:split": "node scripts/split-sql.mjs"
   },
