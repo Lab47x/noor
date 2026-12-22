@@ -4,6 +4,7 @@ import { UUID_RE } from '../../shared/domain';
 import { fail, json, projectAccess, type AppEnv, type Ctx } from '../context';
 import { threadDetail } from '../queries';
 import { runPasses } from '../runner';
+import { holdScript } from '../workingScript';
 import { ACTIONS, answerDecision, followUp, runThread, transition } from '../threadLifecycle';
 
 export const threads = new Hono<AppEnv>();
@@ -46,6 +47,32 @@ threads.post('/threads/:id/run', async c => {
   const r = await runThread(sql, t.id, runPasses(sql, c.env, c.get('user').id));
   if (!r.ok) return fail(r.status, r.message, r.code);
   return c.json({ status: r.status, outcomes: r.outcomes });
+});
+
+threads.post('/threads/:id/script-review', async c => {
+  const t = await threadAccess(c, c.req.param('id'), 'editor');
+  if (t.type !== 'script') return fail(422, 'Open a script thread to request review.');
+  const card = await c.get('sql').begin(async tx => {
+    await holdScript(tx, t.project_id);
+    const [thread] = await tx`SELECT status FROM threads WHERE id = ${t.id} FOR UPDATE`;
+    if (!['ready_for_review', 'waiting_on_you'].includes(String(thread.status)))
+      return fail(409, 'The thread is not ready for review.');
+    const [s] = await tx`SELECT id, version, title, status FROM current_scripts WHERE project_id = ${t.project_id}`;
+    if (!s || s.status === 'locked') return fail(409, 'There is no unlocked script to review.');
+    const [existing] = await tx`SELECT d.id FROM decisions d JOIN script_reviews r ON r.decision_id = d.id
+      WHERE d.thread_id = ${t.id} AND d.status = 'pending'
+        AND r.script_id = ${s.id} AND r.snapshot = noor_script_snapshot(${s.id})`;
+    if (existing) return existing;
+    await tx`UPDATE decisions SET status = 'withdrawn' WHERE thread_id = ${t.id} AND gate = 'script_lock' AND status = 'pending'`;
+    const options = [
+      { label: 'Lock script', consequence: 'Keep these words and require a new version for revisions.', action: 'approve' },
+      { label: 'Request changes', consequence: 'Keep editing this draft.', action: 'revise' },
+    ];
+    const [row] = await tx`INSERT INTO decisions (thread_id, gate, question, options)
+      VALUES (${t.id}, 'script_lock', ${'Lock script v' + s.version + ' · ' + s.title + '?'}, ${tx.json(options)}) RETURNING id`;
+    return row;
+  });
+  return c.json(card);
 });
 
 threads.post('/decisions/:id/answer', async c => {

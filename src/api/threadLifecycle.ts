@@ -10,7 +10,7 @@ import {
 import type { Query, Sql } from './context';
 import type { JobOutcome } from './jobs';
 import { loadRules } from './queries';
-import { lockScript } from './workingScript';
+import { holdScript, lockScript } from './workingScript';
 
 /** A refusal the caller shows as it is: `status` is the HTTP status a route answers with. */
 export interface Refused { ok: false; status: 409 | 422; code: string; message: string }
@@ -146,7 +146,7 @@ export async function transition(sql: Sql, threadId: string, action: Action, o: 
 
 /**
  * A person answers a decision card. Only a person answers: the answer is tied to the signed-in user. A script-lock
- * approval locks the script; every answer goes into the project's decisions.md; once no decision is open the thread
+ * approval locks the script. Mirror answers to decisions.md while there is room. Once no decision is open the thread
  * moves on (back to work for a revise or retry, resolved otherwise).
  */
 export async function answerDecision(sql: Sql, decisionId: string, o: { option: number; note?: string; user: Person }): Promise<{ ok: true } | Refused> {
@@ -157,27 +157,35 @@ export async function answerDecision(sql: Sql, decisionId: string, o: { option: 
   if (d.status !== 'pending') return refuse(409, 'already_answered', 'This decision was already answered');
   const opt = d.options[o.option];
   if (!opt) return refuse(422, 'no_option', 'No such option');
-  await sql.begin(async tx => {
-    await tx`UPDATE decisions SET status = 'answered', answered_option = ${o.option}, answered_by_user_id = ${o.user.id},
+  return sql.begin(async tx => {
+    if (d.gate === 'script_lock') await holdScript(tx, d.project_id);
+    await tx`SELECT id FROM threads WHERE id = ${d.thread_id} FOR UPDATE`;
+    const [pendingCard] = await tx`SELECT id FROM decisions WHERE id = ${d.id} AND status = 'pending' FOR UPDATE`;
+    if (!pendingCard) return refuse(409, 'already_answered', 'This decision was already answered or withdrawn');
+    if (d.gate === 'script_lock' && opt.action === 'approve'
+        && !await lockScript(tx, d.project_id, d.id, o.user.id))
+      return refuse(409, 'stale_review', 'This card cannot approve the current script. Request a fresh review in the script thread.');
+    const [answered] = await tx`UPDATE decisions SET status = 'answered', answered_option = ${o.option}, answered_by_user_id = ${o.user.id},
                                   answered_at = now(), note = ${o.note ?? ''}
-             WHERE id = ${d.id} AND status = 'pending'`;
+             WHERE id = ${d.id} AND status = 'pending' RETURNING id`;
+    if (!answered) throw new Error('Decision changed while locked');
     await postEvent(tx, d.thread_id, 'decision', `${o.user.display_name} chose: ${opt.label}`, { decision_id: d.id, option: o.option, gate: d.gate },
       { kind: 'user', userId: o.user.id });
-    if (d.gate === 'script_lock' && opt.action === 'approve') await lockScript(tx, d.project_id, o.user.id);
     // The coordinator records the decision in project memory, with the person's approval attached.
     const line = `\n- **${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}** · ${d.question} ${opt.label}. *${o.user.display_name}*`;
     await tx`
       INSERT INTO memory_files (workspace_id, project_id, path, content, updated_by_kind, approved_by_user_id)
       VALUES (${d.workspace_id}, ${d.project_id}, 'decisions.md', ${'# Decisions\n' + line}, 'coordinator', ${o.user.id})
       ON CONFLICT (workspace_id, project_id, path)
-      DO UPDATE SET content = memory_files.content || ${line}, updated_by_kind = 'coordinator', approved_by_user_id = ${o.user.id}`;
+      DO UPDATE SET content = memory_files.content || ${line}, updated_by_kind = 'coordinator', approved_by_user_id = ${o.user.id}
+      WHERE length(memory_files.content || ${line}) <= 64000`;
     const [{ pending }] = await tx<{ pending: number }[]>`SELECT count(*)::int AS pending FROM decisions WHERE thread_id = ${d.thread_id} AND status = 'pending'`;
     if (!pending) {
       const next = opt.action === 'revise' || opt.action === 'retry' ? 'queued' : 'resolved';
       await tx`UPDATE threads SET status = ${next}, wait_reason = '' WHERE id = ${d.thread_id}`;
     }
+    return { ok: true as const };
   });
-  return { ok: true };
 }
 
 // ---- runs

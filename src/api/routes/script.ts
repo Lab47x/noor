@@ -6,6 +6,8 @@ import { holdBack, setAsideFor } from '../assets';
 import { fail, json, projectAccess, type AppEnv, type Ctx } from '../context';
 import { outcomeStatus } from '../jobs';
 import { workspaceMedia } from '../queries';
+import { holdScript } from '../workingScript';
+import type { Tx } from '../context';
 import { drawShot } from '../runner';
 import { LINE_KINDS, REFERENCE_NEEDED, breakdown, saveDraft, scriptToText } from '../script';
 
@@ -33,6 +35,14 @@ export async function editable(c: Ctx, kind: 'scene' | 'line' | 'shot', id: stri
   return { ...r!, project: p };
 }
 interface Row { id: string; scene_id: string; script_id: string; project_id: string; status: string; current: boolean }
+
+// The script can be approved or replaced between the initial access check and the write.
+async function checkDraft(tx: Tx, r: Row, soundOnly = false) {
+  await holdScript(tx, r.project_id);
+  const [current] = await tx`SELECT id, status FROM current_scripts WHERE project_id = ${r.project_id}`;
+  if (current?.id !== r.script_id) fail(409, 'This draft was replaced.', 'old_version');
+  if (!soundOnly && current.status === 'locked') fail(409, 'This draft has been locked.', 'script_locked');
+}
 
 /** The working script as text, in the layout the import reads back. */
 script.get('/projects/:id/script/text', async c => {
@@ -112,10 +122,13 @@ script.patch('/scenes/:id', async c => {
   if (r.status === 'locked' && (b.title !== undefined || b.slug !== undefined || b.summary !== undefined || b.time_of_day !== undefined)) {
     fail(409, 'The script is locked. Only the scene ambience can change.', 'script_locked');
   }
-  await sql`UPDATE scenes SET
+  await sql.begin(async tx => {
+    await checkDraft(tx, r, Object.keys(b).every(k => k === 'ambience'));
+    await tx`UPDATE scenes SET
       title = coalesce(${b.title ?? null}, title), slug = coalesce(${b.slug ?? null}, slug), summary = coalesce(${b.summary ?? null}, summary),
       time_of_day = coalesce(${b.time_of_day ?? null}, time_of_day), ambience = coalesce(${b.ambience ?? null}, ambience)
-    WHERE id = ${r.id}`;
+      WHERE id = ${r.id}`;
+  });
   return c.json({ ok: true });
 });
 
@@ -152,6 +165,7 @@ script.patch('/lines/:id', async c => {
   const changedRef = kind === 'recitation' && line.kind === 'recitation' && ref !== line.source_ref;
   let rerecord = false;
   const revoiced = await sql.begin(async tx => {
+    await checkDraft(tx, r);
     await tx`UPDATE lines SET kind = ${kind}, text = coalesce(${b.text ?? null}, text), direction = coalesce(${b.direction ?? null}, direction),
                source_ref = ${ref}, speaker_label = coalesce(${b.speaker ?? null}, speaker_label),
                speaker_character_id = ${sid === undefined ? tx`speaker_character_id` : sid}
@@ -174,6 +188,7 @@ script.post('/scenes/:id/lines', async c => {
   const sql = c.get('sql');
   const sid = await speakerId(c, r.project.workspace_id, b.speaker);
   const id = await sql.begin(async tx => {
+    await checkDraft(tx, r);
     let rows: { id: string; ord: number }[] = await tx<{ id: string; ord: number }[]>`SELECT id, ord FROM lines WHERE scene_id = ${r.id} ORDER BY ord FOR UPDATE`;
     const at = b.after_id ? rows.findIndex(x => x.id === b.after_id) : -1;
     if (b.after_id && at < 0) fail(422, 'That line is not in this scene');
@@ -202,6 +217,7 @@ script.delete('/lines/:id', async c => {
   const [rec] = await sql`SELECT 1 FROM assets WHERE line_id = ${r.id} AND kind = 'audio_recitation' LIMIT 1`;
   if (rec) fail(409, 'This line has a recitation recording. It stays in the script.', 'has_recording');
   await sql.begin(async tx => {
+    await checkDraft(tx, r);
     await tx`UPDATE shots SET line_ids = array_remove(line_ids, ${r.id}::uuid) WHERE scene_id = ${r.scene_id}`;
     await tx`DELETE FROM lines WHERE id = ${r.id}`;
   });

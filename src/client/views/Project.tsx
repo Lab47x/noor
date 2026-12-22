@@ -10,6 +10,9 @@ import { COMING_SOON, DEPICTION_LABEL, MODE_LABEL, PROJECT_STATUS_LABEL, VIDEO_C
 import { GATES, GATE_LABEL, MUSIC_LABEL, MUSIC_SETTINGS, type Gate, type MusicSetting, type RuleOverrides, type RuleSet } from '../../shared/rules';
 import { Seg, useView } from './Lists';
 import { RendersPanel } from './Renders';
+import { Spend } from './Spend';
+import { TimingEditor } from './TimingEditor';
+import { MotionGuide } from './MotionGuide';
 import { ScenePlayer } from './ScenePlayer';
 import { LineModal, SceneAmbience, ScriptImportForm, ScriptTextModal, ShotEditor, type EditableLine } from './ScriptEditor';
 
@@ -96,6 +99,7 @@ function Overview({ p }: { p: ProjectDetail }) {
 
           <Readiness p={p} />
           <RendersPanel projectId={p.id} projectName={p.name} />
+          <Spend projectId={p.id} role={p.role} />
 
           {p.instructions && <><h2 className="t2">Instructions for every thread</h2><div className="instr">{p.instructions}</div></>}
 
@@ -358,6 +362,7 @@ const SHOT_STATE: Record<string, [string, string]> = { planned: ['queued', 'Plan
 const CAM: Record<string, string> = { push: 'Push in', pull: 'Pull out', 'pan-l': 'Pan left', 'pan-r': 'Pan right', static: 'Hold', tilt: 'Tilt' };
 
 function StoryboardTab({ p }: { p: ProjectDetail }) {
+  const [tool, setTool] = useState<'timing' | 'guide' | null>(null);
   const { data, error } = useApi<{ scene_number: number; scene_title: string; scene_slug: string; shots: Shot[] }[]>(`/api/projects/${p.id}/storyboard`);
   const [openId, setOpen] = useState<string | null>(null);
   const [play, setPlay] = useState<number | null>(null);
@@ -375,7 +380,11 @@ function StoryboardTab({ p }: { p: ProjectDetail }) {
         <span className="chip"><StateIcon state="done" />{n('approved') + n('done')} approved</span>
         {n('keyframe') > 0 && <span className="chip"><StateIcon state="review" />{n('keyframe')} to pick</span>}
         {n('planned') > 0 && <span className="chip"><StateIcon state="queued" />{n('planned')} planned</span>}
-        <span className="grow" /><span className="dimmer hide-sm" style={{ fontSize: 12.5 }}>{modeComingSoon(p.mode) ? 'Animation is coming soon: for now each shot is a still with a slow camera move' : p.mode === 'animation' ? 'Animation: each shot becomes a clip' : 'Stills: each shot gets a slow camera move'}</span>
+        <span className="grow" />
+        {p.role !== 'viewer' && <>
+          <button className="btn sm" onClick={() => setTool('timing')}><Icon name="clock" sm />Cut timing</button>
+          <button className="btn sm" onClick={() => setTool('guide')}><Icon name="film" sm />Motion guide</button>
+        </>}
       </div>
       <div className="body">
         {data.map(sc => (
@@ -407,6 +416,8 @@ function StoryboardTab({ p }: { p: ProjectDetail }) {
         ))}
       </div>
       {open && <ShotModal key={open.id} shot={open} canEdit={p.role !== 'viewer'} onClose={() => setOpen(null)} />}
+      {tool === 'timing' && <TimingEditor projectId={p.id} onClose={() => setTool(null)} />}
+      {tool === 'guide' && <MotionGuide projectId={p.id} onClose={() => setTool(null)} />}
       {play !== null && <ScenePlayer projectId={p.id} sceneNumber={play} aspect={p.aspect_ratio} canEdit={p.role !== 'viewer'} onClose={() => setPlay(null)} />}
     </>
   );

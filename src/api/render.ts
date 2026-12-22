@@ -45,8 +45,15 @@ export async function requestRender(sql: Sql, env: Env, o: { projectId: string; 
       VALUES (${o.projectId}, ${o.language}, 'blocked', ${sql.json({ blockers: r.blockers } as never)}, ${o.userId}, ${o.threadId ?? null}) RETURNING id`;
     return { status: 'blocked', id: row.id, blockers: r.blockers, message: 'Render blocked: recitation recordings are missing.' };
   }
+  const { timeline, aspect } = await sql.begin('isolation level repeatable read, read only', async tx => {
+    const [p] = await tx<{ aspect_ratio: string }[]>`SELECT aspect_ratio FROM projects WHERE id = ${o.projectId}`;
+    return { timeline: await buildTimeline(tx, o.projectId, { language: o.language }), aspect: p.aspect_ratio };
+  });
+  if (timeline?.conflicts?.length)
+    return { status: 'blocked', id: null, blockers: [], message: timeline.conflicts.join(' ') };
   try {
-    return { status: 'queued', id: (await startRender(sql, env, o)).id };
+    const plan = timeline ? planRender(timeline, { aspect }) : null;
+    return { status: 'queued', id: (await startRender(sql, env, o, plan, timeline?.timing_revision)).id };
   } catch (e) {
     // A recording removed between the check and the insert: the database guard still refuses.
     const rule = dbRuleError(e);
@@ -59,10 +66,13 @@ let queue: Promise<unknown> = Promise.resolve();
 const active = new Set<string>();
 
 /** Starts a render (queued behind any running one). Throws the database's render_blocked when recordings are missing. */
-async function startRender(sql: Sql, env: Env, o: { projectId: string; language: string; userId: string | null; threadId?: string | null }): Promise<{ id: string; status: string }> {
+async function startRender(sql: Sql, env: Env,
+  o: { projectId: string; language: string; userId: string | null; threadId?: string | null },
+  plan: RenderPlan | null, timingRevision?: string): Promise<{ id: string; status: string }> {
   const [row] = await sql<{ id: string }[]>`
-    INSERT INTO renders (project_id, language, status, stage, requested_by, thread_id)
-    VALUES (${o.projectId}, ${o.language}, 'queued', ${env.RENDERER ? 'Waiting to start' : ''}, ${o.userId}, ${o.threadId ?? null}) RETURNING id`;
+    INSERT INTO renders (project_id, language, status, stage, requested_by, thread_id, input_plan, timing_revision_id)
+    VALUES (${o.projectId}, ${o.language}, 'queued', ${env.RENDERER ? 'Waiting to start' : ''}, ${o.userId}, ${o.threadId ?? null},
+            ${plan ? sql.json(plan as never) : null}, ${timingRevision ?? null}) RETURNING id`;
   if (!env.RENDERER) return { id: row.id, status: 'queued' };
   active.add(row.id);
   const run = queue.then(() => runRender(env, row.id)).finally(() => active.delete(row.id));
@@ -86,8 +96,9 @@ async function withSql<T>(env: Env, fn: (sql: Sql) => Promise<T>): Promise<T> {
 export async function runRender(env: Env, renderId: string): Promise<void> {
   const renderer = env.RENDERER!;
   await withSql(env, async sql => {
-    const [r] = await sql<{ id: string; project_id: string; language: string; thread_id: string | null; requested_by: string | null }[]>`
-      SELECT id, project_id, language, thread_id, requested_by FROM renders WHERE id = ${renderId}`;
+    const [r] = await sql<{ id: string; project_id: string; language: string; thread_id: string | null; requested_by: string | null;
+      input_plan: RenderPlan | null; timing_revision_id: string | null }[]>`
+      SELECT id, project_id, language, thread_id, requested_by, input_plan, timing_revision_id FROM renders WHERE id = ${renderId}`;
     if (!r) return;
     const [p] = await sql<{ workspace_id: string; name: string; aspect_ratio: string }[]>`SELECT workspace_id, name, aspect_ratio FROM projects WHERE id = ${r.project_id}`;
     let last = { at: 0, pct: -1 };
@@ -100,9 +111,12 @@ export async function runRender(env: Env, renderId: string): Promise<void> {
     let result: RenderResult | null = null;
     try {
       await sql`UPDATE renders SET status = 'rendering', progress = 0, stage = 'Laying out the timeline', error = NULL WHERE id = ${renderId}`;
-      const tl = await buildTimeline(sql, r.project_id, { language: r.language });
-      if (!tl || !tl.scenes.length || tl.duration_ms <= 0) throw new Error('There is nothing to render yet: break the script into scenes first.');
-      const plan = planRender(tl, { aspect: p.aspect_ratio });
+      let plan = r.input_plan;
+      if (!plan) {
+        const tl = await buildTimeline(sql, r.project_id, { language: r.language });
+        if (tl) plan = planRender(tl, { aspect: p.aspect_ratio });
+      }
+      if (!plan || plan.duration_ms <= 0) throw new Error('There is nothing to render yet: break the script into scenes first.');
       const status = await renderer.status();
       if (!status.ok) throw new Error(status.message || 'FFmpeg is not available on this computer.');
       result = await renderer.render({
@@ -126,7 +140,7 @@ export async function runRender(env: Env, renderId: string): Promise<void> {
         const { id } = await keepAsset(sql, env.MEDIA, {
           workspaceId: p.workspace_id, projectId: r.project_id, kind, role, mime, ext, body: { file },
           durationMs: plan.duration_ms, width: frame ? plan.width : null, height: frame ? plan.height : null, language: r.language,
-          provenance: { render_id: renderId, encoder: done.encoder, loudness_lufs: done.loudness_lufs },
+          provenance: { render_id: renderId, timing_revision_id: r.timing_revision_id, fps: plan.fps, encoder: done.encoder, loudness_lufs: done.loudness_lufs },
           license: 'generated', createdBy: r.requested_by, status: 'selected',
         });
         return id;

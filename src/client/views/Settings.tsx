@@ -5,7 +5,9 @@ import { ApiError, del, invalidate, post, put, useApi } from '../lib/api';
 import { rel } from '../lib/format';
 import { Link, href } from '../lib/router';
 import type { AccountsOverview, ConnectionId, ConnectionState, ConnectionStatus } from '../../api/accounts';
+import { HIGGSFIELD, HIGGSFIELD_CAPABILITIES, type DiscoveryOutcome, type HiggsfieldStatus } from '../../shared/connectors';
 import { VIDEO_COMING_SOON } from '../../shared/domain';
+import '../styles/connectors.css';
 import {
   MEDIA_CAPABILITIES, MEDIA_CAPABILITY_LABEL, PROVIDER_KEY, PROVIDER_LABEL,
   type MediaCapability, type MediaKeyStatus, type MediaModel, type MediaSettings, type ProviderVoice,
@@ -27,7 +29,7 @@ const STATE: Record<ConnectionState, { icon: 'done' | 'waiting' | 'working' | 'i
 
 const CONSENT_SEEN = 'noor-chatgpt-plan-notice';
 
-type Section = 'accounts' | 'media';
+type Section = 'accounts' | 'media' | 'connectors';
 
 /**
  * Settings. Accounts: the model the coordinator and agents write with. Media providers: the keys and models that make
@@ -37,12 +39,94 @@ export function SettingsView({ section = 'accounts' }: { section?: Section }) {
   const { ws } = useWs();
   const tabs = (
     <nav className="tabs" aria-label="Settings sections">
-      {([['accounts', 'Accounts', 'settings'], ['media', 'Media providers', 'settings/media']] as const).map(([id, label, path]) => (
+      {([['accounts', 'Accounts', 'settings'], ['media', 'Media providers', 'settings/media'], ['connectors', 'Connectors', 'settings/connectors']] as const).map(([id, label, path]) => (
         <Link key={id} className={`tab${id === section ? ' cur' : ''}`} to={href.page(ws.slug, path)} aria-current={id === section ? 'page' : undefined}>{label}</Link>
       ))}
     </nav>
   );
+  if (section === 'connectors') return <ConnectorsPage key={ws.id} tabs={tabs} />;
   return section === 'media' ? <MediaProvidersPage tabs={tabs} /> : <AccountsPage tabs={tabs} />;
+}
+
+const CHECK_RESULT: Record<DiscoveryOutcome, string> = {
+  discovered: 'Tool list received',
+  sign_in_required: 'Higgsfield requires sign-in to list tools.',
+  forbidden: 'Higgsfield denied access to the tool list.',
+  incompatible: 'Noor could not verify the MCP response.',
+  unavailable: 'The server did not respond successfully. Try again later.',
+};
+
+function ConnectorsPage({ tabs }: { tabs: React.ReactNode }) {
+  const { ws } = useWs();
+  const path = `/api/workspaces/${ws.slug}/connectors/higgsfield`;
+  const { data, error } = useApi<HiggsfieldStatus>(path);
+  const { busy, run } = useAction();
+  const check = data?.lastCheck;
+  return (
+    <>
+      <Header crumbs={['Settings']} mid={tabs} />
+      <div className="body">
+        <div className="settings" data-section="connectors">
+          <h1 className="t1">Connectors</h1>
+          <p className="dim lede">Choose which external services Noor can contact for <b>{ws.name}</b>. Each workspace has its own permissions.</p>
+          {error ? <ErrorBox error={error} /> : !data ? <Loading /> : (
+            <section className="acct connector" aria-labelledby="connector-higgsfield">
+              <div className="acct-h">
+                <b id="connector-higgsfield">Higgsfield</b>
+                <span className="acct-state"><StateIcon state="waiting" label={false} />No account connected</span>
+              </div>
+              <p className="acct-detail">Noor needs verified OAuth registration before you can sign in. Balance checks, uploads and generation are disabled.</p>
+              <p className="acct-note">Higgsfield requires a paid subscription. MCP generations use credits even on unlimited website plans.</p>
+              <div className="connector-check">
+                <div className="acct-h">
+                  <b>Read-only discovery</b>
+                  <span className="acct-state">{data.discoveryAllowed ? 'Allowed' : 'Off'}</span>
+                </div>
+                <p className="acct-detail">A manual test asks <span className="mono">{HIGGSFIELD.endpoint}</span> for its tool list. It sends no project files or prompts and spends no generation credits.</p>
+                <div role="status" className="acct-note">
+                  {busy === 'test' ? 'Checking server…' : check ? (
+                    <>
+                      <time dateTime={check.checkedAt}>{new Date(check.checkedAt).toLocaleString()}</time>
+                      {' · '}{CHECK_RESULT[check.outcome]}
+                      {check.outcome === 'discovered' && <> · MCP {check.protocol} · {check.toolCount} tools, all disabled.</>}
+                      {check.schemaChanged && <> The tool list or schema changed since the last successful check.</>}
+                    </>
+                  ) : 'No test on record.'}
+                </div>
+                {!data.available && <p className="acct-note">Run tests in the Noor desktop app.</p>}
+                {!data.canManage ? <p className="acct-note">Only workspace owners and admins can allow or run a test.</p> : (
+                  <div className="acct-actions">
+                    {data.discoveryAllowed ? <>
+                      <button className="btn pri" disabled={!!busy || !data.available} onClick={() => run('test', () => post(`${path}/test`), 'Could not check Higgsfield')}>Test server</button>
+                      <button className="btn ghost" disabled={!!busy} onClick={() => run('remove', () => del(path), 'Could not remove access')}>Turn off and clear result</button>
+                    </> : (
+                      <button className="btn" disabled={!!busy || !data.available} onClick={() => run('allow', () => put(path, { operation: 'discovery' }), 'Could not allow discovery')}>Allow read-only tests</button>
+                    )}
+                  </div>
+                )}
+              </div>
+              <details>
+                <summary>Capabilities and evidence</summary>
+                <p className="acct-note">No tools have been verified for an account. A server test never enables them.</p>
+                <dl>
+                  {HIGGSFIELD_CAPABILITIES.map(({ label, source }) => (
+                    <div key={label}>
+                      <dt>{label}</dt>
+                      <dd>{source ? (
+                        <a href={HIGGSFIELD[source]} target="_blank" rel="noreferrer" aria-label={`Higgsfield documentation for ${label}`}>
+                          Provider docs <Icon name="external-link" sm />
+                        </a>
+                      ) : 'Unverified'}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </details>
+            </section>
+          )}
+        </div>
+      </div>
+    </>
+  );
 }
 
 function AccountsPage({ tabs }: { tabs: React.ReactNode }) {
@@ -308,7 +392,7 @@ function MediaProvidersPage({ tabs }: { tabs: React.ReactNode }) {
       <div className="body">
         <div className="settings" data-section="media">
           <h1 className="t1">Media providers</h1>
-          <p className="dim lede">Noor makes images, narration and scene sound with your own accounts at these companies, and you pay them directly. Keys are sealed with your system keychain on this computer and sent only to the company they belong to. {VIDEO_COMING_SOON}</p>
+          <p className="dim lede">Noor makes images, narration and scene sound with your own accounts at these companies, and you pay them directly. Keys are sealed with your system keychain on this computer and sent only to the company they belong to. {VIDEO_COMING_SOON} <Link to={href.page(ws.slug, 'settings/connectors')}>Manage connectors</Link></p>
           {keys.error ? <ErrorBox error={keys.error} /> : !keys.data ? <Loading /> : <>
             <h2 className="acct-group">Keys on this computer</h2>
             <MediaKeyCard c={k('gemini_key')!} vendor="Google"

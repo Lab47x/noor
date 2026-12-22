@@ -269,6 +269,7 @@ function CommandMenu({ onClose, newThread, project }: { onClose: () => void; new
       { group: 'Go to', label: 'Agents', icon: 'bot', run: go(href.page(ws.slug, 'agents')), hint: 'G A' },
       { group: 'Go to', label: 'Settings: accounts and models', icon: 'settings', run: go(href.page(ws.slug, 'settings')), hint: `${keyName('Mod')} ,` },
       { group: 'Go to', label: 'Settings: media providers (images, narration, sound)', icon: 'settings', run: go(href.page(ws.slug, 'settings/media')) },
+      { group: 'Go to', label: 'Settings: connectors', icon: 'settings', run: go(href.page(ws.slug, 'settings/connectors')) },
       ...ws.projects.map(p => ({ group: 'Projects', label: p.name, icon: p.mode === 'animation' ? 'film' : 'image', run: go(href.project(ws.slug, p.key)), hint: p.key })),
       ...me.workspaces.filter(w => w.slug !== ws.slug).map(w => ({ group: 'Workspaces', label: `Switch to ${w.name}`, icon: 'layout-dashboard', run: go(href.inbox(w.slug)), hint: w.slug })),
     ];

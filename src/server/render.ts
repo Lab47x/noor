@@ -215,7 +215,8 @@ export class FfmpegRenderer implements RenderService {
       await this.must(['-i', raw, '-c:a', 'pcm_s24le', '-ar', String(SAMPLE_RATE), wav], 'Writing the mix');
       return null;
     }
-    const second = `loudnorm=${target}:measured_I=${a.input_i}:measured_TP=${a.input_tp}:measured_LRA=${a.input_lra}:measured_thresh=${a.input_thresh}:offset=${a.target_offset}:linear=true:print_format=json,aresample=${SAMPLE_RATE}`;
+    // Some encoders cannot infer the stereo layout after loudnorm switches sample rates.
+    const second = `loudnorm=${target}:measured_I=${a.input_i}:measured_TP=${a.input_tp}:measured_LRA=${a.input_lra}:measured_thresh=${a.input_thresh}:offset=${a.target_offset}:linear=true:print_format=json,aformat=channel_layouts=stereo:sample_rates=${SAMPLE_RATE}`;
     const b = await this.must(['-nostats', '-i', raw, '-af', second, '-c:a', 'pcm_s24le', '-ar', String(SAMPLE_RATE), wav], 'Setting the loudness');
     const out = Number(lastJson(b.stderr)?.output_i);
     return Number.isFinite(out) ? Math.round(out * 100) / 100 : null;

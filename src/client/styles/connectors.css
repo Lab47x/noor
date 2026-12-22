@@ -1,0 +1,9 @@
+.connector .acct-h { flex-wrap: wrap; }
+.connector-check { border-block: 1px solid var(--line); margin-block: 14px; padding-block: 14px; }
+.connector-check .mono { font-size: 12px; overflow-wrap: anywhere; }
+.connector summary { cursor: pointer; color: var(--ink-2); }
+.connector dl { color: var(--ink-2); margin: 8px 0 0; font-size: 12.5px; }
+.connector dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding-block: 6px; }
+.connector dl > div + div { border-block-start: 1px solid var(--line); }
+.connector dd { margin: 0; white-space: nowrap; color: var(--ink-3); }
+.connector dd a { display: inline-flex; align-items: center; gap: 4px; }

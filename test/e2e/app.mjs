@@ -60,6 +60,7 @@ $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
 [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
 $bmp.Save($args[0], [System.Drawing.Imaging.ImageFormat]::Png)`;
 async function captureScreen(name) {
+  if (process.env.NOOR_SKIP_DESKTOP_CAPTURE) return;
   const file = path.resolve(OUT, `chrome-${process.platform}-${name}.png`);
   await page.waitForTimeout(700);
   try {
@@ -119,6 +120,19 @@ await step('a recitation recording from the microphone is saved to the library f
   const files = fs.readdirSync(library, { recursive: true }).map(String).filter(f => f.includes('audio_recitation'));
   if (!files.some(f => /\.(webm|ogg|wav|m4a|mp4)$/.test(f))) throw new Error(`no recording in ${library}: ${files.join(', ')}`);
   await page.screenshot({ path: `${OUT}/app-02-script.png` });
+});
+
+if (executablePath || process.env.NOOR_TEST_GUIDE) await step('the native guide previews a frame and encodes a silent rehearsal', async () => {
+  await page.goto(origin + '/w/al-noor-studio/p/CAVE/storyboard');
+  await page.getByRole('button', { name: 'Motion guide' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Motion guide' });
+  await dialog.locator('img').waitFor({ timeout: 10000 });
+  await dialog.getByRole('button', { name: 'Play guide' }).click();
+  await dialog.getByRole('link', { name: 'Save MP4' }).waitFor({ timeout: 45000 });
+  await page.waitForFunction(() => document.querySelector('.guide-screen video')?.currentTime > 0, null, { timeout: 10000 });
+  await dialog.getByRole('button', { name: 'Inspect frame' }).click();
+  await dialog.getByRole('slider', { name: /Frame/ }).first().waitFor();
+  await page.keyboard.press('Escape');
 });
 
 await step('Play scene mixes the ambience bed made on this computer', async () => {

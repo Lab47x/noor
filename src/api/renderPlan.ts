@@ -77,7 +77,8 @@ export const toSrt = (cues: SubCue[]) => cues.map((c, i) => `${i + 1}\n${srtTime
 
 export function planRender(tl: Timeline, o: { aspect: string; fps?: number }): RenderPlan {
   const { width, height } = frameFor(o.aspect).render;
-  const fps = o.fps ?? 30;
+  if (tl.conflicts?.length) throw new Error(tl.conflicts.join(' '));
+  const fps = tl.fps ?? o.fps ?? 30;
   const clips: PlanClip[] = [];
   const shots: PlanShot[] = [];
   const subtitles: SubCue[] = [];

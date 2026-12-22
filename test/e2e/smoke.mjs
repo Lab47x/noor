@@ -21,7 +21,7 @@ const step = async (name, fn) => {
   try { await fn(); console.log(`ok ${n} ${name}`); }
   catch (e) { problems.push(`step ${n} ${name}: ${e.message.split('\n')[0]}`); console.log(`FAIL ${n} ${name}: ${e.message.split('\n')[0]}`); await page.screenshot({ path: `${OUT}/fail-${n}.png` }); }
 };
-const shot = name => page.screenshot({ path: `${OUT}/${name}.png` });
+const shot = name => page.screenshot({ path: `${OUT}/${name}.png`, animations: 'disabled' });
 const toast = re => page.locator('.toast', { hasText: re }).first().waitFor({ timeout: 8000 });
 
 await step('home redirects to the inbox', async () => {
@@ -41,6 +41,7 @@ await step('a person answers a decision from the inbox', async () => {
 await step('project overview with the coordinator chat', async () => {
   await page.goto(BASE + '/w/al-noor-studio/p/CAVE');
   await page.locator('.pj-head h1', { hasText: 'The Sleepers of the Cave' }).waitFor();
+  await page.getByRole('region', { name: 'Connector spending' }).getByText(/generation is off/).waitFor();
   await page.locator('.chat .msg').first().waitFor();
   await page.locator('.recneed .recrow').nth(1).waitFor();
   await page.locator('.hdr .warnbtn', { hasText: 'Render blocked' }).waitFor();
@@ -190,6 +191,14 @@ await step('Settings, Media providers: keys on this computer and per-workspace m
   await page.locator('[data-capability="image"] .media-now', { hasText: 'Add a Google Gemini or OpenAI key' }).waitFor();
 });
 
+await step('Settings shows the disconnected Higgsfield connector without making a live request', async () => {
+  await page.locator('.hdr .tabs .tab', { hasText: 'Connectors' }).click();
+  await page.locator('#connector-higgsfield').waitFor();
+  await page.getByText('No account connected', { exact: true }).waitFor();
+  if (await page.getByRole('button', { name: 'Test server' }).count()) throw new Error('discovery enabled before consent');
+  await shot('11-connectors');
+});
+
 await step('a new workspace from the workspace menu', async () => {
   await page.goto(`${BASE}/w/al-noor-studio/inbox`);
   await page.locator('.ws-btn').click();
@@ -238,6 +247,36 @@ await step('write a script, break it into scenes, edit a line, and see the plann
   await page.keyboard.press('Escape');
 });
 
+await step('change a cut in frames, save a version and return to automatic timing', async () => {
+  const open = page.getByRole('button', { name: 'Cut timing' });
+  await open.click();
+  const dialog = page.getByRole('dialog', { name: 'Cut timing' });
+  await dialog.getByLabel('Frame rate').selectOption('24');
+  await dialog.getByLabel('Frames for 1.1', { exact: true }).fill('240');
+  await shot('13-timing');
+  await dialog.getByRole('button', { name: 'Save timing' }).click();
+  await toast(/Timing v1 saved/);
+  await page.reload();
+  await open.click();
+  await dialog.getByText('v1 · 24 fps', { exact: true }).first().waitFor();
+  if (await dialog.getByLabel('Frames for 1.1', { exact: true }).inputValue() !== '240') throw new Error('frames did not persist');
+  await dialog.getByRole('button', { name: 'Restore automatic timing' }).click();
+  await toast(/Timing v2 saved/);
+});
+
+if (process.env.NOOR_TEST_GUIDE) await step('direct and play a local motion guide', async () => {
+  await page.getByRole('button', { name: 'Motion guide' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Motion guide' });
+  await dialog.locator('img').waitFor();
+  await dialog.getByRole('slider', { name: /Lens/ }).press('ArrowRight');
+  await dialog.getByText('39 mm').waitFor();
+  await dialog.getByRole('button', { name: 'Play guide' }).click();
+  await dialog.getByRole('link', { name: 'Save MP4' }).waitFor();
+  await page.waitForFunction(() => document.querySelector('.guide-screen video')?.currentTime > 0, null, { timeout: 8000 });
+  await shot('13-guide');
+  await page.keyboard.press('Escape');
+});
+
 await step('play a scene: make its ambience and a cue sound, play it, and save levels', async () => {
   await page.locator('.sb-scene', { hasText: 'Morning rush' }).getByRole('button', { name: 'Play scene' }).click();
   const m = page.locator('.modal', { hasText: 'Scene 1. Morning rush' });
@@ -267,7 +306,8 @@ await step('render the story: MP4, WAV mix and subtitles', async () => {
   await page.locator('.hdr').getByRole('button', { name: 'Render', exact: true }).click();
   await toast(/Rendering started/);
   const row = page.locator('.render-row').first();
-  await row.locator('a', { hasText: 'Save MP4' }).waitFor({ timeout: 90000 });
+  await row.locator('a', { hasText: 'Save MP4' }).or(row.locator('.render-err')).first().waitFor({ timeout: 90000 });
+  if (await row.locator('.render-err').count()) throw new Error('Render failed: ' + await row.locator('.render-err').textContent());
   const meta = await row.locator('.render-meta').textContent();
   if (!/LUFS/.test(meta || '')) throw new Error(`no loudness shown: ${meta}`);
   await row.getByRole('button', { name: 'Watch' }).click();

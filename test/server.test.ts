@@ -38,6 +38,15 @@ afterAll(async () => {
 const withCookie = (value = secret) => ({ headers: { cookie: `${LAUNCH_COOKIE}=${value}` } });
 
 describe('database', () => {
+  it('keeps simultaneous project, timing, spend and render reads isolated on the desktop socket', async () => {
+    const [p] = await database.sql`SELECT id FROM projects WHERE key = 'CAVE'`;
+    const paths = ['storyboard', 'timing', 'spend', 'renders', 'timeline'];
+    const results = await Promise.all(paths.map(path => app.request('/api/projects/' + p.id + '/' + path, withCookie())));
+    expect(results.map(r => r.status)).toEqual(paths.map(() => 200));
+    expect(await results[1].json()).toHaveProperty('shots');
+    expect(await results[2].json()).toHaveProperty('balances');
+  });
+
   it('applies the migrations and the sample data once', async () => {
     const [{ n }] = await database.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM schema_migrations`;
     expect(n).toBe(fs.readdirSync(path.join(root, 'db/migrations')).filter(f => f.endsWith('.sql')).length);

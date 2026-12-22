@@ -126,6 +126,8 @@ export interface TimelineEffect {
 export interface TimelineShot { id: string; number: string; start_ms: number; duration_ms: number; asset_id: string | null; picked: boolean; move: string; description: string }
 export interface TimelineBed { asset_id: string; duration_ms: number | null; gain_db: number; imported: boolean; credit: string | null }
 export interface TimelineScene {
+  /** The picture is shorter than the sound or on-screen text. Never export a truncated performance. */
+  overflow_ms?: number;
   id: string; number: number; title: string; slug: string; ambience: string;
   /** From the start of the story. */
   start_ms: number; duration_ms: number;
@@ -141,6 +143,10 @@ export interface TimelineScene {
   missing: { voice: number; recitation: number; bed: boolean; effects: number; images: number };
 }
 export interface Timeline {
+  script_id?: string;
+  timing_revision?: string;
+  fps?: import('./film').FrameRate;
+  conflicts?: string[];
   project_id: string; language: string; levels: Levels; duration_ms: number; crossfade_ms: number;
   music: { asset_id: string; duration_ms: number | null; gain_db: number; credit: string | null } | null;
   music_allowed: boolean;

@@ -7,6 +7,17 @@ export class ApiError extends Error {
 
 const devUser = () => localStorage.getItem('noor-dev-user') || '';
 
+export async function postMedia(path: string, body: unknown, signal: AbortSignal): Promise<Blob> {
+  const headers: Record<string, string> = { 'content-type': 'application/json' };
+  if (devUser()) headers['x-noor-user'] = devUser();
+  const res = await fetch(path, { method: 'POST', headers, body: JSON.stringify(body), signal });
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new ApiError(res.status, data?.error ?? 'The preview could not be created.');
+  }
+  return res.blob();
+}
+
 export async function request<T = any>(method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = {};
   if (devUser()) headers['x-noor-user'] = devUser();

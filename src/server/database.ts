@@ -38,7 +38,9 @@ export async function openDatabase(o: DatabaseOptions): Promise<Database> {
   const { socket, cleanup } = privateSocket();
   const server = new PGLiteSocketServer({ db: pg, path: socket, maxConnections: 8 });
   await server.start();
-  const sql = postgres({ path: socket, username: 'postgres', database: 'postgres', max: 4, ...sqlOptions }) as unknown as Sql;
+  // PGlite has one backend session. Multiplexing multiple postgres.js connections can interleave
+  // transactions and unnamed portals, including a spending read with an unrelated approval.
+  const sql = postgres({ path: socket, username: 'postgres', database: 'postgres', max: 1, ...sqlOptions }) as unknown as Sql;
 
   return {
     sql,

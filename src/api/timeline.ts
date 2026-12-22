@@ -1,10 +1,11 @@
-// The timeline: where every line, shot, ambience bed and spot effect sits in time. Narration sets the clock:
+// The timeline: where every line, shot, ambience bed and spot effect sits in time. By default narration sets the clock:
 // each spoken line plays for its voiced length (or an estimate from its word count until it is voiced), then a
 // short breath of air. A shot starts with its first line and stays at least three seconds. A sound cue's effect
 // plays when the next spoken line starts, moved by the cue's offset. The ambience bed loops under the scene.
-// The Play scene preview plays this, and the render (next step) will write the same thing to a file.
+// An authored cut fixes picture boundaries instead. The player and renderer use the same layout.
 import { playingAsset } from './assets';
-import type { Sql } from './context';
+import { frameMs, type FrameRate, type TimingRevision } from '../shared/film';
+import type { Query } from './context';
 import {
   TIMING, estimateLineMs, levelsOf, readingMs, type Levels, type Timeline, type TimelineEffect, type TimelineLine, type TimelineScene, type TimelineShot,
 } from '../shared/timeline';
@@ -24,7 +25,9 @@ export interface SceneIn {
 }
 
 /** Lays out one scene from its start: lines, shots, effects and when someone is speaking. Pure, for tests. */
-export function layoutScene(sc: SceneIn, lines: LineIn[], shots: ShotIn[], levels: Levels): Omit<TimelineScene, 'start_ms'> {
+export interface PictureClock { fps: FrameRate; start: number; frames: Map<string, number> }
+
+export function layoutScene(sc: SceneIn, lines: LineIn[], shots: ShotIn[], levels: Levels, clock?: PictureClock): Omit<TimelineScene, 'start_ms'> {
   const sorted = [...lines].sort((a, b) => a.ord - b.ord);
   // Each line belongs to a shot: the shot that lists it, or else the shot of the line before it (lines added by hand).
   const owner = new Map<string, number>();
@@ -62,10 +65,10 @@ export function layoutScene(sc: SceneIn, lines: LineIn[], shots: ShotIn[], level
     }
   };
 
-  let t = 0;
+  let t = 0, frame = clock?.start ?? 0, free = 0;
   groups.forEach((group, gi) => {
     const shotStart = t;
-    let lt = shotStart + (gi === 0 ? TIMING.leadIn : 0);
+    let lt = Math.max(free, shotStart + (gi === 0 ? TIMING.leadIn : 0));
     for (const l of group) {
       if (l.kind === 'sfx_cue') { if (l.text.trim() || l.asset_id) pendingCues.push(l); continue; }
       if (l.kind === 'music_cue') continue;
@@ -90,8 +93,13 @@ export function layoutScene(sc: SceneIn, lines: LineIn[], shots: ShotIn[], level
       // Nothing sits under a recitation line: the other sounds fall silent around it.
       if (isRec) hush.push([Math.max(0, lt - TIMING.recitationQuiet), lt + d + TIMING.recitationQuiet]);
       lt += d + TIMING.air;
+      free = lt;
     }
-    const shotEnd = Math.max(lt, shotStart + TIMING.minShot);
+    let shotEnd = Math.max(lt, shotStart + TIMING.minShot);
+    if (clock) {
+      frame += clock.frames.get(shots[gi]?.id ?? sc.id)!;
+      shotEnd = frameMs(frame, clock.fps) - frameMs(clock.start, clock.fps);
+    }
     if (shots[gi]) {
       const s = shots[gi];
       const art = s.keyframe_asset_id ?? s.playing;
@@ -102,7 +110,8 @@ export function layoutScene(sc: SceneIn, lines: LineIn[], shots: ShotIn[], level
   });
   // Cues after the last spoken line play as the scene ends.
   placeCues(Math.max(0, t - TIMING.air));
-  const duration = Math.max(t + TIMING.tail, end + 300, TIMING.minShot);
+  const duration = clock ? t : Math.max(t + TIMING.tail, end + 300, TIMING.minShot);
+  const overflow = clock ? Math.max(end, speech.at(-1)?.[1] ?? 0, hush.at(-1)?.[1] ?? 0) - t : 0;
   // Hold the last shot to the end of the scene.
   if (outShots.length) { const lastShot = outShots[outShots.length - 1]; lastShot.duration_ms = duration - lastShot.start_ms; }
   const ambienceDb = num(sc.mix?.ambience_db);
@@ -111,11 +120,12 @@ export function layoutScene(sc: SceneIn, lines: LineIn[], shots: ShotIn[], level
     bed: sc.bed ? { asset_id: sc.bed.id, duration_ms: sc.bed.duration_ms, gain_db: levels.ambience + ambienceDb,
       imported: sc.bed.license !== 'generated', credit: sc.bed.credit } : null,
     lines: outLines, effects, shots: outShots, speech, hush, missing,
+    ...(overflow > 0 ? { overflow_ms: overflow } : {}),
   };
 }
 
 /** The whole story's timeline in one language, from the working script and the media chosen for it. */
-export async function buildTimeline(sql: Sql, projectId: string, o: { language?: string } = {}): Promise<Timeline | null> {
+export async function buildTimeline(sql: Query, projectId: string, o: { language?: string } = {}): Promise<Timeline | null> {
   const [p] = await sql<{ source_language: string; music: string | null }[]>`
     SELECT pr.source_language, r.rules->>'music' AS music FROM projects pr LEFT JOIN project_effective_rules r ON r.project_id = pr.id WHERE pr.id = ${projectId}`;
   if (!p) return null;
@@ -126,6 +136,11 @@ export async function buildTimeline(sql: Sql, projectId: string, o: { language?:
   const [cs] = await sql<{ id: string }[]>`SELECT id FROM current_scripts WHERE project_id = ${projectId}`;
   const base: Timeline = { project_id: projectId, language, levels, duration_ms: 0, crossfade_ms: TIMING.crossfade, music: null, music_allowed: musicAllowed, scenes: [] };
   if (!cs) return base;
+  base.script_id = cs.id;
+  const [timing] = await sql<TimingRevision[]>`
+    SELECT id, version, parent_id, fps, shots FROM film_timing_revisions
+    WHERE script_id = ${cs.id} ORDER BY version DESC LIMIT 1`;
+  if (timing) base.timing_revision = timing.id;
 
   const scenes = await sql<(Omit<SceneIn, 'bed'> & { bed_id: string | null; bed_ms: number | null; bed_license: string | null; bed_credit: string | null })[]>`
     SELECT sc.id, sc.number, sc.title, sc.slug, sc.ambience, sc.mix,
@@ -148,11 +163,26 @@ export async function buildTimeline(sql: Sql, projectId: string, o: { language?:
     FROM shots sh JOIN scenes sc ON sc.id = sh.scene_id
     WHERE sc.script_id = ${cs.id} ORDER BY sc.number, string_to_array(sh.number, '.')::int[]`;
 
-  let at = 0;
+  let at = 0, frame = 0;
+  const byId = new Map(timing?.shots.map(s => [s.id, s.frames]));
+  if (timing?.fps) {
+    const ids = scenes.flatMap(sc => {
+      const sceneShots = shots.filter(s => s.scene_id === sc.id);
+      return sceneShots.length ? sceneShots.map(s => s.id) : [sc.id];
+    });
+    if (byId.size !== ids.length || ids.some((id, i) => id !== timing.shots[i]?.id)) {
+      base.conflicts = ['The storyboard changed. Review the new shot order and save timing again.'];
+    } else base.fps = timing.fps;
+  }
   for (const sc of scenes) {
+    const sceneShots = shots.filter(s => s.scene_id === sc.id);
     const laid = layoutScene(
       { ...sc, bed: sc.bed_id ? { id: sc.bed_id, duration_ms: sc.bed_ms, license: sc.bed_license ?? 'generated', credit: sc.bed_credit } : null },
-      lines.filter(l => l.scene_id === sc.id), shots.filter(s => s.scene_id === sc.id), levels);
+      lines.filter(l => l.scene_id === sc.id), sceneShots, levels,
+      base.fps ? { fps: base.fps, start: frame, frames: byId } : undefined);
+    if (laid.overflow_ms) (base.conflicts ??= []).push(`Scene ${sc.number} needs ${laid.overflow_ms} ms more picture for sound or text. Extend the cut before export.`);
+    if (base.fps) frame += sceneShots.length
+      ? sceneShots.reduce((n, s) => n + byId.get(s.id)!, 0) : byId.get(sc.id)!;
     base.scenes.push({ ...laid, start_ms: at });
     at += laid.duration_ms;
   }

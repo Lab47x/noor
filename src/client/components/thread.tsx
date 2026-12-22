@@ -29,7 +29,7 @@ export function DecisionCard({ d, agent, canAnswer = true }: { d: Decision; agen
     setBusy(i);
     try {
       await post(`/api/decisions/${d.id}/answer`, { option: i });
-      toast({ title: 'Answer recorded', body: `${d.options[i].label}. The coordinator wrote it to decisions.md.` });
+      toast({ title: 'Answer recorded', body: d.options[i].label });
       invalidate();
     } catch (e) { toast({ title: 'Could not answer', body: (e as ApiError).message, kind: 'error' }); }
     finally { setBusy(null); }

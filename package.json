@@ -12,6 +12,7 @@
     "dev:reset": "node scripts/dev.mjs --reset",
     "dev:fresh": "node scripts/dev.mjs --fresh",
     "build": "node scripts/build.mjs",
+    "build:guide": "node scripts/build-guide.mjs",
     "app": "node scripts/build.mjs && electron .",
     "dist": "node scripts/build.mjs && electron-builder --publish never",
     "dist:mac": "node scripts/build.mjs && electron-builder --mac --publish never",
@@ -36,6 +37,7 @@
     "@fontsource/ibm-plex-sans": "^5.3.0",
     "@fontsource/ibm-plex-sans-arabic": "^5.3.0",
     "@hono/node-server": "^2.1.11",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
@@ -72,6 +74,10 @@
       "LICENSE-lucide.txt"
     ],
     "extraResources": [
+      {
+        "from": "vendor/guide",
+        "to": "guide"
+      },
       {
         "from": "vendor/ffmpeg",
         "to": "ffmpeg"

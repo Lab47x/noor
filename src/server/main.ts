@@ -19,6 +19,8 @@ import { serve } from '@hono/node-server';
 import type { Env } from '../api/context';
 import { markStoppedRenders } from '../api/render';
 import { LocalAccounts } from './accounts';
+import { LocalConnectors } from './connectors';
+import { NativeGuide } from './guide';
 import { openDatabase } from './database';
 import { FileBucket } from './files';
 import { createHttpApp } from './http';
@@ -73,6 +75,8 @@ async function main() {
   const env: Env = {
     SQL: db.sql,
     ACCOUNTS: accounts,
+    CONNECTORS: new LocalConnectors(),
+    GUIDE: new NativeGuide(),
     MEDIA_KEYS: new LocalMediaKeys({ stateDir, secrets, openai: () => accounts.apiKey('openai_key'), openaiReady: accounts.whenReady() }),
     MEDIA: media,
     MEDIA_PATH: key => media.existing(key),
@@ -93,6 +97,7 @@ async function main() {
     if (stopping) return;
     stopping = true;
     server.close();
+    env.GUIDE?.close();
     await db.close().catch(e => console.error('database close failed', e));
     process.exit(0);
   };

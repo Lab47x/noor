@@ -77,6 +77,7 @@ function startBackend(): Promise<number> {
       NOOR_STATIC_DIR: path.join(files, 'dist'),
       // The FFmpeg the app ships (an LGPL build, see scripts/ffmpeg/); without one, the ffmpeg on the PATH.
       ...(bundledFfmpeg() ? { NOOR_FFMPEG: bundledFfmpeg()! } : {}),
+      ...(app.isPackaged ? { NOOR_GUIDE: path.join(process.resourcesPath, 'guide', process.platform === 'win32' ? 'noor-guide.exe' : 'noor-guide') } : {}),
     },
   });
   backend = child;

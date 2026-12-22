@@ -4,6 +4,10 @@ import { HTTPException } from 'hono/http-exception';
 import { AccountError } from './accounts';
 import { dbRuleError, withDb, withUser, type AppEnv } from './context';
 import { accounts } from './routes/accounts';
+import { connectors } from './routes/connectors';
+import { film } from './routes/film';
+import { guides } from './routes/guides';
+import { spend } from './routes/spend';
 import { media } from './routes/media';
 import { mediaProviders } from './routes/mediaProviders';
 import { projects } from './routes/projects';
@@ -32,6 +36,10 @@ app.route('/', threads);
 app.route('/', media);
 app.route('/', accounts);
 app.route('/', mediaProviders);
+app.route('/', connectors);
+app.route('/', film);
+app.route('/', guides);
+app.route('/', spend);
 
 app.notFound(c => c.json({ error: 'Not found' }, 404));
 

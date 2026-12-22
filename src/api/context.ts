@@ -1,6 +1,8 @@
 import type { Context, MiddlewareHandler } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { AccountsService } from './accounts';
+import type { ConnectorService } from './connectors';
+import type { GuideService } from '../server/guide';
 import type { MediaKeysService } from './mediaKeys';
 import type { ProviderSource } from './providers/registry';
 import type { RenderService } from './render';
@@ -36,6 +38,8 @@ export interface Env {
   DEV_USER_EMAIL?: string;
   /** Model connections (Settings, Accounts). Only the desktop backend sets it; without it the coordinator runs offline. */
   ACCOUNTS?: AccountsService;
+  CONNECTORS?: ConnectorService;
+  GUIDE?: GuideService;
   /** Media provider keys (Settings, Media providers). Without it every image, voice and sound is a placeholder. */
   MEDIA_KEYS?: MediaKeysService;
   /**

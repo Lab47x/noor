@@ -57,6 +57,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run build:guide
       # The render test uses FFmpeg from the system (the app ships its own, see the build job).
       - name: Install FFmpeg
         if: runner.os == 'Linux'
@@ -92,6 +93,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run build:guide
       - run: npm run build
       # The FFmpeg the app renders with: an LGPL build (no GPL parts), with the system's own H.264 encoder.
       - name: Cache FFmpeg
@@ -161,6 +163,10 @@ jobs:
             echo "== $dmg"
             # A broken or missing signature is what macOS reports as "damaged and can't be opened".
             codesign --verify --deep --strict --verbose=2 "$mnt/Noor.app"
+            guide="$mnt/Noor.app/Contents/Resources/guide/noor-guide"
+            test -x "$guide"
+            lipo "$guide" -verify_arch arm64 x86_64
+            "$guide" --version | grep -Fx 'noor-guide 1.0'
             codesign -dv "$mnt/Noor.app" 2>&1 | grep -E '^(Identifier|Format|Signature|TeamIdentifier|Runtime)' || true
             if [ -n "${CSC_LINK:-}" ]; then
               spctl --assess --type execute --verbose=2 "$mnt/Noor.app"
@@ -172,6 +178,18 @@ jobs:
         env:
           # Matches the Package step: a pull request build is ad-hoc signed, so it is checked as one.
           CSC_LINK: ${{ github.event_name != 'pull_request' && secrets.MAC_CERTIFICATE || '' }}
+      - name: Test the installed motion guide
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            export NOOR_GUIDE="$PWD/release/mac-arm64/Noor.app/Contents/Resources/guide/noor-guide"
+            export NOOR_FFMPEG="$PWD/release/mac-arm64/Noor.app/Contents/Resources/ffmpeg/ffmpeg"
+          else
+            export NOOR_GUIDE="$(cygpath -w "$PWD/release/win-unpacked/resources/guide/noor-guide.exe")"
+            export NOOR_FFMPEG="$(cygpath -w "$PWD/release/win-unpacked/resources/ffmpeg/ffmpeg.exe")"
+          fi
+          node -e "const run = require('node:child_process').execFileSync; run(process.env.NOOR_GUIDE, ['--version'], {stdio:'inherit'}); run(process.env.NOOR_FFMPEG, ['-version'], {stdio:'inherit'})"
+          npm test -- test/guide.test.ts
       - name: Smoke-test the packaged app
         run: node test/e2e/app.mjs
         env:

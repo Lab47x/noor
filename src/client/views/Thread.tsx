@@ -108,6 +108,11 @@ function ThreadPage({ t }: { t: ThreadDetail }) {
                 </div>
               </div>
             )}
+            {t.type === 'script' && canEdit && ['ready_for_review', 'waiting_on_you'].includes(t.status) &&
+              <button className="btn sm" disabled={!!busy} onClick={() => act('script-review', () =>
+                post(`/api/threads/${t.id}/script-review`), 'The current draft is ready for review')}>
+                Request review of current script
+              </button>}
             <div className="feed" style={{ marginTop: 18 }}>{feed}</div>
             {needsRecs && ready.data && ready.data.blockers.length > 0 && (
               <div className="ev" style={{ marginTop: 14 }}><span className="who"><AgentAvatar abbrev={t.agent_abbrev} color={t.agent_color} name={t.agent_name} /></span><RecNeed missing={ready.data.blockers} /></div>

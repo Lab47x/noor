@@ -223,6 +223,7 @@ export function ScenePlayer({ projectId, sceneNumber, aspect, canEdit, onClose }
   const sub = line ? (line.kind === 'recitation' ? `Recitation ${line.source_ref}${line.text ? `: ${line.text}` : ''}` : line.text) : '';
   const m = sc.missing;
   const notes = [
+    ...(tl.conflicts ?? []),
     m.voice ? `${m.voice} line${m.voice === 1 ? ' is' : 's are'} not voiced yet: ${m.voice === 1 ? 'it shows' : 'they show'} as text, timed from the word count.` : '',
     m.recitation ? `${m.recitation} recitation line${m.recitation === 1 ? ' has' : 's have'} no recording yet: the preview holds ${m.recitation === 1 ? 'it' : 'each'} for 8 seconds of quiet.` : '',
     m.bed ? 'No ambience bed yet. Make one below, or import your own.' : '',

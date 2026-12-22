@@ -16,12 +16,12 @@ renders.post('/projects/:id/renders', async c => {
   const lang = language || proj.source_language;
   if (lang !== proj.source_language && !proj.dub_languages.includes(lang)) fail(422, `${lang} is not one of this project's languages`);
   const r = await requestRender(sql, c.env, { projectId: p.id, language: lang, userId: user.id });
-  return r.status === 'blocked' ? c.json(r, 409) : c.json(r, 201);
+  return r.status === 'blocked' ? c.json({ ...r, error: r.message }, 409) : c.json(r, 201);
 });
 
 const RENDER_COLUMNS = (sql: AppEnv['Variables']['sql']) => sql`
   r.id, r.language, r.status, r.progress, r.stage, r.error, r.outputs, r.loudness_lufs::float AS loudness_lufs, r.duration_ms, r.encoder,
-  r.created_at, r.updated_at, r.blocked_reason, u.display_name AS requested_by_name,
+  r.created_at, r.updated_at, r.blocked_reason, r.timing_revision_id, u.display_name AS requested_by_name,
   (SELECT a.bytes::float8 FROM assets a WHERE a.id = (r.outputs->>'mp4')::uuid) AS mp4_bytes`;
 
 renders.get('/projects/:id/renders', async c => {
