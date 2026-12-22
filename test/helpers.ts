@@ -24,8 +24,9 @@ export async function resetDb() {
   }
 }
 
-export function db() {
-  return postgres(TEST_DB, { max: 2, onnotice: () => {} });
+/** A pool on the test database. Work that runs side by side needs one connection, as in the app (src/server/database.ts). */
+export function db(max = 2) {
+  return postgres(TEST_DB, { max, onnotice: () => {} });
 }
 
 export class MemoryBucket implements MediaBucket {

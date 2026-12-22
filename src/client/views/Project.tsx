@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { useWs } from '../App';
+import { BudgetModal, spentOf } from '../components/budget';
 import { RecNeed, RecordModal, type MissingLine } from '../components/Recording';
 import { AssetTile } from '../components/thread';
 import { AgentAvatar, AudioPlayer, DepictionBadge, Empty, ErrorBox, Header, Icon, Loading, Markdown, Modal, ProjectMark, StateIcon, ThreadBoard, ThreadList, Counts, UserAvatar, useToast, type ThreadRowData } from '../components/ui';
 import { ApiError, invalidate, mediaUrl, patch, post, put, request, useApi } from '../lib/api';
-import { duration, lang, ms, rel, usd } from '../lib/format';
+import { duration, lang, ms, rel } from '../lib/format';
 import { Link, href } from '../lib/router';
 import { COMING_SOON, DEPICTION_LABEL, MODE_LABEL, PROJECT_STATUS_LABEL, VIDEO_COMING_SOON, modeComingSoon, uiState, type Depiction, type ProjectMode, type ProjectStatus, type ThreadStatus } from '../../shared/domain';
 import { GATES, GATE_LABEL, MUSIC_LABEL, MUSIC_SETTINGS, type Gate, type MusicSetting, type RuleOverrides, type RuleSet } from '../../shared/rules';
+import { projectBudget } from './Budget';
 import { Seg, useView } from './Lists';
 import { RendersPanel } from './Renders';
 import { ScenePlayer } from './ScenePlayer';
@@ -19,7 +21,7 @@ const TABS: [Tab, string][] = [['overview', 'Overview'], ['threads', 'Threads'],
 export interface ProjectDetail {
   id: string; key: string; name: string; name_native: string; description: string; source_note: string; color: string; mode: ProjectMode; status: ProjectStatus;
   target_duration_s: number | null; aspect_ratio: string; source_language: string; dub_languages: string[]; subtitle_languages: string[];
-  rule_overrides: RuleOverrides; instructions: string; budget_usd: number; spent_usd: number; target_date: string | null;
+  rule_overrides: RuleOverrides; instructions: string; budget_usd: number | null; spent_usd: number; target_date: string | null;
   style_name: string | null; style_token: string | null; lead_name: string | null; lead_initials: string | null; lead_color: string | null;
   preset_id: string; preset_name: string; preset_rules: RuleSet; role: string; rules: RuleSet;
   cast: { id: string; name: string; name_native: string; role: string; depiction: Depiction; token: string | null; palette: string[] }[];
@@ -71,8 +73,10 @@ function Overview({ p }: { p: ProjectDetail }) {
   const open = (threads.data || []).filter(t => t.status !== 'resolved');
   const langs = [p.source_language, ...p.dub_languages.filter(l => l !== p.source_language)];
   const nOv = Object.keys(p.rule_overrides || {}).length;
+  const [budget, setBudget] = useState(false);
   return (
     <div className="body split">
+      {budget && <BudgetModal t={projectBudget(p.id, p.name, p.budget_usd, p.spent_usd)} onClose={() => setBudget(false)} />}
       <div>
         <div style={{ padding: '28px clamp(16px,3.5vw,48px) 60px', maxWidth: 900 }}>
           <div className="pj-head">
@@ -91,7 +95,7 @@ function Overview({ p }: { p: ProjectDetail }) {
             <span className="chip"><Icon name="music" sm />Music: {MUSIC_LABEL[p.rules.music]}</span>
             {p.style_name && <span className="chip"><Icon name="wand-sparkles" sm />{p.style_name}</span>}
             {p.lead_name && <span className="chip"><UserAvatar initials={p.lead_initials} color={p.lead_color} name={p.lead_name} />{p.lead_name}</span>}
-            <span className="chip"><Icon name="circle-dollar" sm />{usd(p.spent_usd)} of {usd(p.budget_usd)}</span>
+            <button className="chip btnish" disabled={p.role === 'viewer'} title="Spent on your own keys. Change the budget." onClick={() => setBudget(true)}><Icon name="circle-dollar" sm />{spentOf(p.spent_usd, p.budget_usd)}</button>
           </div>
 
           <Readiness p={p} />

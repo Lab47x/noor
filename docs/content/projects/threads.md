@@ -36,7 +36,7 @@ The panel on the right shows the thread's **details**:
 | **Status** | Where the thread is. See [Thread statuses](/docs/reference/thread-statuses/). |
 | **Agent** and **Model** | Who does the work, and the AI model behind it. |
 | **Progress** | How much of the checklist is done. |
-| **Cost** | What the thread has spent so far, out of its budget. |
+| **Cost** | What the thread has spent on your own API keys, out of its budget. Click it to change the budget. |
 | **Depends on** | Threads that must be resolved before this one can start. |
 | **Blocks** | Threads waiting for this one. |
 | **Outputs** | How many files the thread has made. |
@@ -69,7 +69,8 @@ A thread that needs a person moves to {state:input} or {state:review} and shows 
 
 - **A decision card** asks you to choose between options. See [Decisions and reviews](/docs/projects/decisions-and-reviews/).
 - **A recording request** lists recitation lines that need a recording. You can record or upload right in the thread.
-- **A flag** is a warning from the agent, such as a request that would go over budget.
+- **A flag** is a warning from the agent, such as a picture that breaks a rule.
+- **A stop at a budget** keeps what the thread made. Choose **Change the budget**, then **Save and go on**. See [Budgets](/docs/accounts/budgets/).
 
 ![A voice thread waiting on two recitation recordings.](/docs/img/thread-waiting.webp "This thread can't time scene 6 until a person records two lines.")
 

@@ -81,7 +81,7 @@ Media is billed per use by each company:
 - **Narration** is billed by the number of characters voiced.
 - **Ambience and effects** are billed by the length of the sound.
 
-Noor records the cost of every job with the file it made, and counts it toward the thread and project [budgets](/docs/get-started/concepts/#budgets). A job that would go over a budget is refused and flagged in its thread, so nothing runs up a bill without you knowing.
+Noor records the cost of every job with the file it made, and counts it toward your [budgets](/docs/accounts/budgets/). A job that would pass a budget doesn't run, and its thread stops and asks you, so nothing runs up a bill without you knowing.
 
 ## Video
 

@@ -27,7 +27,7 @@ Choose **Projects** in the sidebar, or press {kbd:G} then {kbd:P}.
 | **Rule preset** | The rules this project starts with. **Workspace default** uses the workspace's default preset. See [Rules and presets](/docs/workspace/rules/). |
 | **Aspect ratio** | The shape of the picture: `16:9` for a widescreen video, `9:16` for phones and vertical video, `1:1` or `4:5` for social posts, `21:9` for a cinematic frame. |
 | **Source language** | The language the script is written in. |
-| **Budget (USD)** | The most this project may spend with AI providers. Noor checks it before every call. |
+| **Budget (USD)** | The most this project may spend on your own API keys. Leave it empty for no limit of its own: the workspace's monthly budget still holds. See [Budgets](/docs/accounts/budgets/). |
 
 ### Create it
 
@@ -46,7 +46,7 @@ A project opens on its **Overview**, the project's home page.
 From top to bottom it shows:
 
 - **The title and description,** with the name in the source language if the project has one.
-- **Details:** the project's stage (Planning, Scripting, Storyboarding, Production, Assembly or Delivered), mode, length, aspect ratio, languages, rule preset and overrides, music setting, visual style, lead and spend against budget. Click the preset to open the project's rules.
+- **Details:** the project's stage (Planning, Scripting, Storyboarding, Production, Assembly or Delivered), mode, length, aspect ratio, languages, rule preset and overrides, music setting, visual style, lead and spend against budget. Click the preset to open the project's rules, or the spend to change the budget.
 - **Before the render:** anything that stops the project from rendering, such as recitation lines with no recording, and warnings such as an unlocked script or shots that aren't approved yet. You can record or upload a missing recording right here.
 - **Instructions for every thread:** standing instructions that every agent in this project follows.
 - **Threads:** up to ten open threads. Choose **All threads** for the rest.

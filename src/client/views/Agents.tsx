@@ -8,7 +8,7 @@ import { COMING_SOON, THREAD_TYPE_LABEL, VIDEO_COMING_SOON, threadTypeComingSoon
 
 interface Agent {
   id: string; slug: string; name: string; abbrev: string; color: string; thread_type: ThreadType | null; description: string; system_prompt: string;
-  model: string; tools: string[]; skills: string[]; memory_access: string; default_budget_usd: number; platform: boolean; runs: number; working: number;
+  model: string; tools: string[]; skills: string[]; memory_access: string; default_budget_usd: number | null; platform: boolean; runs: number; working: number;
 }
 
 export function AgentsView() {
@@ -33,7 +33,7 @@ export function AgentsView() {
                   <td className="dim mono hide-sm" style={{ fontSize: 12 }}>{a.model}</td>
                   <td className="dim hide-sm">{a.memory_access === 'read_write' ? 'Reads and writes (after approval)' : a.memory_access === 'read' ? 'Reads' : 'None'}</td>
                   <td className="dim">{a.working ? `${a.working} working · ` : ''}{a.runs}</td>
-                  <td className="num dim">{a.default_budget_usd ? usd(a.default_budget_usd) : '—'}</td>
+                  <td className="num dim">{a.default_budget_usd === null ? 'No limit' : usd(a.default_budget_usd)}</td>
                 </tr>
               ))}
             </tbody>
@@ -44,7 +44,7 @@ export function AgentsView() {
         <Modal title={<span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}><AgentAvatar abbrev={open.abbrev} color={open.color} name={open.name} lg />{open.name}</span>} onClose={() => setOpen(null)} wide>
           <p style={{ marginTop: 0 }}>{open.description}</p>
           {open.thread_type && threadTypeComingSoon(open.thread_type) && <div className="flag" style={{ marginBottom: 12 }}><Icon name="clapperboard" sm /><div>{VIDEO_COMING_SOON}</div></div>}
-          <div className="prop-row"><span className="chip mono">{open.model}</span>{open.thread_type && <span className="chip">{THREAD_TYPE_LABEL[open.thread_type]}</span>}<span className="chip">Budget {usd(open.default_budget_usd)} a thread</span></div>
+          <div className="prop-row"><span className="chip mono">{open.model}</span>{open.thread_type && <span className="chip">{THREAD_TYPE_LABEL[open.thread_type]}</span>}<span className="chip">{open.default_budget_usd === null ? 'No budget of its own' : `Budget ${usd(open.default_budget_usd)} a thread`}</span></div>
           <h2 className="t2" style={{ fontSize: 13 }}>Instructions</h2>
           <div className="outdoc"><pre style={{ whiteSpace: 'pre-wrap', fontSize: 13 }}>{open.system_prompt}</pre></div>
           <h2 className="t2" style={{ fontSize: 13 }}>Tools</h2>

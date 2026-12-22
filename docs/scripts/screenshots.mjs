@@ -48,6 +48,7 @@ const SHOTS = [
   { name: 'settings-accounts', main: true, url: `${AN}/settings`, wait: '.acct' },
   { name: 'command-menu', url: `${AN}/p/CAVE`, wait: '.chat .msg', act: async p => { await p.keyboard.press('Control+k'); await p.locator('.cmdk').waitFor(); }, crop: '.cmdk', pad: 16 },
   { name: 'settings-media', main: true, url: `${AN}/settings/media`, wait: '.acct-group' },
+  { name: 'settings-budget', main: true, url: `${AN}/settings/budget`, wait: '.month-budget' },
   { name: 'script-import', main: true, url: `${TT}/p/LMD/script`, wait: '.script-import textarea', needs: 'lm-draft', act: async p => { const t = p.locator('.script-import textarea'); await t.fill(LM_SCRIPT); await t.evaluate(el => { el.setSelectionRange(0, 0); el.scrollTop = 0; }); } },
   { name: 'scene-player', url: `${TT}/p/LM/storyboard`, wait: 'button:has-text("Play scene")', needs: 'lm-built', act: async p => {
     await p.getByRole('button', { name: 'Play scene' }).first().click();

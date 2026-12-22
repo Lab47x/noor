@@ -1,16 +1,21 @@
 import { useMemo, useState } from 'react';
 import { useWs } from '../App';
 import { DecisionCard, EventItem, type Asset, type Decision, type ThreadEvent } from '../components/thread';
+import { BudgetModal, spentOf, type BudgetTarget } from '../components/budget';
 import { RecNeed, type MissingLine } from '../components/Recording';
 import { AgentAvatar, ErrorBox, Header, Icon, Loading, Modal, Pill, ProjectMark, StateIcon, useToast, type ThreadRowData } from '../components/ui';
-import { ApiError, invalidate, post, useApi } from '../lib/api';
-import { rel, usd } from '../lib/format';
+import { ApiError, invalidate, post, put, useApi } from '../lib/api';
+import { rel } from '../lib/format';
 import { Link, href } from '../lib/router';
+import { projectBudget } from './Budget';
+import type { BudgetScope } from '../../shared/budget';
 import { uiState, type ThreadStatus } from '../../shared/domain';
 import { keyName } from '../lib/platform';
 
 export interface ThreadDetail extends ThreadRowData {
-  type: string; brief: string; checklist: { text: string; state: 'done' | 'doing' | 'todo' }[]; budget_usd: number; cost_usd: number;
+  type: string; brief: string; checklist: { text: string; state: 'done' | 'doing' | 'todo' }[]; budget_usd: number | null; cost_usd: number;
+  /** A budget or a used-up plan cut the last run short. Running it again keeps what it made. */
+  stopped: boolean;
   started_by_kind: string; started_by: string | null; created_at: string; model: string | null; agent_description: string | null; project_id: string;
   project_color: string; project_mode: string; events: ThreadEvent[]; decisions: Decision[];
   depends_on: { id: string; ref: string; title: string; status: ThreadStatus }[]; blocks: { id: string; ref: string; title: string; status: ThreadStatus }[];
@@ -33,6 +38,7 @@ function ThreadPage({ t }: { t: ThreadDetail }) {
   const [busy, setBusy] = useState('');
   const [changes, setChanges] = useState(false);
   const [msg, setMsg] = useState('');
+  const [budget, setBudget] = useState<'thread' | 'project' | null>(null);
   const needsRecs = t.type === 'voice' || t.type === 'edit' || t.type === 'localization';
   const ready = useApi<Readiness>(needsRecs ? `/api/projects/${t.project_id}/readiness` : null);
   const assets = useMemo(() => new Map(t.outputs.map(a => [a.id, a])), [t.outputs]);
@@ -48,6 +54,14 @@ function ThreadPage({ t }: { t: ThreadDetail }) {
   };
   const transition = (action: string, note?: string) => act(action, () => post(`/api/threads/${t.id}/transition`, { action, note }));
   const run = () => act('run', () => post(`/api/threads/${t.id}/run`), `${t.ref} ran one pass`);
+  // Which budget stopped the last run, the narrowest one: raising it here lets the thread go on.
+  const over = t.stopped ? [...t.events].reverse().find(e => e.kind === 'flag' && (e.data.code === 'over_budget' || e.data.code === 'plan_paused'))?.data.over?.[0]?.scope as BudgetScope | undefined : undefined;
+  const goOn = t.stopped ? { action: 'Save and go on', after: run } : null;
+  const threadBudget: BudgetTarget = {
+    name: t.ref, value: t.budget_usd, spent: t.cost_usd, covers: 'The most Noor may spend on your own keys for this thread.',
+    noLimit: 'The budgets of the project and the month still hold.', action: goOn?.action,
+    save: v => put(`/api/threads/${t.id}/budget`, { budget_usd: v }).then(() => { void goOn?.after(); }),
+  };
   const send = () => {
     const body = msg.trim(); if (!body) return;
     act('send', () => post(`/api/threads/${t.id}/messages`, { body }).then(() => setMsg('')));
@@ -122,6 +136,15 @@ function ThreadPage({ t }: { t: ThreadDetail }) {
                   <button className="btn pri" disabled={!!busy || pending.length > 0} onClick={() => transition('approve')}><Icon name="check" sm />Approve</button>
                 </div>
               )}
+              {t.stopped && !pending.length && canEdit && (
+                <div className="approve stopped">
+                  <StateIcon state="input" /><div className="grow"><b style={{ fontWeight: 500 }}>{over ? `Stopped at the ${over === 'month' ? 'monthly' : over} budget` : 'Paused until your plan can be used'}</b><div className="dim" style={{ fontSize: 12.5 }}>{over ? 'What it made is kept. Raise the budget and it goes on from there.' : 'What it made is kept. Go on once the plan is back, or let Noor use paid credits or your API key.'}</div></div>
+                  {over === 'thread' || over === 'project'
+                    ? <button className="btn pri" disabled={!!busy} onClick={() => setBudget(over)}>Change the budget</button>
+                    : <Link className="btn pri" to={href.page(ws.slug, 'settings/budget')}>Open the budget</Link>}
+                  <button className="btn" disabled={!!busy} onClick={run}><Icon name="play" sm />Go on</button>
+                </div>
+              )}
               {t.status === 'failed' && !pending.length && canEdit && (
                 <div className="approve" style={{ borderColor: 'var(--danger)', background: 'var(--danger-soft)' }}>
                   <StateIcon state="failed" /><div className="grow"><b style={{ fontWeight: 500 }}>Failed</b><div className="dim" style={{ fontSize: 12.5 }}>{t.wait_reason}</div></div>
@@ -145,7 +168,9 @@ function ThreadPage({ t }: { t: ThreadDetail }) {
             <div className="prop"><span>Model</span><div className="dim">{t.model || '—'}</div></div>
             <div className="prop"><span>Project</span><div><Link to={href.project(ws.slug, t.project_key)} style={{ display: 'flex', gap: 7, alignItems: 'center' }}><ProjectMark color={t.project_color} mode={t.project_mode} />{t.project_name}</Link></div></div>
             <div className="prop"><span>Progress</span><div><span className={`pbar${t.status !== 'working' ? ' done' : ''}`} style={{ width: 90 }}><i style={{ width: `${t.progress}%` }} /></span><span className="dim">{t.progress}%</span></div></div>
-            <div className="prop"><span>Cost</span><div className="dim">{usd(t.cost_usd)}<span className="dimmer">&nbsp;of {usd(t.budget_usd)}</span></div></div>
+            <div className="prop"><span>Cost</span><div className="dim">{canEdit
+              ? <button className="chip btnish" title="Spent on your own keys. Change the budget." onClick={() => setBudget('thread')}>{spentOf(t.cost_usd, t.budget_usd)}</button>
+              : spentOf(t.cost_usd, t.budget_usd)}</div></div>
             <div className="sepl" />
             <div className="prop"><span>Depends on</span><div>{t.depends_on.length ? t.depends_on.map(d => <Link key={d.id} className="chip btnish" to={href.thread(ws.slug, d.ref)} title={d.title}><StateIcon state={uiState(d.status)} />{d.ref}</Link>) : <span className="dimmer">Nothing</span>}</div></div>
             <div className="prop"><span>Blocks</span><div>{t.blocks.length ? t.blocks.map(d => <Link key={d.id} className="chip btnish" to={href.thread(ws.slug, d.ref)} title={d.title}><StateIcon state={uiState(d.status)} />{d.ref}</Link>) : <span className="dimmer">Nothing</span>}</div></div>
@@ -156,9 +181,19 @@ function ThreadPage({ t }: { t: ThreadDetail }) {
           </aside>
         </div>
       </div>
+      {budget === 'thread' && <BudgetModal t={threadBudget} onClose={() => setBudget(null)} />}
+      {budget === 'project' && <ProjectBudgetModal t={t} goOn={goOn} onClose={() => setBudget(null)} />}
       {changes && <ChangesModal agent={t.agent_name || 'the agent'} onClose={() => setChanges(false)} onSend={note => { setChanges(false); transition('request_changes', note); }} />}
     </>
   );
+}
+
+/** The project's budget from one of its threads: the project page has the numbers, so they are read when it opens. */
+function ProjectBudgetModal({ t, goOn, onClose }: { t: ThreadDetail; goOn: { action: string; after: () => unknown } | null; onClose: () => void }) {
+  const { data: p } = useApi<{ budget_usd: number | null; spent_usd: number }>(`/api/projects/${t.project_id}`);
+  if (!p) return null;
+  const target = projectBudget(t.project_id, t.project_name, p.budget_usd, p.spent_usd);
+  return <BudgetModal t={{ ...target, action: goOn?.action, save: v => target.save(v).then(() => { void goOn?.after(); }) }} onClose={onClose} />;
 }
 
 function ChangesModal({ agent, onClose, onSend }: { agent: string; onClose: () => void; onSend: (note: string) => void }) {

@@ -2,6 +2,7 @@
 // effects (elevenlabs.ts), and the language model from Settings, Accounts. Without a key, the stub implementations
 // in stub.ts answer, so the whole loop still runs.
 // Providers never see policy decisions: the job layer (../jobs.ts) checks the rules before calling them.
+import type { Billing } from '../../shared/budget';
 import type { AssetKind, Capability } from '../../shared/domain';
 
 export interface ProviderOutput {
@@ -16,10 +17,29 @@ export interface ProviderOutput {
   meta?: Record<string, unknown>;
 }
 
+/**
+ * What a call came to. `costUsd` on a failure is what it cost anyway (or may have). `billing` says how the call was
+ * paid for when that turned out different from the provider's own `billing`.
+ */
 export type ProviderResult =
-  | { status: 'succeeded'; outputs: ProviderOutput[]; costUsd: number; externalId?: string }
+  | { status: 'succeeded'; outputs: ProviderOutput[]; costUsd: number; externalId?: string; billing?: Billing }
   | { status: 'running'; externalId: string }
-  | { status: 'failed'; error: string; costUsd?: number };
+  | { status: 'failed'; error: string; costUsd?: number; billing?: Billing };
+
+/** A call that failed before the provider had the request: nothing to pay. */
+const NEVER_SENT = /^(ENOENT|EACCES|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ENETUNREACH|EHOSTUNREACH|EADDRNOTAVAIL|UND_ERR_CONNECT_TIMEOUT|CERT_.*|ERR_TLS_.*|DEPTH_ZERO.*|SELF_SIGNED.*|UNABLE_TO_.*)$/;
+
+/**
+ * Whether a call that threw may still be on the provider's bill: it got the request, and the answer never came (a
+ * timeout, a dropped connection). An error the provider answered with is not charged.
+ */
+export function mayHaveCharged(e: unknown): boolean {
+  for (let x = e as { charged?: unknown; code?: unknown; cause?: unknown } | undefined, i = 0; x && i < 5; x = x.cause as typeof x, i++) {
+    if (typeof x.charged === 'boolean') return x.charged;
+    if (typeof x.code === 'string' && NEVER_SENT.test(x.code)) return false;
+  }
+  return true;
+}
 
 /** `refs` are asset ids of reference images (character sheets, locations); the job layer hands their bytes to the provider. */
 export interface ImageRequest { prompt: string; count?: number; width?: number; height?: number; aspect?: string; seed?: number; refs?: string[]; label?: string }
@@ -46,7 +66,9 @@ export interface Provider<C extends Capability = Capability> {
   id: string;
   capability: C;
   model: string;
-  /** Cost estimate in USD before the call, used for budgets. */
+  /** How its calls are paid for. Left out, they count as billed to the person's own account ('paid'). */
+  billing?: Billing;
+  /** The most the call should cost in USD, asked before it is made: budgets hold this much until the call ends. */
   estimate(req: RequestFor[C]): number;
   run(req: RequestFor[C], ctx?: RunContext): Promise<ProviderResult>;
   /** For async providers: check a running job (webhooks will replace polling in Workflows). */

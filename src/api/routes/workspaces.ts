@@ -2,6 +2,8 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { DEPICTIONS, PROJECT_MODES, UUID_RE, VIDEO_COMING_SOON, modeComingSoon, parseThreadRef } from '../../shared/domain';
 import { RuleSetSchema } from '../../shared/rules';
+import { MAX_BUDGET_USD } from '../../shared/budget';
+import { budgetView, spentThisMonth } from '../budget';
 import { fail, json, workspaceAccess, type AppEnv } from '../context';
 import { listThreads, threadDetail } from '../queries';
 
@@ -21,9 +23,7 @@ workspaces.get('/workspaces/:ws', async c => {
   const sql = c.get('sql');
   const [w] = await sql`
     SELECT w.id, w.slug, w.name, w.initials, w.color, w.plan, w.default_models,
-           w.monthly_budget_usd::float8 AS monthly_budget_usd,
-           coalesce((SELECT sum(j.cost_usd) FROM jobs j WHERE j.workspace_id = w.id AND j.status = 'succeeded'
-                     AND j.created_at >= date_trunc('month', now())), 0)::float8 AS spent_this_month_usd
+           w.monthly_budget_usd::float8 AS monthly_budget_usd
     FROM workspaces w WHERE w.id = ${ws.id}`;
   const members = await sql`
     SELECT u.id, u.display_name, u.initials, u.color, m.role FROM workspace_members m JOIN users u ON u.id = m.user_id
@@ -37,7 +37,21 @@ workspaces.get('/workspaces/:ws', async c => {
            count(*) FILTER (WHERE t.status IN ('waiting_on_you','ready_for_review','failed')
                             OR EXISTS (SELECT 1 FROM decisions d WHERE d.thread_id = t.id AND d.status = 'pending'))::int AS needs_you
     FROM threads t JOIN projects p ON p.id = t.project_id WHERE p.workspace_id = ${ws.id}`;
-  return c.json({ ...w, role: ws.role, members, projects, counts });
+  return c.json({ ...w, spent_this_month_usd: await spentThisMonth(sql, ws.id), role: ws.role, members, projects, counts });
+});
+
+workspaces.get('/workspaces/:ws/budget', async c => {
+  const ws = await workspaceAccess(c, c.req.param('ws'));
+  return c.json(await budgetView(c.get('sql'), ws.id));
+});
+
+/** The most Noor may spend on the person's own accounts each month: null for no limit, 0 for plans and free work only. */
+workspaces.put('/workspaces/:ws/budget', async c => {
+  const ws = await workspaceAccess(c, c.req.param('ws'), 'admin');
+  const { monthly_budget_usd } = await json(c, z.object({ monthly_budget_usd: z.number().min(0).max(MAX_BUDGET_USD).nullable() }));
+  const sql = c.get('sql');
+  await sql`UPDATE workspaces SET monthly_budget_usd = ${monthly_budget_usd} WHERE id = ${ws.id}`;
+  return c.json(await budgetView(sql, ws.id));
 });
 
 workspaces.get('/workspaces/:ws/projects', async c => {
@@ -68,7 +82,8 @@ const NewProject = z.object({
   aspect_ratio: z.enum(['16:9', '9:16', '1:1', '4:5', '21:9']).default('16:9'),
   source_language: z.string().min(2).max(10).default('en'),
   preset_id: z.string().regex(UUID_RE).optional(),
-  budget_usd: z.number().min(0).max(1_000_000).default(0),
+  /** What the project may spend from start to finish; null for no budget of its own. */
+  budget_usd: z.number().min(0).max(MAX_BUDGET_USD).nullable().default(null),
   instructions: z.string().max(16000).default(''),
 });
 

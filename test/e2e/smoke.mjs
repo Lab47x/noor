@@ -190,6 +190,23 @@ await step('Settings, Media providers: keys on this computer and per-workspace m
   await page.locator('[data-capability="image"] .media-now', { hasText: 'Add a Google Gemini or OpenAI key' }).waitFor();
 });
 
+await step('Settings, Budget: change the monthly budget and a project budget', async () => {
+  await page.goto(BASE + '/w/al-noor-studio/inbox');
+  await page.locator('.credits').click();
+  await page.waitForURL(/\/settings\/budget$/);
+  await page.locator('.kind[data-kind=llm]').waitFor();
+  await page.locator('.month-budget button', { hasText: 'Change' }).click();
+  await page.fill('#budget-amount', '200');
+  await page.keyboard.press('Enter');
+  await page.locator('.month-budget.near', { hasText: 'of $200' }).waitFor();
+  await page.locator('.credits.near', { hasText: 'of $200' }).waitFor();
+  await page.locator('.kind[data-project=GRDN] button', { hasText: 'Change' }).click();
+  await page.locator('.choice', { hasText: 'Spend nothing' }).click();
+  await page.locator('.modal .btn.pri').click();
+  await page.locator('.kind[data-project=GRDN]', { hasText: '$0 of $0' }).waitFor();
+  await shot('16-settings-budget');
+});
+
 await step('a new workspace from the workspace menu', async () => {
   await page.goto(`${BASE}/w/al-noor-studio/inbox`);
   await page.locator('.ws-btn').click();

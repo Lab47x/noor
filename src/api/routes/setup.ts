@@ -3,6 +3,7 @@
 // workspaces come from the workspace menu. There are no Noor accounts in the offline app.
 import { Hono } from 'hono';
 import { z } from 'zod';
+import { NEW_WORKSPACE_BUDGET_USD } from '../../shared/budget';
 import { PRESET_TEMPLATES } from '../../shared/rules';
 import { fail, json, withDb, type AppEnv, type Sql } from '../context';
 
@@ -34,7 +35,8 @@ export async function createWorkspace(sql: Sql, userId: string, name: string, av
   for (let i = 2; taken.has(slug); i++) slug = `${base}-${i}`;
   const [{ n }] = await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM workspaces`;
   const [ws] = await sql<{ id: string }[]>`
-    INSERT INTO workspaces (slug, name, initials, color) VALUES (${slug}, ${name.trim()}, ${initialsOf(name)}, ${COLORS[n % COLORS.length]})
+    INSERT INTO workspaces (slug, name, initials, color, monthly_budget_usd)
+    VALUES (${slug}, ${name.trim()}, ${initialsOf(name)}, ${COLORS[n % COLORS.length]}, ${NEW_WORKSPACE_BUDGET_USD})
     RETURNING id`;
   await sql`INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (${ws.id}, ${userId}, 'owner')`;
   for (const [i, p] of PRESET_TEMPLATES.entries()) {

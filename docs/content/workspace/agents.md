@@ -15,7 +15,7 @@ The table shows, for each agent:
 - **Model:** the AI model it writes with.
 - **Memory:** whether it reads project memory, or reads and writes it after approval.
 - **Runs:** how many threads it has run, and how many are working now.
-- **Budget a thread:** the default budget for each thread it runs.
+- **Budget a thread:** the default budget for each thread it runs. You can change it on a thread. See [Budgets](/docs/accounts/budgets/).
 
 Click an agent to see its description, its full **instructions** and the **tools** it may use.
 

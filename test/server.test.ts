@@ -50,6 +50,15 @@ describe('database', () => {
     else expect(fs.statSync(path.dirname(database.socket)).mode & 0o777).toBe(0o700);
   });
 
+  it('gives every query its own answer when many run at once', async () => {
+    const got = await Promise.all(Array.from({ length: 60 }, async (_, i) => {
+      // new text each time, like the first use of each query in the app
+      const [row] = await database.sql.unsafe(`SELECT ${i} AS n`, []);
+      return Number(row?.n);
+    }));
+    expect(got).toEqual(Array.from({ length: 60 }, (_, i) => i));
+  });
+
   it('keeps the recitation guard', async () => {
     const [line] = await database.sql<{ id: string }[]>`
       SELECT l.id FROM lines l JOIN scenes sc ON sc.id = l.scene_id JOIN current_scripts cs ON cs.id = sc.script_id

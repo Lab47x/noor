@@ -46,9 +46,9 @@ export function listThreads(sql: Sql, where: ReturnType<Sql>) {
 export async function threadDetail(sql: Sql, threadId: string) {
   const [t] = await listThreads(sql, sql`t.id = ${threadId}`);
   if (!t) return null;
-  const [extra] = await sql<{ brief: string; checklist: unknown; budget_usd: number; cost_usd: number; started_by_kind: string;
+  const [extra] = await sql<{ brief: string; checklist: unknown; stopped: boolean; budget_usd: number | null; cost_usd: number; started_by_kind: string;
     started_by: string | null; agent_description: string | null; agent_budget: number | null; workspace_id: string; workspace_slug: string }[]>`
-    SELECT t.brief, t.checklist, t.budget_usd::float8 AS budget_usd, coalesce(s.cost_usd, 0)::float8 AS cost_usd,
+    SELECT t.brief, t.checklist, t.status = 'waiting_on_you' AND t.resume_since IS NOT NULL AS stopped, t.budget_usd::float8 AS budget_usd, coalesce(s.cost_usd, 0)::float8 AS cost_usd,
            t.started_by_kind, u.display_name AS started_by, a.description AS agent_description,
            a.default_budget_usd::float8 AS agent_budget, p.workspace_id, w.slug AS workspace_slug
     FROM threads t JOIN projects p ON p.id = t.project_id JOIN workspaces w ON w.id = p.workspace_id

@@ -27,6 +27,11 @@ accounts.put('/accounts/preferred', async c => {
   return c.json(await service(c).setPreferred(pick));
 });
 
+accounts.put('/accounts/paid-fallback', async c => {
+  const { on } = await json(c, z.object({ on: z.boolean() }));
+  return c.json(await service(c).setPaidFallback(on));
+});
+
 accounts.post('/accounts/claude_code/use', async c => c.json(await service(c).useClaudeCode()));
 
 accounts.post('/accounts/claude_code/sign-in', async c => c.json(await service(c).claudeSignIn()));

@@ -8,7 +8,7 @@
 import { z } from 'zod';
 import type { Env, Sql } from './context';
 import { runJob } from './jobs';
-import { connectedLlm } from './providers/registry';
+import { connectedLlm, pausedLlm } from './providers/registry';
 import { TIMING, estimateLineMs } from '../shared/timeline';
 
 export const LINE_KINDS = ['narration', 'dialogue', 'recitation', 'sfx_cue', 'music_cue', 'on_screen_text'] as const;
@@ -366,8 +366,10 @@ export async function breakdown(sql: Sql, env: Env, o: {
   };
   const llm = o.mode === 'layout' ? null : await connectedLlm(env);
   if (!llm) {
+    const paused = o.mode === 'layout' ? null : await pausedLlm(env);
+    if (paused && o.mode === 'model') throw Object.assign(new Error(paused), { status: 409, code: 'plan_paused' });
     if (o.mode === 'model') throw Object.assign(new Error('No model is connected. Connect one in Settings, Accounts, or break the script by its layout.'), { status: 409, code: 'no_model' });
-    return { draft: withShots(layout(), o.characters), via: 'layout' };
+    return { draft: withShots(layout(), o.characters), via: 'layout', ...(paused ? { note: `${paused} So Noor used the script's layout.` } : {}) };
   }
   const job = await runJob(sql, env, {
     workspaceId: o.workspaceId, projectId: o.projectId, userId: o.userId, capability: 'llm',

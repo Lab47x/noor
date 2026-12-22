@@ -3,6 +3,7 @@
 // transitions, decisions, runs (may it run, start, finish), and the outside events that move a waiting thread on
 // (recordings arrived, render finished). The work of a run is passed in as a function, so today's one-pass runner
 // (runner.ts) and the agent runtime that replaces it plug into the same lifecycle.
+import { money } from '../shared/budget';
 import {
   AGENT_FOR_TYPE, THREAD_TYPE_LABEL, VIDEO_COMING_SOON, parseThreadRef, threadTypeComingSoon,
   type ThreadStatus, type ThreadType,
@@ -49,7 +50,8 @@ export interface NewThread {
   startedBy: { kind: 'user'; user: Person } | { kind: 'coordinator'; userId: string };
   /** Refs of threads in the same project (CAVE-3) this one waits on. */
   dependsOn?: string[];
-  budgetUsd?: number;
+  /** The thread's budget; null for none of its own. Left out, its agent's default. */
+  budgetUsd?: number | null;
 }
 
 /** Why the project rules would not let a thread of this type start, or null. */
@@ -83,7 +85,7 @@ export async function createThread(sql: Sql, t: NewThread): Promise<{ ok: true; 
     if (!d) return refuse(422, 'bad_dependency', `Unknown thread ${ref}`);
     depIds.push(d.id);
   }
-  const [agent] = await sql<{ id: string; model: string; default_budget_usd: number }[]>`
+  const [agent] = await sql<{ id: string; model: string; default_budget_usd: number | null }[]>`
     SELECT id, model, default_budget_usd::float8 AS default_budget_usd FROM agent_definitions
     WHERE workspace_id IS NULL AND slug = ${AGENT_FOR_TYPE[t.type]}`;
   const by = t.startedBy;
@@ -93,7 +95,7 @@ export async function createThread(sql: Sql, t: NewThread): Promise<{ ok: true; 
     const [row] = await tx<{ id: string; number: number }[]>`
       INSERT INTO threads (project_id, type, title, brief, status, agent_id, model, budget_usd, started_by_kind, started_by_user_id)
       VALUES (${t.projectId}, ${t.type}, ${t.title}, ${t.brief ?? ''}, 'queued', ${agent?.id ?? null}, ${agent?.model ?? null},
-              ${t.budgetUsd ?? agent?.default_budget_usd ?? 5}, ${by.kind}, ${userId})
+              ${t.budgetUsd !== undefined ? t.budgetUsd : agent ? agent.default_budget_usd : 5}, ${by.kind}, ${userId})
       RETURNING id, number`;
     for (const d of depIds) await tx`INSERT INTO thread_dependencies (thread_id, depends_on_thread_id) VALUES (${row.id}, ${d})`;
     await postEvent(tx, row.id, 'system', started, {}, { kind: 'system' });
@@ -112,6 +114,13 @@ export async function followUp(sql: Sql, threadId: string, o: { body: string; us
   if (o.via === 'thread') await postEvent(sql, threadId, 'message', o.body, {}, { kind: 'user', userId: o.userId });
   else await postEvent(sql, threadId, 'handoff', o.body, { from: 'project_chat' }, { kind: 'user', userId: o.userId });
   await sql`UPDATE threads SET status = 'queued', wait_reason = '' WHERE id = ${threadId} AND status = ANY (${REOPENED_BY_FOLLOW_UP})`;
+}
+
+/** A person sets the thread's own budget (null: none of its own). What was spent stays. */
+export async function setThreadBudget(sql: Sql, threadId: string, usd: number | null, user: Person) {
+  await sql`UPDATE threads SET budget_usd = ${usd} WHERE id = ${threadId}`;
+  await postEvent(sql, threadId, 'system', usd === null ? `${user.display_name} removed this thread's own budget.` : `${user.display_name} set this thread's budget to ${money(usd)}.`,
+    {}, { kind: 'system' });
 }
 
 // ---- review transitions
@@ -136,7 +145,10 @@ export async function transition(sql: Sql, threadId: string, action: Action, o: 
   if ((action === 'approve' || action === 'resolve') && t.pending) return refuse(409, 'pending_decisions', 'Answer the open decisions first');
   if (action === 'pause' && !['working', 'queued'].includes(t.status)) return refuse(409, 'not_running', 'Only queued or working threads can be paused');
   const { to, said } = TRANSITION[action];
-  await sql`UPDATE threads SET status = ${to}, wait_reason = ${action === 'pause' ? `Paused by ${o.user.display_name}` : ''} WHERE id = ${threadId}`;
+  // Asked for changes, or reopened: the next run makes everything afresh, also what a budget cut short.
+  const afresh = action === 'request_changes' || action === 'reopen';
+  await sql`UPDATE threads SET status = ${to}, wait_reason = ${action === 'pause' ? `Paused by ${o.user.display_name}` : ''}
+            ${afresh ? sql`, resume_since = NULL` : sql``} WHERE id = ${threadId}`;
   if (action === 'request_changes' && o.note) await postEvent(sql, threadId, 'message', o.note, { action }, { kind: 'user', userId: o.user.id });
   else await postEvent(sql, threadId, 'system', `${o.user.display_name} ${said}.`, { action }, { kind: 'system' });
   return { ok: true, status: to };
@@ -182,7 +194,11 @@ export async function answerDecision(sql: Sql, decisionId: string, o: { option: 
 
 // ---- runs
 
-export interface RunningThread { id: string; type: string; project_id: string; workspace_id: string; status: string; title: string; brief: string }
+export interface RunningThread {
+  id: string; type: string; project_id: string; workspace_id: string; status: string; title: string; brief: string;
+  /** Set while a run is going, and after one that was cut short (by a budget, or Noor closing): when its work began. */
+  resume_since?: Date | string | null;
+}
 
 /** Where one pass of work leaves a thread. The lifecycle writes it; the work never sets a status itself. */
 export interface PassOutcome {
@@ -194,6 +210,8 @@ export interface PassOutcome {
   reason?: string;
   /** Recitation lines still waiting for a person's recording. The thread waits on you until they all have one. */
   recordings?: { lineId: string; ref: string }[];
+  /** The run was cut short (a budget, a plan that is used up, an error). The next run keeps what this one made. */
+  stopped?: boolean;
   outcomes: JobOutcome[];
 }
 
@@ -208,7 +226,7 @@ const ASK_FOR = 'Ask for ';
  */
 export async function runThread(sql: Sql, threadId: string, work: Work): Promise<{ ok: true; status: string; outcomes: JobOutcome[] } | Refused> {
   const [t] = await sql<(RunningThread & { blocked: boolean })[]>`
-    SELECT t.id, t.type, t.project_id, p.workspace_id, t.status, t.title, t.brief,
+    SELECT t.id, t.type, t.project_id, p.workspace_id, t.status, t.title, t.brief, t.resume_since,
            EXISTS (SELECT 1 FROM thread_dependencies d JOIN threads dt ON dt.id = d.depends_on_thread_id
                    WHERE d.thread_id = t.id AND dt.status <> 'resolved') AS blocked
     FROM threads t JOIN projects p ON p.id = t.project_id WHERE t.id = ${threadId}`;
@@ -220,13 +238,13 @@ export async function runThread(sql: Sql, threadId: string, work: Work): Promise
     await setState(sql, t.id, { status: 'idle', checklist: [{ text: 'Wait for video generation', state: 'todo' }], progress: 0, reason: VIDEO_COMING_SOON });
     return { ok: true, status: 'idle', outcomes: [] };
   }
-  await sql`UPDATE threads SET status = 'working', progress = 10, wait_reason = '' WHERE id = ${t.id}`;
+  await sql`UPDATE threads SET status = 'working', progress = 10, wait_reason = '', resume_since = coalesce(resume_since, now()) WHERE id = ${t.id}`;
   let out: PassOutcome;
   try {
     out = await work(t);
   } catch (e) {
     console.error(e);
-    out = { status: 'failed', checklist: [], reason: `The run stopped: ${(e as Error).message || e}`.slice(0, 300), outcomes: [] };
+    out = { status: 'failed', checklist: [], reason: `The run stopped: ${(e as Error).message || e}`.slice(0, 300), stopped: true, outcomes: [] };
   }
   if (out.recordings?.length) {
     const refs = out.recordings.map(m => m.ref).join(' and ');
@@ -236,6 +254,7 @@ export async function runThread(sql: Sql, threadId: string, work: Work): Promise
     out = { ...out, status: 'waiting_on_you', progress: out.progress ?? 80, checklist: [...out.checklist, { text: `${ASK_FOR}${refs}`, state: 'doing' }],
       reason: `${n} recitation line${n === 1 ? ' needs' : 's need'} a recording: ${refs}.` };
   }
+  if (!out.stopped) await sql`UPDATE threads SET resume_since = NULL WHERE id = ${t.id}`;
   const progress = out.progress ?? ({ ready_for_review: 100, working: 40, waiting_on_you: 20 } as Record<string, number>)[out.status] ?? 0;
   // An outside event that moved the thread on while the pass ran (a render that already finished) wins.
   if (!(await setState(sql, t.id, { status: out.status, checklist: out.checklist, progress, reason: out.reason, from: 'working' }))) {

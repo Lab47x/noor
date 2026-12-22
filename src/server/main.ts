@@ -16,6 +16,7 @@ import { randomBytes } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { serve } from '@hono/node-server';
+import { settleInterrupted } from '../api/budget';
 import type { Env } from '../api/context';
 import { markStoppedRenders } from '../api/render';
 import { LocalAccounts } from './accounts';
@@ -70,10 +71,12 @@ async function main() {
   const media = new FileBucket(need('NOOR_MEDIA_DIR'));
   // A render cannot outlive the backend: one left running when the app closed is marked as stopped.
   await markStoppedRenders(db.sql);
+  // So do jobs: what they held of the budgets becomes what they may have cost.
+  await settleInterrupted(db.sql);
   const env: Env = {
     SQL: db.sql,
     ACCOUNTS: accounts,
-    MEDIA_KEYS: new LocalMediaKeys({ stateDir, secrets, openai: () => accounts.apiKey('openai_key'), openaiReady: accounts.whenReady() }),
+    MEDIA_KEYS: new LocalMediaKeys({ stateDir, secrets, openai: () => accounts.apiKey('openai_key'), openaiReady: accounts.keysReady() }),
     MEDIA: media,
     MEDIA_PATH: key => media.existing(key),
     RENDERER: new FfmpegRenderer({ ffmpeg: process.env.NOOR_FFMPEG || undefined }),

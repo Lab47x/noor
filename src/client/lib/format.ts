@@ -7,7 +7,8 @@ export function rel(ts: string | number | Date | null | undefined): string {
   if (m < 2880) return 'Yesterday';
   return Math.floor(m / 1440) + 'd';
 }
-export const usd = (n: number | null | undefined) => '$' + (Math.round((n ?? 0) * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+/** $25 and $4.30: cents only when there are any. */
+export const usd = (n: number | null | undefined) => '$' + (Math.round((n ?? 0) * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/\.00$/, '');
 /** Seconds as m:ss (59.6 seconds is 1:00, not 0:60). */
 export const duration = (s: number | null | undefined) => {
   if (!s) return '—';

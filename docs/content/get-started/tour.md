@@ -20,7 +20,7 @@ From top to bottom:
 | **Running** | Every open thread in every project. The number is how many are working. |
 | **Workspace** | Projects, Scripts, Characters, Image generation, Video generation, Audio, Agents and Rules. These are shared by every project in the workspace. |
 | **Projects** | Each project in the workspace. A blue dot means agents are working in it. The open project shows its tabs underneath: Threads, Script, Storyboard, Memory and Rules. |
-| **Spend** | How much the workspace has spent with AI providers this month, against its monthly budget. |
+| **Spend** | How much the workspace has spent on your own API keys this month, against its monthly budget. Click it to open **Settings › Budget**. |
 | {icon:settings} {icon:keyboard} {icon:sun} | Settings ({kbd:Mod+,}), keyboard shortcuts ({kbd:?}) and switching between the dark and light themes. |
 | {icon:panel-left} **Hide sidebar** | Gives the main area the whole window ({kbd:[} or {kbd:Mod+\\}). Press it again to bring the sidebar back. |
 

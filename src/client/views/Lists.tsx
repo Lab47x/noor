@@ -41,7 +41,7 @@ export function RunningView() {
 
 interface ProjectRow {
   id: string; key: string; name: string; name_native: string; color: string; mode: ProjectMode; status: ProjectStatus; aspect_ratio: string;
-  target_duration_s: number | null; target_date: string | null; budget_usd: number; spent_usd: number; dub_count: number; subtitle_count: number;
+  target_duration_s: number | null; target_date: string | null; budget_usd: number | null; spent_usd: number; dub_count: number; subtitle_count: number;
   preset_name: string; lead_name: string | null; lead_initials: string | null; lead_color: string | null; thread_count: number; working_count: number; resolved_count: number;
 }
 
@@ -68,7 +68,7 @@ export function ProjectsView() {
                   <td className="dim">{p.working_count ? `${p.working_count} working · ` : ''}{p.thread_count}</td>
                   <td className="hide-sm">{p.lead_name && <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><UserAvatar initials={p.lead_initials} color={p.lead_color} name={p.lead_name} />{p.lead_name}</span>}</td>
                   <td className="dim hide-sm">{dateShort(p.target_date)}</td>
-                  <td className="num dim">{usd(p.spent_usd)}{p.budget_usd ? <span className="dimmer"> / {usd(p.budget_usd)}</span> : null}</td>
+                  <td className="num dim">{usd(p.spent_usd)}{p.budget_usd !== null ? <span className="dimmer"> / {usd(p.budget_usd)}</span> : null}</td>
                 </tr>
               ))}
             </tbody>
@@ -84,16 +84,16 @@ function NewProjectModal({ onClose }: { onClose: () => void }) {
   const { ws } = useWs();
   const toast = useToast();
   const presets = useApi<{ id: string; name: string; description: string; is_default: boolean }[]>(`/api/workspaces/${ws.slug}/presets`);
-  const [f, setF] = useState({ name: '', key: '', mode: 'stills_audio' as ProjectMode, preset_id: '', source_language: 'en', aspect_ratio: '16:9', budget_usd: 100, description: '' });
+  const [f, setF] = useState({ name: '', key: '', mode: 'stills_audio' as ProjectMode, preset_id: '', source_language: 'en', aspect_ratio: '16:9', budget_usd: '', description: '' });
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  const set = (k: keyof typeof f, v: string | number) => setF(x => ({ ...x, [k]: v, ...(k === 'name' && !x.key ? {} : {}) }));
+  const set = (k: keyof typeof f, v: string) => setF(x => ({ ...x, [k]: v, ...(k === 'name' && !x.key ? {} : {}) }));
   const autoKey = f.name.replace(/[^A-Za-z0-9 ]/g, '').split(/\s+/).filter(w => w && !/^(the|a|an|of|and)$/i.test(w)).map(w => w[0]).join('').toUpperCase().slice(0, 4) || '';
   const key = f.key || (autoKey.length >= 2 ? autoKey : (f.name.replace(/[^A-Za-z]/g, '').slice(0, 4).toUpperCase()));
   const submit = async () => {
     setBusy(true); setErr('');
     try {
-      await post(`/api/workspaces/${ws.slug}/projects`, { ...f, key, preset_id: f.preset_id || undefined, budget_usd: Number(f.budget_usd) || 0 });
+      await post(`/api/workspaces/${ws.slug}/projects`, { ...f, key, preset_id: f.preset_id || undefined, budget_usd: f.budget_usd.trim() === '' ? null : Number(f.budget_usd) });
       toast({ title: `Created ${f.name}`, body: 'The coordinator is ready in the project chat.' });
       invalidate(); onClose(); navigate(href.project(ws.slug, key));
     } catch (e) { setErr((e as ApiError).message); } finally { setBusy(false); }
@@ -112,7 +112,7 @@ function NewProjectModal({ onClose }: { onClose: () => void }) {
           <option value="">Workspace default</option>{(presets.data || []).map(p => <option key={p.id} value={p.id}>{p.name}{p.is_default ? ' (default)' : ''}</option>)}</select></div>
         <div className="field"><label htmlFor="np-ar">Aspect ratio</label><select id="np-ar" className="inp" value={f.aspect_ratio} onChange={e => set('aspect_ratio', e.target.value)}>{['16:9', '9:16', '1:1', '4:5', '21:9'].map(a => <option key={a}>{a}</option>)}</select></div>
         <div className="field"><label htmlFor="np-lang">Source language</label><select id="np-lang" className="inp" value={f.source_language} onChange={e => set('source_language', e.target.value)}>{[['en', 'English'], ['ar', 'Arabic'], ['ur', 'Urdu'], ['id', 'Indonesian'], ['tr', 'Turkish'], ['fr', 'French'], ['es', 'Spanish']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
-        <div className="field"><label htmlFor="np-budget">Budget (USD)</label><input id="np-budget" className="inp" type="number" min={0} value={f.budget_usd} onChange={e => set('budget_usd', e.target.value)} /></div>
+        <div className="field"><label htmlFor="np-budget">Budget (USD)</label><input id="np-budget" className="inp" type="number" min={0} step="any" placeholder="No limit of its own" title="The most Noor may spend on your own keys for this project. Work your plans cover is not counted." value={f.budget_usd} onChange={e => set('budget_usd', e.target.value)} /></div>
       </div>
       <p className="dimmer" style={{ fontSize: 12.5, marginBottom: 0 }}>Depiction, music, source review and approval gates come from the preset. You can override them per project later. AI never generates Quran recitation in any project.</p>
       {err && <div className="flag" style={{ marginTop: 12 }}><Icon name="triangle-alert" sm /><div>{err}</div></div>}

@@ -36,9 +36,12 @@ export async function openDatabase(o: DatabaseOptions): Promise<Database> {
   if (o.seedFile) await seed(pg, o.seedFile);
 
   const { socket, cleanup } = privateSocket();
-  const server = new PGLiteSocketServer({ db: pg, path: socket, maxConnections: 8 });
+  const server = new PGLiteSocketServer({ db: pg, path: socket, maxConnections: 2 });
   await server.start();
-  const sql = postgres({ path: socket, username: 'postgres', database: 'postgres', max: 4, ...sqlOptions }) as unknown as Sql;
+  // One connection, on purpose. PGlite is a single Postgres session, and the socket server hands it the messages of all
+  // connections one by one, so two of them at once can run each other's statements and get each other's rows. On one
+  // connection postgres.js keeps queries in order, and a transaction has the database to itself (it did before, too).
+  const sql = postgres({ path: socket, username: 'postgres', database: 'postgres', max: 1, ...sqlOptions }) as unknown as Sql;
 
   return {
     sql,
