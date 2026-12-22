@@ -106,7 +106,10 @@ export async function carryForward(tx: Tx, previous: string, current: string, pr
       AND (
         (l.kind IN ('narration','dialogue') AND a.kind = 'audio_voice' AND (a.language IS NULL OR a.language = ${language}))
         OR (l.kind = 'recitation' AND a.kind = 'audio_recitation' AND a.status = 'selected'
-            AND l.source_ref <> 'Reference needed' AND a.license IN ('user_recording','licensed_import'))
+            AND l.source_ref <> 'Reference needed'
+            AND (a.license IN ('user_recording','licensed_import')
+                 OR (a.license = 'generated' AND NOT noor_recordings_only(a.project_id)
+                     AND (a.language IS NULL OR a.language = ${language}))))
         OR (l.kind = 'sfx_cue' AND a.kind = 'audio_sfx')
         OR (s.id IS NOT NULL AND a.kind = 'audio_sfx' AND s.ambience = old.ambience AND (s.ambience <> '' OR s.summary = old.summary))
         OR (c.shot_id IS NOT NULL AND a.kind = 'image')

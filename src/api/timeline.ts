@@ -5,6 +5,7 @@
 // An authored cut fixes picture boundaries instead. The player and renderer use the same layout.
 import { playingAsset } from './assets';
 import { frameMs, type FrameRate, type TimingRevision } from '../shared/film';
+import { applyPicture } from '../shared/pictureEdit';
 import type { Query } from './context';
 import {
   TIMING, estimateLineMs, levelsOf, readingMs, type Levels, type Timeline, type TimelineEffect, type TimelineLine, type TimelineScene, type TimelineShot,
@@ -140,9 +141,11 @@ export async function buildTimeline(sql: Query, projectId: string, o: { language
   const base: Timeline = { project_id: projectId, language, levels, duration_ms: 0, crossfade_ms: TIMING.crossfade, music: null, music_allowed: musicAllowed, scenes: [] };
   if (!cs) return base;
   base.script_id = cs.id;
-  const [timing] = await sql<TimingRevision[]>`
-    SELECT id, version, parent_id, fps, shots FROM film_timing_revisions
-    WHERE script_id = ${cs.id} ORDER BY version DESC LIMIT 1`;
+  const [timing] = await sql<(TimingRevision & { sound_shots: TimingRevision['shots'] | null })[]>`
+    SELECT t.id, t.version, t.parent_id, t.fps, t.shots, t.picture_only, anchor.shots AS sound_shots
+    FROM film_timing_revisions t LEFT JOIN film_timing_revisions anchor
+      ON anchor.id = t.sound_revision_id AND anchor.script_id = t.script_id
+    WHERE t.script_id = ${cs.id} ORDER BY t.version DESC LIMIT 1`;
   if (timing) base.timing_revision = timing.id;
 
   const scenes = await sql<(Omit<SceneIn, 'bed'> & { bed_id: string | null; bed_ms: number | null; bed_license: string | null; bed_credit: string | null })[]>`
@@ -167,15 +170,18 @@ export async function buildTimeline(sql: Query, projectId: string, o: { language
     WHERE sc.script_id = ${cs.id} ORDER BY sc.number, string_to_array(sh.number, '.')::int[]`;
 
   let at = 0, frame = 0;
-  const byId = new Map(timing?.shots.map(s => [s.id, s.frames]));
+  // Recreate the original sound clock before overlaying a picture-only trim.
+  // A NULL anchor means narration still drives the scene lengths and cues.
+  const clock = timing?.picture_only ? timing.sound_shots : timing?.shots;
+  const byId = new Map(clock?.map(s => [s.id, s.frames]));
   if (timing?.fps) {
     const ids = scenes.flatMap(sc => {
       const sceneShots = shots.filter(s => s.scene_id === sc.id);
       return sceneShots.length ? sceneShots.map(s => s.id) : [sc.id];
     });
-    if (byId.size !== ids.length || ids.some((id, i) => id !== timing.shots[i]?.id)) {
+    if (timing.shots.length !== ids.length || ids.some((id, i) => id !== timing.shots[i]?.id || (clock && !byId.has(id)))) {
       base.conflicts = ['The storyboard changed. Review the new shot order and save timing again.'];
-    } else base.fps = timing.fps;
+    } else if (clock) base.fps = timing.fps;
   }
   for (const sc of scenes) {
     const sceneShots = shots.filter(s => s.scene_id === sc.id);
@@ -196,6 +202,11 @@ export async function buildTimeline(sql: Query, projectId: string, o: { language
         owner: 'project_id', id: projectId, kind: 'audio_music', where: p.music === 'imported' ? sql`AND x.license <> 'generated'` : undefined,
       })}) m`;
     if (m) base.music = { asset_id: m.id, duration_ms: m.duration_ms, gain_db: levels.music, credit: m.license_credit };
+  }
+  if (timing?.picture_only && timing.fps && !base.conflicts?.length) {
+    const edited = applyPicture(base, timing.fps, timing.shots);
+    if (edited) return edited;
+    base.conflicts = ['The soundtrack changed length. Review the picture and save the timing again.'];
   }
   return base;
 }

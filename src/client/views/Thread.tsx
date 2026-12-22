@@ -8,8 +8,10 @@ import { rel, usd } from '../lib/format';
 import { Link, href } from '../lib/router';
 import { uiState, type ThreadStatus } from '../../shared/domain';
 import { keyName } from '../lib/platform';
+import { WorkInspector } from './WorkInspector';
 
 export interface ThreadDetail extends ThreadRowData {
+  latest_pass: { id: string; job_ids: string[]; revision: number; status: string } | null;
   type: string; brief: string; checklist: { text: string; state: 'done' | 'doing' | 'todo' }[]; budget_usd: number; cost_usd: number;
   started_by_kind: string; started_by: string | null; created_at: string; model: string | null; agent_description: string | null; project_id: string;
   project_color: string; project_mode: string; events: ThreadEvent[]; decisions: Decision[];
@@ -32,6 +34,7 @@ function ThreadPage({ t }: { t: ThreadDetail }) {
   const toast = useToast();
   const [busy, setBusy] = useState('');
   const [changes, setChanges] = useState(false);
+  const [inspect, setInspect] = useState(false);
   const [msg, setMsg] = useState('');
   const needsRecs = t.type === 'voice' || t.type === 'edit' || t.type === 'localization';
   const ready = useApi<Readiness>(needsRecs ? `/api/projects/${t.project_id}/readiness` : null);
@@ -46,7 +49,7 @@ function ThreadPage({ t }: { t: ThreadDetail }) {
     catch (e) { toast({ title: 'That did not work', body: (e as ApiError).message, kind: 'error' }); }
     finally { setBusy(''); }
   };
-  const transition = (action: string, note?: string) => act(action, () => post(`/api/threads/${t.id}/transition`, { action, note }));
+  const transition = (action: string, note?: string) => act(action, () => post(`/api/threads/${t.id}/transition`, { action, note, pass_id: t.latest_pass?.id }));
   const run = () => act('run', () => post(`/api/threads/${t.id}/run`), `${t.ref} ran one pass`);
   const send = () => {
     const body = msg.trim(); if (!body) return;
@@ -62,6 +65,7 @@ function ThreadPage({ t }: { t: ThreadDetail }) {
 
   const controls = canEdit && (
     <>
+      <button className="btn sm" onClick={() => setInspect(true)}>Inspect work</button>
       {['queued', 'working', 'failed', 'waiting_on_you'].includes(t.status) && !pending.length && !t.blocked &&
         <button className="btn sm pri" disabled={!!busy} onClick={run} title="Run one pass of this thread with the providers in Settings, Media providers"><Icon name="play" sm />{busy === 'run' ? 'Running…' : 'Run'}</button>}
       {(t.status === 'working' || t.status === 'queued') && <button className="btn sm" disabled={!!busy} onClick={() => transition('pause')}><Icon name="pause" sm />Pause</button>}
@@ -77,6 +81,7 @@ function ThreadPage({ t }: { t: ThreadDetail }) {
         <Link to={href.project(ws.slug, t.project_key, 'threads')}>Threads</Link>,
         <span className="mono">{t.ref}</span>,
       ]} right={controls} />
+      {inspect && <WorkInspector threadId={t.id} onClose={() => setInspect(false)} />}
       <div className="body">
         <div className="detail">
           <div className="doc"><div className="doc-w">

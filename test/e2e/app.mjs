@@ -3,6 +3,7 @@
 // Usage: npm run build, then node test/e2e/app.mjs (on Linux without a display: xvfb-run -a node test/e2e/app.mjs).
 // To test a packaged app instead, set NOOR_APP_EXECUTABLE to its executable, e.g. release/win-unpacked/Noor.exe.
 import { execFileSync } from 'node:child_process';
+import { sayToProject, reviewFromChat, timeInChat } from './conversation.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -106,6 +107,21 @@ await step('the title bar follows the app theme, and the menu bar fits the syste
 await step('the API refuses a request without the launch secret', async () => {
   const r = await fetch(`${origin}/api/me`);
   if (r.status !== 403) throw new Error(`expected 403, got ${r.status}`);
+});
+
+const studioShot = name => page.screenshot({ path: `${OUT}/app-${name}.png`, animations: 'disabled' });
+await step('a creator can review, revise, inspect and pin without opening a specialist view', async () => {
+  await page.goto(origin + '/w/al-noor-studio/p/CAVE');
+  await page.locator('.pj-head').waitFor();
+  if (!await page.locator('#chat-in').isVisible()) await page.locator('.hdr button').filter({ hasText: /^Noor$/ }).click();
+  await page.locator('.chat .msg').first().waitFor();
+  await sayToProject(page, 'Draft narration for scene 2');
+  await reviewFromChat(page, studioShot);
+});
+
+await step('review a frame edit in the desktop film player', async () => {
+  await page.goto(origin + '/w/al-noor-studio/p/CAVE/storyboard');
+  await timeInChat(page, studioShot);
 });
 
 await step('a recitation recording from the microphone is saved to the library folder', async () => {

@@ -31,12 +31,12 @@ threads.post('/threads/:id/messages', async c => {
   return c.json({ ok: true }, 201);
 });
 
-const Transition = z.object({ action: z.enum(ACTIONS), note: z.string().max(4000).optional() });
+const Transition = z.object({ action: z.enum(ACTIONS), note: z.string().max(4000).optional(), pass_id: z.uuid().optional() });
 
 threads.post('/threads/:id/transition', async c => {
   const t = await threadAccess(c, c.req.param('id'), 'editor');
-  const { action, note } = await json(c, Transition);
-  const r = await transition(c.get('sql'), t.id, action, { user: c.get('user'), note });
+  const { action, note, pass_id } = await json(c, Transition);
+  const r = await transition(c.get('sql'), t.id, action, { user: c.get('user'), note, expectedPassId: pass_id });
   if (!r.ok) return fail(r.status, r.message, r.code);
   return c.json(r);
 });

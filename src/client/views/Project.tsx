@@ -1,19 +1,20 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useWs } from '../App';
 import { RecNeed, RecordModal, type MissingLine } from '../components/Recording';
 import { RuleFields, type SetRule } from '../components/RuleFields';
 import { AssetTile } from '../components/thread';
-import { AgentAvatar, AudioPlayer, DepictionBadge, Empty, ErrorBox, Header, Icon, Loading, Markdown, Modal, ProjectMark, StateIcon, ThreadBoard, ThreadList, Counts, UserAvatar, useToast, type ThreadRowData } from '../components/ui';
+import { AudioPlayer, DepictionBadge, Empty, ErrorBox, Header, Icon, Loading, Markdown, Modal, ProjectMark, StateIcon, ThreadBoard, ThreadList, Counts, UserAvatar, useToast, type ThreadRowData } from '../components/ui';
 import { ApiError, invalidate, mediaUrl, patch, post, put, request, useApi, useSaved } from '../lib/api';
 import { duration, lang, ms, rel, usd } from '../lib/format';
 import { Link, href } from '../lib/router';
-import { COMING_SOON, DEPICTION_LABEL, MODE_LABEL, PROJECT_STATUS_LABEL, VIDEO_COMING_SOON, modeComingSoon, uiState, type Depiction, type ProjectMode, type ProjectStatus, type ThreadStatus } from '../../shared/domain';
+import { COMING_SOON, DEPICTION_LABEL, MODE_LABEL, PROJECT_STATUS_LABEL, VIDEO_COMING_SOON, modeComingSoon, type Depiction, type ProjectMode, type ProjectStatus } from '../../shared/domain';
 import { MUSIC_LABEL, type Gate, type RuleOverrides, type RuleSet } from '../../shared/rules';
 import { Seg, useView } from './Lists';
 import { RendersPanel } from './Renders';
 import { Spend } from './Spend';
 import { TimingEditor } from './TimingEditor';
 import { MotionGuide } from './MotionGuide';
+import { ProjectChat } from './ProjectChat';
 import { FilmPlayer } from './FilmPlayer';
 import { ScenePlayer } from './ScenePlayer';
 import { LineModal, SceneAmbience, ScriptImportForm, ScriptTextModal, ShotEditor, type EditableLine } from './ScriptEditor';
@@ -36,6 +37,7 @@ export interface ProjectDetail {
 
 export function ProjectView({ projectId, tab }: { projectId: string; tab: Tab }) {
   const { ws } = useWs();
+  const [show, setChat] = useState(() => !window.matchMedia('(max-width: 1120px)').matches);
   const { data: p, error } = useApi<ProjectDetail>(`/api/projects/${projectId}`);
   if (error) return <><Header crumbs={['Project']} /><ErrorBox error={error} /></>;
   if (!p) return <><Header crumbs={['Project']} /><Loading /></>;
@@ -45,15 +47,27 @@ export function ProjectView({ projectId, tab }: { projectId: string; tab: Tab })
     </nav>
   );
   const crumbs = [<Link to={href.projects(ws.slug)}>Projects</Link>, <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><ProjectMark color={p.color} mode={p.mode} />{p.name}</span>];
-  const render = <RenderButton p={p} />;
-  switch (tab) {
-    case 'threads': return <ThreadsTab p={p} crumbs={crumbs} tabs={tabs} />;
-    case 'script': return <><Header crumbs={crumbs} mid={tabs} right={render} /><ScriptTab p={p} /></>;
-    case 'storyboard': return <><Header crumbs={crumbs} mid={tabs} right={render} /><StoryboardTab p={p} /></>;
-    case 'memory': return <><Header crumbs={crumbs} mid={tabs} /><MemoryTab p={p} /></>;
-    case 'rules': return <><Header crumbs={crumbs} mid={tabs} /><div className="body"><div style={{ padding: '24px clamp(16px,3.5vw,48px) 60px', maxWidth: 900 }}><RulesSection p={p} /></div></div></>;
-    default: return <><Header crumbs={crumbs} mid={tabs} right={render} /><Overview p={p} /></>;
-  }
+  const render = <>
+    <button className="btn sm" aria-pressed={show} onClick={() => setChat(!show)}
+      title={show ? 'Hide project conversation' : 'Open project conversation'}><Icon name="messages-square" sm />Noor</button>
+    <RenderButton p={p} />
+  </>;
+  return <>
+    <Header crumbs={crumbs} mid={tabs} right={render} />
+    <div className={show ? 'project-layout with-conversation' : 'project-layout'}>
+      <div className="project-canvas">
+        {tab === 'threads' ? <ThreadsTab p={p} /> :
+          tab === 'script' ? <ScriptTab p={p} /> :
+          tab === 'storyboard' ? <StoryboardTab p={p} /> :
+          tab === 'memory' ? <MemoryTab p={p} /> :
+          tab === 'rules' ? <div className="body"><div style={{ padding: '24px clamp(16px,3.5vw,48px) 60px', maxWidth: 900 }}><RulesSection p={p} /></div></div> :
+          <Overview p={p} />}
+      </div>
+      <div className="project-conversation" hidden={!show}>
+        <ProjectChat key={p.id} p={p} visible={show} onClose={() => setChat(false)} />
+      </div>
+    </div>
+  </>;
 }
 
 function RenderButton({ p }: { p: ProjectDetail }) {
@@ -77,7 +91,7 @@ function Overview({ p }: { p: ProjectDetail }) {
   const langs = [p.source_language, ...p.dub_languages.filter(l => l !== p.source_language)];
   const nOv = Object.keys(p.rule_overrides || {}).length;
   return (
-    <div className="body split">
+    <div className="body">
       <div>
         <div style={{ padding: '28px clamp(16px,3.5vw,48px) 60px', maxWidth: 900 }}>
           <div className="pj-head">
@@ -130,7 +144,6 @@ function Overview({ p }: { p: ProjectDetail }) {
           ))}</div>
         </div>
       </div>
-      <ChatPanel p={p} />
     </div>
   );
 }
@@ -149,91 +162,15 @@ function Readiness({ p }: { p: ProjectDetail }) {
   );
 }
 
-interface ChatMsg {
-  id: string; author_kind: 'user' | 'coordinator' | 'system'; body: string; refs: string[]; memory_path: string | null; created_at: string;
-  user_name: string | null; user_initials: string | null; user_color: string | null;
-  threads: { ref: string; id: string; title: string; status: ThreadStatus; agent_abbrev: string | null; agent_color: string | null; agent_name: string | null }[];
-}
-
-const LLM_LABEL: Record<string, string> = { claude_code: 'Claude Code', anthropic: 'Claude', chatgpt: 'ChatGPT', openai: 'OpenAI' };
-
-function ChatPanel({ p }: { p: ProjectDetail }) {
-  const { ws } = useWs();
-  const toast = useToast();
-  const { data } = useApi<ChatMsg[]>(`/api/projects/${p.id}/messages`);
-  const providers = useApi<{ providers: { capability: string; provider: string; model: string; stub: boolean }[] }>('/api/providers');
-  const llm = providers.data?.providers.find(x => x.capability === 'llm');
-  const [text, setText] = useState('');
-  const [sending, setSending] = useState<string | null>(null);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => { box.current?.scrollTo({ top: box.current.scrollHeight }); }, [data?.length, sending]);
-  const send = async (body: string) => {
-    body = body.trim(); if (!body || sending) return;
-    setSending(body); setText('');
-    try { await post(`/api/projects/${p.id}/messages`, { body }); invalidate(); }
-    catch (e) { setText(body); toast({ title: 'Message not sent', body: (e as ApiError).message, kind: 'error' }); }
-    finally { setSending(null); }
-  };
-  const sugg = [
-    'What needs me right now?',
-    p.readiness.blockers.length ? 'Which recitation lines need a recording?' : 'Draft the narration for the next scene',
-    'Make keyframes for scene 3',
-    p.rules.music === 'generated' ? 'Score the opening with a slow theme' : 'Design the ambience for scene 2',
-    'Translate the subtitles into Urdu',
-  ];
-  const coord = <AgentAvatar abbrev="Co" color="#e5a03c" name="Coordinator" />;
-  return (
-    <aside className="chat" aria-label="Coordinator chat">
-      <div className="chat-h">{coord}<span>Coordinator</span>
-        {llm && !llm.stub
-          ? <span className="dimmer" style={{ fontWeight: 400, fontSize: 12 }} title={`Writes with ${llm.model}`}>{LLM_LABEL[llm.provider] ?? llm.provider}</span>
-          : <Link className="dimmer" style={{ fontWeight: 400, fontSize: 12 }} to={href.page(ws.slug, 'settings')} title="No model is connected, so the coordinator routes your asks by keyword. Connect one in Settings, Accounts.">Offline mode</Link>}
-        <span className="grow" />
-        <span className="chip" title="The coordinator reads the project memory and the project rules before it answers."><Icon name="brain" sm />Memory</span></div>
-      <div className="chat-b" ref={box}>
-        {(data || []).map(m => (
-          <div className="msg" key={m.id}>
-            <span>{m.author_kind === 'user' ? <UserAvatar initials={m.user_initials} color={m.user_color} name={m.user_name} /> : m.author_kind === 'system' ? <Icon name="sliders-horizontal" sm /> : coord}</span>
-            <div>
-              <div className="hd"><b>{m.author_kind === 'user' ? m.user_name : m.author_kind === 'system' ? 'Rules' : 'Coordinator'}</b><span>{rel(m.created_at)}</span></div>
-              <div className="tx" style={{ whiteSpace: 'pre-wrap' }}>{m.body}</div>
-              {m.threads.map(t => (
-                <Link key={t.id} className="tref" to={href.thread(ws.slug, t.ref)}><StateIcon state={uiState(t.status)} /><span className="mono dimmer">{t.ref}</span><span className="ttl">{t.title}</span><AgentAvatar abbrev={t.agent_abbrev} color={t.agent_color} name={t.agent_name} /></Link>
-              ))}
-              {m.memory_path && <Link className="tref" to={href.project(ws.slug, p.key, 'memory')}><Icon name="brain" sm /><span className="ttl mono">{m.memory_path}</span><span className="dimmer">updated</span></Link>}
-            </div>
-          </div>
-        ))}
-        {sending && <>
-          <div className="msg"><span><Icon name="user-round" sm /></span><div><div className="hd"><b>You</b></div><div className="tx">{sending}</div></div></div>
-          <div className="msg"><span>{coord}</span><div><div className="hd"><b>Coordinator</b></div><span className="typing" aria-label="Typing"><i /><i /><i /></span></div></div>
-        </>}
-      </div>
-      {p.role !== 'viewer' && (
-        <div className="chat-f">
-          <div className="sugg">{sugg.map(s => <button key={s} className="chip btnish" title={s} onClick={() => send(s)}>{s}</button>)}</div>
-          <form className="composer" onSubmit={e => { e.preventDefault(); send(text); }}>
-            <label className="sr" htmlFor="chat-in">Message the coordinator</label>
-            <textarea id="chat-in" rows={2} placeholder="Ask for work. The coordinator opens threads." value={text} onChange={e => setText(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(text); } }} />
-            <div className="bar"><span className="dimmer" style={{ fontSize: 12 }}>Enter to send</span><span className="grow" /><button className="btn pri sm" type="submit" disabled={!text.trim() || !!sending}><Icon name="arrow-up" sm />Send</button></div>
-          </form>
-        </div>
-      )}
-    </aside>
-  );
-}
-
 // ---- threads tab
 
-function ThreadsTab({ p, crumbs, tabs }: { p: ProjectDetail; crumbs: React.ReactNode[]; tabs: React.ReactNode }) {
+function ThreadsTab({ p }: { p: ProjectDetail }) {
   const { ws } = useWs();
   const { data, error } = useApi<ThreadRowData[]>(`/api/projects/${p.id}/threads`);
   const [view, setView] = useView('noor-view-pthreads');
   return (
     <>
-      <Header crumbs={crumbs} mid={tabs} right={<Seg label="View" value={view} onChange={setView} options={[['list', 'List', 'list'], ['board', 'Board', 'square-kanban']]} />} />
-      <div className="subbar">{data && <Counts threads={data} />}<span className="grow" /></div>
+      <div className="subbar">{data && <Counts threads={data} />}<span className="grow" /><Seg label="View" value={view} onChange={setView} options={[['list', 'List', 'list'], ['board', 'Board', 'square-kanban']]} /></div>
       <div className="body">{error ? <ErrorBox error={error} /> : !data ? <Loading /> : view === 'board' ? <ThreadBoard threads={data} ws={ws.slug} /> : <ThreadList threads={data} ws={ws.slug} />}</div>
     </>
   );
@@ -425,7 +362,8 @@ function StoryboardTab({ p }: { p: ProjectDetail }) {
         ))}
       </div>
       {open && <ShotModal key={open.id} projectId={p.id} shot={open} canEdit={p.role !== 'viewer'} onClose={() => setOpen(null)} />}
-      {tool === 'film' && <FilmPlayer projectId={p.id} aspect={p.aspect_ratio} onClose={() => setTool(null)} />}
+      {tool === 'film' && <FilmPlayer projectId={p.id} aspect={p.aspect_ratio} onClose={() => setTool(null)}
+        chat={p.role === 'viewer' ? undefined : selection => <ProjectChat p={p} selection={selection} visible />} />}
       {tool === 'timing' && <TimingEditor projectId={p.id} onClose={() => setTool(null)} />}
       {tool === 'guide' && <MotionGuide projectId={p.id} onClose={() => setTool(null)} />}
       {play !== null && <ScenePlayer projectId={p.id} sceneNumber={play} aspect={p.aspect_ratio} canEdit={p.role !== 'viewer'} onClose={() => setPlay(null)} />}

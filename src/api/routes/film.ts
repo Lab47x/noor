@@ -1,5 +1,9 @@
 import { Hono } from 'hono';
+import { isDeepStrictEqual } from 'node:util';
+import { z } from 'zod';
 import { TimingInput, type TimingRevision, type TimingSheet } from '../../shared/film';
+import { pictureEdit } from '../../shared/pictureEdit';
+import { readCut } from '../reviewCut';
 import { fail, json, projectAccess, type AppEnv } from '../context';
 import { buildTimeline } from '../timeline';
 import { holdScript } from '../workingScript';
@@ -20,7 +24,7 @@ film.get('/projects/:id/timing', async c => {
     const tl = await buildTimeline(tx, p.id);
     if (!tl?.script_id) return fail(409, 'Create a script first.');
     const revisions = await tx<TimingRevision[]>`
-      SELECT id, parent_id, version, fps, shots FROM film_timing_revisions
+      SELECT id, parent_id, version, fps, shots, picture_only FROM film_timing_revisions
       WHERE script_id = ${tl.script_id} ORDER BY version DESC LIMIT 30`;
     // Offer only uniquely matched shots from the immediately preceding draft. Never apply
     // an old clock automatically or guess how much of a split or merged shot to keep.
@@ -65,13 +69,72 @@ film.post('/projects/:id/timing', async c => {
       if (b.shots.reduce((sum, shot) => sum + shot.frames, 0) > b.fps * 86400)
         return fail(422, 'This cut exceeds 24 hours.');
     }
+    let anchor: string | null = null;
+    if (b.restore_revision) {
+      const [original] = await tx<{ sound_revision_id: string | null }[]>`
+        SELECT sound_revision_id FROM film_timing_revisions
+        WHERE id = ${b.restore_revision} AND script_id = ${b.script_id} AND picture_only
+          AND fps = ${b.fps} AND shots = ${tx.json(b.shots)}`;
+      if (!original) return fail(422, 'Reopen the saved picture edit to restore it.');
+      anchor = original.sound_revision_id;
+    }
     const [revision] = await tx<{ id: string; version: number }[]>`
-      INSERT INTO film_timing_revisions (script_id, version, parent_id, fps, shots, created_by)
+      INSERT INTO film_timing_revisions (script_id, version, parent_id, fps, shots, created_by, picture_only, sound_revision_id)
       SELECT ${b.script_id}, coalesce(max(version), 0) + 1, ${b.expected_revision}, ${b.fps},
-             ${tx.json(b.shots)}, ${c.get('user').id}
+             ${tx.json(b.shots)}, ${c.get('user').id}, ${!!b.restore_revision}, ${anchor}
       FROM film_timing_revisions WHERE script_id = ${b.script_id} RETURNING id, version`;
     const saved = await buildTimeline(tx, p.id);
     return { ...revision, conflicts: saved?.conflicts ?? [] };
+  });
+  return c.json(result, 201);
+});
+
+const Edit = z.strictObject({
+  cut_key: z.string().regex(/^[a-f0-9]{64}$/),
+  frame: z.int().nonnegative(),
+  body: z.string().trim().min(1).max(2000),
+});
+
+// Recheck media and audio at the end of the transaction as well. A change to a
+// level or a keyframe doesn't acquire the script lock. Compare picture positions
+// in whole frames so a return to a sub-frame automatic cut still matches.
+function reviewed(tl: Timeline) {
+  const frame = (ms: number) => Math.round(ms * (tl.fps ?? 30) / 1000);
+  return { ...tl, timing_revision: undefined, scenes: tl.scenes.map(sc => ({
+    ...sc, shots: sc.shots.map(({ start_ms, duration_ms, ...sh }) => ({
+      ...sh, start: frame(sc.start_ms + start_ms), end: frame(sc.start_ms + start_ms + duration_ms),
+    })),
+  })) };
+}
+
+// Preview is local. Recompute the exact edit against the pinned cut on acceptance.
+film.post('/projects/:id/timing/picture', async c => {
+  const p = await projectAccess(c, c.req.param('id'), 'editor');
+  const b = await json(c, Edit);
+  const userId = c.get('user').id;
+  const result = await c.get('sql').begin(async tx => {
+    await holdScript(tx, p.id);
+    const cut = await readCut(tx, p.id);
+    if (!cut || cut.key !== b.cut_key) return fail(409, 'The film changed. Reopen Play film to review the current cut.', 'stale_cut');
+    const tl = cut.snapshot.timeline;
+    const proposed = pictureEdit(tl, b.frame, b.body);
+    if (!proposed?.edit) return fail(422, proposed?.error ?? 'Choose a picture timing change.');
+    const { fps, shots, summary } = proposed.edit;
+    const [revision] = await tx<{ id: string; version: number }[]>`
+      INSERT INTO film_timing_revisions (script_id, version, parent_id, fps, shots, created_by, picture_only, sound_revision_id)
+      SELECT ${tl.script_id!}, coalesce(r.version, 0) + 1, r.id, ${fps}, ${tx.json(shots)}, ${userId}, true,
+             CASE WHEN r.picture_only THEN r.sound_revision_id WHEN r.fps IS NOT NULL THEN r.id END
+      FROM scripts s LEFT JOIN film_timing_revisions r ON r.id = ${tl.timing_revision ?? null} AND r.script_id = s.id
+      WHERE s.id = ${tl.script_id!} RETURNING id, version`;
+    const saved = await readCut(tx, p.id);
+    if (!saved || saved.snapshot.aspect !== cut.snapshot.aspect || saved.snapshot.timeline.timing_revision !== revision.id ||
+        !isDeepStrictEqual(reviewed(saved.snapshot.timeline), reviewed(proposed.edit.preview)))
+      return fail(409, 'Reopen the film to review its new timing.', 'stale_cut');
+    const receipt = 'Timing v' + revision.version + ' saved. ' + summary + ' Cut at frame ' + proposed.edit.cut +
+      ' → ' + proposed.edit.next + ' at ' + fps + ' fps. Local edit · 0 credits.';
+    await tx`INSERT INTO coordinator_messages (project_id, author_kind, author_user_id, body) VALUES
+      (${p.id}, 'user', ${userId}, ${b.body}), (${p.id}, 'coordinator', NULL, ${receipt})`;
+    return { version: revision.version, timeline: { ...saved.snapshot.timeline, review_key: saved.key } };
   });
   return c.json(result, 201);
 });

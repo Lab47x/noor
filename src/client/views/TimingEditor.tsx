@@ -19,6 +19,7 @@ function CutEditor({ current, path, onClose }: { current: TimingSheet; path: str
   const previous = initial.previous;
   const [fps, setFps] = useState<FrameRate>(head?.fps ?? 24);
   const [shots, setShots] = useState(() => toFrames(initial.shots, fps));
+  const [source, setSource] = useState(head);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const toast = useToast();
@@ -26,12 +27,15 @@ function CutEditor({ current, path, onClose }: { current: TimingSheet; path: str
   const ranges = frameRanges(shots);
   const total = ranges.at(-1)?.end ?? 0;
   const invalid = shots.some(s => !Number.isInteger(s.frames) || s.frames < 1 || s.frames > MAX_SHOT_FRAMES);
+  const restoringPicture = source?.picture_only && fps === source.fps && shots.length === source.shots.length &&
+    shots.every((s, i) => source.shots[i].id === s.id && source.shots[i].frames === s.frames);
 
   const save = async (automatic: boolean) => {
     setBusy(true);
     try {
       const result = await post<{ version: number; conflicts: string[] }>(path, {
         script_id: initial.script_id, expected_revision: head?.id ?? null,
+        ...(!automatic && restoringPicture ? { restore_revision: source.id } : {}),
         fps: automatic ? null : fps, shots: automatic ? [] : shots,
       });
       invalidate();
@@ -65,10 +69,10 @@ function CutEditor({ current, path, onClose }: { current: TimingSheet; path: str
         {versions.length > 0 && <select className="inp" aria-label="Load timing version" value="" disabled={busy}
           onChange={e => {
             const rev = versions.find(r => r.id === e.target.value);
-            if (rev?.fps) { setFps(rev.fps); setShots(rev.shots); }
+            if (rev?.fps) { setSource(rev); setFps(rev.fps); setShots(rev.shots); }
           }}>
           <option value="" disabled>Load version…</option>
-          {versions.map(r => <option key={r.id} value={r.id}>v{r.version} · {r.fps} fps</option>)}
+          {versions.map(r => <option key={r.id} value={r.id}>v{r.version} · {r.fps} fps{r.picture_only && ' · Picture only'}</option>)}
         </select>}
         <select className="inp" aria-label="Frame rate" value={fps} disabled={invalid || busy}
           onChange={e => changeRate(Number(e.target.value) as FrameRate)}>
@@ -76,6 +80,9 @@ function CutEditor({ current, path, onClose }: { current: TimingSheet; path: str
         </select>
       </div>
       <p className="dim">Set shot lengths in frames. Saving fixes the picture cuts, even when a voice changes. Earlier versions stay available.</p>
+      {source?.picture_only && <p className={restoringPicture ? 'dim' : 'studio-warning'}>{restoringPicture
+        ? 'Picture edit v' + source.version + ' keeps the original sound timing.'
+        : 'Saving these lengths may move speech and sound cues. To change only the picture, direct a cut in Play film.'}</p>}
       {previous && <div className="studio-controls">
         <span className="dim">Script v{previous.script_version} · timing v{previous.version} · {previous.matched.length} matching {previous.matched.length === 1 ? 'shot' : 'shots'}</span>
         <span className="grow" />

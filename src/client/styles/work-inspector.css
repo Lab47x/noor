@@ -1,0 +1,25 @@
+.work-inspector { display: flex; flex-direction: column; gap: 10px; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.work-inspector h2 { font-size: 18px; font-weight: 500; margin: 0; }
+.work-inspector .wi-row,
+.work-inspector .wi-money { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.work-inspector .wi-money { gap: 6px 20px; color: var(--ink-2); }
+.work-inspector .wi-money b { color: var(--ink-1); font: 500 13px var(--font-mono); }
+.work-inspector .wi-sub { font-size: 12px; }
+.work-inspector .wi-tabs { border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+.work-inspector .wi-tabs [aria-pressed="true"] { color: var(--accent-ink); background: var(--accent-soft); border-color: var(--accent-line); }
+.work-inspector .wi-box { display: grid; gap: 5px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-surface); }
+.work-inspector summary { cursor: pointer; font-weight: 500; }
+.work-inspector summary:hover { color: var(--accent-ink); }
+.work-inspector details[open] > summary { margin-bottom: 5px; }
+.work-inspector .wi-copy { margin: 7px 0; color: var(--ink-2); }
+.work-inspector .wi-text { white-space: pre-wrap; padding: 10px; color: var(--ink-1); border-radius: 6px; background: var(--bg-inset); user-select: text; }
+.work-inspector .wi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; margin: 10px 0; }
+.work-inspector .wi-preview { min-width: 0; display: grid; align-content: start; gap: 4px; }
+.work-inspector .wi-preview.full { grid-column: 1 / -1; }
+.work-inspector .wi-image { display: block; background: var(--bg-inset); border: 0; padding: 0; border-radius: 6px; cursor: zoom-in; }
+.work-inspector .wi-preview.full .wi-image { cursor: zoom-out; }
+.work-inspector .wi-image img,
+.work-inspector video { display: block; width: 100%; max-height: 42vh; object-fit: contain; border-radius: 6px; }
+.work-inspector .wi-preview.full img { max-height: none; }
+.work-inspector audio { width: 100%; min-width: 0; }
+.work-inspector .mono { user-select: text; white-space: normal; }

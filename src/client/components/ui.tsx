@@ -307,14 +307,21 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 // ---- modal
 
 export function Modal({ title, onClose, children, footer, wide }: { title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
+  const dialog = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
+    const k = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || !dialog.current) return;
+      const visible = [...document.querySelectorAll('.modal[role="dialog"]')].filter(el => el.getClientRects().length);
+      if (visible.at(-1) !== dialog.current) return;
+      e.stopImmediatePropagation();
+      onClose();
+    };
     window.addEventListener('keydown', k, true);
     return () => window.removeEventListener('keydown', k, true);
   }, [onClose]);
   return (
     <div className="scrim" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined} style={wide ? { width: 'min(720px, 100%)' } : undefined}>
+      <div ref={dialog} className="modal" role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined} style={wide ? { width: 'min(720px, 100%)' } : undefined}>
         <div className="mh">{title}<span className="grow" /><button className="ib sm" {...tip('Close', ['Esc'])} onClick={onClose}><Icon name="x" sm /></button></div>
         <div className="mb">{children}</div>
         {footer && <div className="mf">{footer}</div>}

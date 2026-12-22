@@ -6,6 +6,16 @@ Everything a creator makes stays on their computer: the database lives in the ap
 
 ## What works now
 
+### Directing a film in one conversation
+
+Open **Noor** in the project header. The same conversation follows you through Script, Storyboard and Play film. Expand a work item to reply, start one pass, inspect results or answer a decision. **Run to review** shows a confirmation before invoking configured providers. Connected models can charge for project chat or a run. Pin directions to keep them in future writing and image prompts. Pinning, replying to an existing assignment and leaving a frame note are local operations.
+
+In **Storyboard → Play film**, pause on a shot with another shot after it in the same scene. Type “Hold this shot half a second longer. Keep the music and the full duration.” Compare **Original** and **Preview**. **Accept timing** saves a new picture version without changing audio or the duration. You can also specify frames, for example “Trim this shot by 6 frames”. Other frame notes create a scoped brief for a writer or continuity reviewer. Choose **Project** to return to general conversation.
+
+Editors can open **Inspect work** from the conversation or thread. It shows the current brief, previous runs, available prompts, ordered references, takes, camera guides, render plans, decisions and charges or estimates. Older jobs may lack recorded input details. A pass approval applies to that run. Script locking and provider spending have separate controls.
+
+### Studio capabilities
+
 - **First run.** A new install starts empty. The welcome screen asks for your name and your first workspace, and can add the sample projects to look around in. There is no account: the person at this computer owns everything. More workspaces come from the workspace menu, each with one empty rule preset.
 - **Video generation: coming soon.** The offline launch makes still images with narration and sound. Everything built for video stays in the code and shows as Coming soon: the Video generation page, the Animation and Hybrid project modes, motion and animation threads, the Animator agent. The API refuses to start any of it, and `VIDEO_ENABLED` in `src/shared/domain.ts` turns it all back on.
 - **Workspaces and projects.** Projects pick a rule preset and can override it. Each project has a coordinator chat, threads, a script, a storyboard, memory files and rules.

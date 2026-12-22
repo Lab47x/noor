@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { api, db, makeEnv, MemoryBucket, resetDb } from './helpers';
 import { MP3 } from './fakes';
+import { runRender } from '../src/api/render';
 
 const sql = db();
 const bucket = new MemoryBucket();
@@ -143,6 +144,57 @@ it('excludes takes that predate a direction edit in place and retains new takes'
   const [voice] = await sql`SELECT parent_asset_id FROM assets WHERE id = ${next.scenes[0].lines[0].voice.id}`;
   expect(voice.parent_asset_id).toBe(later);
   expect(next.boards[0].shots[0]).toMatchObject({ status: 'planned', candidates: [] });
+});
+
+it('reuses a selected AI recitation only while permitted and blocks queued footage with the old take', async () => {
+  const film = await movie('VOICE');
+  const path = '/api/projects/' + film.id;
+  const script = '## Reading\nRECITATION (1:1): A sample line.';
+  const first = await film.save(script);
+  const original = await film.speak(first.scenes[0].lines[0]);
+  const revised = await film.save(script);
+  const take = revised.scenes[0].lines[0].recording;
+  expect(take.license).toBe('generated');
+  const [copy] = await sql`SELECT reused_from_asset_id FROM assets WHERE id = ${take.id}`;
+  expect(copy.reused_from_asset_id).toBe(original);
+  expect(await sql`SELECT id FROM jobs WHERE project_id = ${film.id}`).toHaveLength(1);
+  const queued = await api(env, 'POST', path + '/renders', {});
+  expect(queued.status).toBe(201);
+  await api(env, 'PATCH', path, { rule_overrides: { recitation: 'recorded' } });
+  const protectedDraft = await film.save(script);
+  const current = protectedDraft.scenes[0].lines[0];
+  expect(current.recording).toBeNull();
+  expect(protectedDraft.continuity.reused_assets).toBe(0);
+  const recording = new FormData();
+  recording.set('file', new File([MP3], 'take.mp3', { type: 'audio/mpeg' }));
+  expect((await api(env, 'POST', '/api/lines/' + current.id + '/recording', recording)).status).toBe(201);
+  expect((await film.read('/readiness')).ready).toBe(true);
+  // The database sees a valid new recording, but the pinned plan still contains the old voice.
+  await runRender(env, queued.data.id);
+  expect((await film.read('/renders')).renders[0]).toMatchObject({
+    status: 'blocked', error: expect.stringMatching(/Sound rules changed/),
+  });
+});
+
+it('checks sound rules again before storing an encode and cleans up temporary output', async () => {
+  const film = await movie('VERIFY');
+  const path = '/api/projects/' + film.id;
+  await film.save('## Port\nAn evening at sea.');
+  const queued = await api(env, 'POST', path + '/renders', {});
+  expect(queued.status).toBe(201);
+  let cleaned = false;
+  await runRender({ ...env, RENDERER: {
+    async status() { return { ok: true, ffmpeg: null, version: null, encoder: null, message: null }; },
+    async render() {
+      await api(env, 'PATCH', path, { rule_overrides: { recitation_quiet: true, music: 'none' } });
+      return { mp4: 'unused', wav: 'unused', srt: null, encoder: 'mock', loudness_lufs: null, cleanup: async () => { cleaned = true; } };
+    },
+  } }, queued.data.id);
+  expect(cleaned).toBe(true);
+  expect((await film.read('/renders')).renders[0]).toMatchObject({
+    status: 'blocked', error: expect.stringMatching(/Sound rules changed/),
+  });
+  expect(await film.read('/assets')).toEqual([]);
 });
 
 it('keeps cue timing and mix when an ambience change replaces only the bed', async () => {

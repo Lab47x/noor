@@ -6,6 +6,7 @@ export const MAX_SHOT_FRAMES = 216000;
 export const TimingInput = z.strictObject({
   script_id: z.uuid(),
   expected_revision: z.uuid().nullable(),
+  restore_revision: z.uuid().optional(),
   fps: z.literal(FRAME_RATES).nullable(),
   shots: z.array(z.strictObject({ id: z.uuid(), frames: z.int().min(1).max(MAX_SHOT_FRAMES) })).max(10000),
 }).refine(v => v.fps === null ? !v.shots.length : !!v.shots.length, 'Automatic timing has no frame overrides');
@@ -13,6 +14,7 @@ export const TimingInput = z.strictObject({
 export type TimedShot = z.infer<typeof TimingInput>['shots'][number];
 export interface TimingRevision {
   id: string; version: number; parent_id: string | null; fps: FrameRate | null; shots: TimedShot[];
+  picture_only?: boolean;
 }
 export interface TimingSheet {
   script_id: string; revisions: TimingRevision[];

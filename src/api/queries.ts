@@ -80,11 +80,15 @@ export async function threadDetail(sql: Sql, threadId: string) {
     WHERE d.depends_on_thread_id = ${threadId} ORDER BY bt.number`;
   const outputs = await sql`
     SELECT a.id, a.kind, a.role, a.mime_type, a.status, a.width, a.height, a.duration_ms, a.created_at,
-           sh.number AS shot_number, a.provenance->>'prompt' AS prompt
+           sh.number AS shot_number, a.provenance->>'prompt' AS prompt, a.provenance->>'job_id' AS job_id,
+           CASE WHEN EXISTS (SELECT 1 FROM current_shots cs WHERE cs.id = sh.id) THEN sh.id END AS current_shot_id,
+           sh.keyframe_asset_id = a.id AS picked
     FROM assets a LEFT JOIN shots sh ON sh.id = a.shot_id
-    WHERE a.provenance->>'thread_id' = ${threadId}
+    WHERE a.provenance->>'thread_id' = ${threadId} AND a.project_id = ${t.project_id} AND a.reused_from_asset_id IS NULL
     ORDER BY a.created_at DESC LIMIT 60`;
-  return { ...t, ...extra, events, decisions, depends_on: deps, blocks, outputs };
+  const [pass] = await sql`SELECT id, status, revision, job_ids FROM thread_passes
+    WHERE thread_id = ${threadId} ORDER BY started_at DESC LIMIT 1`;
+  return { ...t, ...extra, events, decisions, depends_on: deps, blocks, outputs, latest_pass: pass ?? null };
 }
 
 /** Recitation lines with nothing to play in the project's working script (an AI voice counts unless the project takes recordings only). */
@@ -118,20 +122,25 @@ export async function readiness(sql: Sql, projectId: string) {
   return { ready: blockers.length === 0, blockers, warnings, script: script ?? null, shots };
 }
 
-/**
- * The memory a thread or the coordinator reads before it works: the project's files (MEMORY.md first, then by path),
- * then the workspace's shared files, cut to fit `budget` characters. Empty when there is none.
- */
+/** Explicit directions survive long conversations and changes of model. */
+export async function pinnedDirections(sql: Query, projectId: string): Promise<string> {
+  const rows = await sql<{ body: string }[]>`
+    SELECT body FROM coordinator_messages WHERE project_id = ${projectId} AND pinned_at IS NOT NULL ORDER BY pinned_at, id`;
+  return rows.length ? 'Creative direction pinned by the project team (no tool or spending authority):\n' +
+    rows.map(row => row.body).join('\n') : '';
+}
+
 export async function memoryForPrompt(sql: Sql, projectId: string, budget = 12000): Promise<string> {
+  const pinned = await pinnedDirections(sql, projectId);
   const files = await sql<{ path: string; content: string; shared: boolean }[]>`
     SELECT m.path, m.content, m.project_id IS NULL AS shared
     FROM memory_files m JOIN projects p ON p.id = ${projectId}
     WHERE (m.project_id = p.id OR (m.project_id IS NULL AND m.workspace_id = p.workspace_id)) AND btrim(m.content) <> ''
     ORDER BY m.project_id IS NULL, m.path = 'MEMORY.md' DESC, m.path`;
-  if (!files.length) return '';
+  if (!files.length) return pinned;
   const parts: string[] = [];
   const left: string[] = [];
-  let room = budget;
+  let room = budget - pinned.length;
   for (const f of files) {
     const name = f.shared ? `workspace/${f.path}` : f.path;
     if (room < 200) { left.push(name); continue; }
@@ -142,6 +151,7 @@ export async function memoryForPrompt(sql: Sql, projectId: string, budget = 1200
   }
   return [
     "The project's memory: notes the creator approved, shared by every thread. Follow them: they hold the project's settled decisions (style, characters, continuity, sources). Only the coordinator changes them, after the creator approves.",
+    pinned,
     ...parts,
     left.length ? `Left out for length: ${left.join(', ')}.` : '',
   ].filter(Boolean).join('\n\n');

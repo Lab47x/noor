@@ -3,10 +3,10 @@ import { z } from 'zod';
 import { PROJECT_STATUSES, THREAD_TYPES, UUID_RE } from '../../shared/domain';
 import { RuleOverridesSchema, RuleSetSchema, effectiveRules } from '../../shared/rules';
 import { playingAsset, selectAsset } from '../assets';
-import { fail, json, projectAccess, type AppEnv } from '../context';
+import { fail, json, projectAccess, type AppEnv, type Tx } from '../context';
 import { reply } from '../coordinator';
 import { listThreads, readiness } from '../queries';
-import { createThread } from '../threadLifecycle';
+import { createThread, followUp } from '../threadLifecycle';
 import { buildTimeline } from '../timeline';
 
 export const projects = new Hono<AppEnv>();
@@ -206,10 +206,10 @@ projects.get('/projects/:id/messages', async c => {
   const p = await projectAccess(c, c.req.param('id'));
   const sql = c.get('sql');
   return c.json(await sql`
-    SELECT m.id::text AS id, m.author_kind, m.body, m.refs, m.memory_path, m.created_at,
+    SELECT m.id::text AS id, m.author_kind, m.body, m.refs, m.memory_path, m.created_at, m.pinned_at,
            u.display_name AS user_name, u.initials AS user_initials, u.color AS user_color,
            coalesce((SELECT json_agg(json_build_object('ref', r.ref, 'id', t.id, 'title', t.title, 'status', t.status,
-                                                       'agent_abbrev', a.abbrev, 'agent_color', a.color, 'agent_name', a.name))
+                                                       'type', t.type, 'agent_abbrev', a.abbrev, 'agent_color', a.color, 'agent_name', a.name))
                      FROM jsonb_array_elements_text(m.refs) AS r(ref)
                      JOIN threads t ON t.project_id = m.project_id AND (${p.key}::text || '-' || t.number) = r.ref
                      LEFT JOIN agent_definitions a ON a.id = t.agent_id), '[]') AS threads
@@ -217,10 +217,60 @@ projects.get('/projects/:id/messages', async c => {
     WHERE m.project_id = ${p.id} ORDER BY m.created_at, m.id`);
 });
 
+// Call with the project locked so two concurrent pins cannot both consume the last space.
+async function checkPinRoom(tx: Tx, projectId: string, body: string) {
+  const [total] = await tx`SELECT coalesce(sum(length(body)), 0)::int AS n FROM coordinator_messages
+    WHERE project_id = ${projectId} AND pinned_at IS NOT NULL`;
+  if (total.n + [...body].length > 4000) fail(422, 'Pinned direction is limited to 4,000 characters. Shorten the note or unpin another first.');
+}
+
+projects.put('/projects/:id/messages/:message/pin', async c => {
+  const p = await projectAccess(c, c.req.param('id'), 'editor');
+  const id = c.req.param('message');
+  if (!/^\d{1,18}$/.test(id)) fail(404, 'Message not found.');
+  const { pinned } = await json(c, z.strictObject({ pinned: z.boolean() }));
+  await c.get('sql').begin(async tx => {
+    await tx`SELECT id FROM projects WHERE id = ${p.id} FOR UPDATE`;
+    const [m] = await tx`SELECT body, pinned_at FROM coordinator_messages
+      WHERE project_id = ${p.id} AND id = ${id} AND author_kind = 'user'`;
+    if (!m) fail(404, 'Creator message not found.');
+    if (!!m.pinned_at === pinned) return;
+    if (pinned) await checkPinRoom(tx, p.id, m.body);
+    await tx`UPDATE coordinator_messages SET pinned_at = CASE WHEN ${pinned} THEN now() ELSE NULL END,
+      pinned_by = ${pinned ? c.get('user').id : null} WHERE id = ${id} AND project_id = ${p.id}`;
+  });
+  return c.json({ pinned });
+});
+
 projects.post('/projects/:id/messages', async c => {
   const p = await projectAccess(c, c.req.param('id'), 'editor');
-  const { body } = await json(c, z.object({ body: z.string().trim().min(1).max(8000) }));
+  const { body, thread_id, pin } = await json(c, z.strictObject({
+    body: z.string().trim().min(1).max(8000), thread_id: z.uuid().optional(), pin: z.literal(true).optional(),
+  }));
   const sql = c.get('sql'), user = c.get('user');
+  if (pin && thread_id) fail(422, 'Choose a project direction or a reply.');
+  if (thread_id || pin) {
+    const reply = await sql.begin(async tx => {
+      let ref: string | undefined;
+      if (thread_id) {
+        const [t] = await tx`SELECT number FROM threads WHERE id = ${thread_id} AND project_id = ${p.id} FOR UPDATE`;
+        if (!t) fail(404, 'Work not found in this project.');
+        ref = p.key + '-' + t.number;
+        await followUp(tx, thread_id, { body, userId: user.id, via: 'project_chat' });
+      } else {
+        await tx`SELECT id FROM projects WHERE id = ${p.id} FOR UPDATE`;
+        await checkPinRoom(tx, p.id, body);
+      }
+      const receipt = ref ? 'Added your change to ' + ref + '. It will apply on the next run.'
+        : 'Pinned for future project conversations, writing and image prompts. Existing work is unchanged.';
+      await tx`INSERT INTO coordinator_messages (project_id, author_kind, author_user_id, body, pinned_at, pinned_by)
+        VALUES (${p.id}, 'user', ${user.id}, ${body}, CASE WHEN ${!!pin} THEN now() ELSE NULL END, ${pin ? user.id : null})`;
+      await tx`INSERT INTO coordinator_messages (project_id, author_kind, body, refs)
+        VALUES (${p.id}, 'coordinator', ${receipt}, ${tx.json(ref ? [ref] : [])})`;
+      return receipt;
+    });
+    return c.json({ reply, mode: 'offline', created: [] }, 201);
+  }
   await sql`INSERT INTO coordinator_messages (project_id, author_kind, author_user_id, body) VALUES (${p.id}, 'user', ${user.id}, ${body})`;
   const r = await reply(sql, c.env, p.id, user.id, body);
   await sql`INSERT INTO coordinator_messages (project_id, author_kind, body, refs) VALUES (${p.id}, 'coordinator', ${r.body}, ${sql.json(r.refs)})`;

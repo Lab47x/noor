@@ -47,19 +47,21 @@ const promptOf = (req: unknown): string => {
 };
 
 /** Reference images for an image job: the stored bytes of the named image assets in the same workspace. */
-async function loadRefs(sql: Sql, env: Env, workspaceId: string, ids: unknown): Promise<RunContext['refs']> {
+async function loadRefs(sql: Sql, env: Env, workspaceId: string, ids: unknown) {
   const list = Array.isArray(ids) ? ids.filter((x): x is string => typeof x === 'string' && UUID_RE.test(x)).slice(0, 14) : [];
-  if (!list.length) return [];
-  const rows = await sql<{ r2_key: string | null; mime_type: string | null }[]>`
-    SELECT r2_key, mime_type FROM assets WHERE id = ANY (${list}::uuid[]) AND workspace_id = ${workspaceId} AND kind = 'image'`;
-  const refs: NonNullable<RunContext['refs']> = [];
+  const loaded = new Map<string, NonNullable<RunContext['refs']>[number]>();
+  if (!list.length) return { refs: [], loadedIds: [] };
+  const rows = await sql<{ id: string; r2_key: string | null; mime_type: string | null }[]>`
+    SELECT id, r2_key, mime_type FROM assets WHERE id = ANY (${list}::uuid[]) AND workspace_id = ${workspaceId} AND kind = 'image'`;
   for (const r of rows) {
     // Providers take PNG, JPEG and WebP; placeholder SVGs are skipped.
     if (!r.r2_key || !/^image\/(png|jpeg|webp)$/.test(r.mime_type ?? '')) continue;
     const obj = await env.MEDIA.get(r.r2_key);
-    if (obj) refs.push({ mime: r.mime_type!, data: new Uint8Array(await new Response(obj.body).arrayBuffer()) });
+    if (obj) loaded.set(r.id, { mime: r.mime_type!, data: new Uint8Array(await new Response(obj.body).arrayBuffer()) });
   }
-  return refs;
+  // ANY does not preserve order. Slot order matters for prompts like "use image 2 for the coat".
+  const loadedIds = list.map(id => id.toLowerCase()).filter(id => loaded.has(id));
+  return { refs: loadedIds.map(id => loaded.get(id)!), loadedIds };
 }
 
 export async function runJob<C extends Capability>(sql: Sql, env: Env, input: JobInput<C>): Promise<JobOutcome> {
@@ -131,7 +133,12 @@ export async function runJob<C extends Capability>(sql: Sql, env: Env, input: Jo
   const [job] = await insertJob('running', null);
   let result;
   try {
-    const refs = input.capability === 'image' ? await loadRefs(sql, env, input.workspaceId, (input.request as { refs?: unknown }).refs) : [];
+    const { refs, loadedIds } = input.capability === 'image'
+      ? await loadRefs(sql, env, input.workspaceId, (input.request as { refs?: unknown }).refs)
+      : { refs: [], loadedIds: [] };
+    if (input.capability === 'image') {
+      await sql`UPDATE jobs SET loaded_reference_ids = ${loadedIds}::uuid[] WHERE id = ${job.id}`;
+    }
     result = await provider.run(input.request as never, { refs });
   } catch (e) {
     result = { status: 'failed' as const, error: (e as Error).message };

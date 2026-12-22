@@ -1,5 +1,16 @@
 .scrim:has(.film-player) { padding-block: 3vh; }
 .modal:has(.film-player) { max-height: 94vh; }
+.modal:has(.film-discussion) { width: min(1140px, 100%) !important; }
+.modal .mb:has(.film-discussion) { padding: 0; }
+.film-review:has(.film-discussion) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(350px, 36%); }
+.film-review:has(.film-discussion) .film-player { min-width: 0; padding: 16px; }
+.film-discussion { position: sticky; top: 0; height: min(730px, calc(94vh - 56px)); min-width: 0; }
+.film-compare { display: grid; gap: 8px; background: var(--bg-overlay); padding: 12px; border-radius: var(--radius-sm); font-size: 13px; }
+.film-compare .film-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+@media (max-width: 850px) {
+  .film-review:has(.film-discussion) { grid-template-columns: minmax(0, 1fr); }
+  .film-discussion { position: static; height: 480px; border-top: 1px solid var(--line-faint); }
+}
 .film-player .sp-stage { margin: 0 auto; }
 .film-player .sp-sub { white-space: pre-line; }
 .film-player .film-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; font-variant-numeric: tabular-nums; }

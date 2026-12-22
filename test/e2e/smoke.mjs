@@ -1,5 +1,6 @@
 // Browser smoke test against a running dev server started fresh with `npm run dev:reset`.
 // Usage: node test/e2e/smoke.mjs [baseUrl]. Screenshots go to test-output/ (gitignored).
+import { sayToProject, reviewFromChat, timeInChat } from './conversation.mjs';
 import fs from 'node:fs';
 import { chromium } from 'playwright';
 
@@ -48,13 +49,7 @@ await step('project overview with the coordinator chat', async () => {
   await shot('02-project');
 });
 
-const say = async text => {
-  const before = await page.locator('.chat .msg').count();
-  await page.fill('#chat-in', text);
-  await page.keyboard.press('Enter');
-  await page.waitForFunction(n => document.querySelectorAll('.chat .msg').length >= n + 2 && !document.querySelector('.chat .typing'), before, { timeout: 15000 });
-  return page.locator('.chat .msg').last();
-};
+const say = text => sayToProject(page, text);
 
 await step('the coordinator points to recording where the project takes recordings only', async () => {
   const last = await say('Generate the recitation for 18:25 with a nice voice');
@@ -72,6 +67,8 @@ await step('the coordinator opens a new thread for new work', async () => {
   const last = await say('Draft narration for scene 2');
   await last.locator('.tref', { hasText: /narration for scene 2/i }).waitFor();
 });
+
+await step('reply to a brief, run it and inspect it from the project conversation', () => reviewFromChat(page, shot));
 
 await step('run a thread with placeholder images and see two candidates', async () => {
   await page.goto(BASE + '/w/al-noor-studio/t/CAVE-15');
@@ -94,6 +91,8 @@ await step('pick a keyframe on the storyboard', async () => {
   await s.locator('.nr-pill', { hasText: 'Approved' }).waitFor();
   await shot('05-storyboard');
 });
+
+await step('direct a picture-only edit in the film conversation and compare the exact cut', () => timeInChat(page, shot));
 
 await step('record one recitation line with the microphone', async () => {
   await page.goto(BASE + '/w/al-noor-studio/p/CAVE/script');

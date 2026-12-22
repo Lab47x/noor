@@ -8,6 +8,7 @@ import { connectors } from './routes/connectors';
 import { film } from './routes/film';
 import { filmNotes } from './routes/filmNotes';
 import { guides } from './routes/guides';
+import { inspection } from './routes/inspection';
 import { spend } from './routes/spend';
 import { media } from './routes/media';
 import { mediaProviders } from './routes/mediaProviders';
@@ -41,6 +42,7 @@ app.route('/', connectors);
 app.route('/', film);
 app.route('/', filmNotes);
 app.route('/', guides);
+app.route('/', inspection);
 app.route('/', spend);
 
 app.notFound(c => c.json({ error: 'Not found' }, 404));
