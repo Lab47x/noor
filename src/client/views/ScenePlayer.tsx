@@ -139,7 +139,7 @@ class Mixer {
 
 // ---- picture
 
-function kenBurns(move: string, p: number): string {
+export function kenBurns(move: string, p: number): string {
   const t = Math.min(1, Math.max(0, p));
   switch (move) {
     case 'pull': return `scale(${(1.1 - 0.1 * t).toFixed(4)})`;

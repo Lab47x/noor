@@ -10,6 +10,7 @@ import { fail, json, projectAccess, type AppEnv, type Ctx } from '../context';
 import { outcomeStatus } from '../jobs';
 import { makeCueEffect, makeSceneBed } from '../runner';
 import { buildTimeline } from '../timeline';
+import { readCut } from '../reviewCut';
 import { AUDIO_TYPES, MAX_RECORDING_BYTES } from './media';
 import { editable } from './script';
 
@@ -20,9 +21,13 @@ sound.get('/projects/:id/timeline', async c => {
   const p = await projectAccess(c, c.req.param('id'));
   const sql = c.get('sql');
   const language = c.req.query('language') || undefined;
+  const scene = Number(c.req.query('scene') || 0);
+  if (!scene) {
+    const cut = await sql.begin('isolation level repeatable read, read only', tx => readCut(tx, p.id, language));
+    if (cut) return c.json({ ...cut.snapshot.timeline, review_key: cut.key });
+  }
   const tl = await buildTimeline(sql, p.id, { language });
   if (!tl) fail(404, 'Project not found');
-  const scene = Number(c.req.query('scene') || 0);
   if (scene) {
     const one = tl!.scenes.filter(s => s.number === scene);
     if (!one.length) fail(404, `There is no scene ${scene} in the working script`);

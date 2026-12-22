@@ -13,6 +13,7 @@ import { RendersPanel } from './Renders';
 import { Spend } from './Spend';
 import { TimingEditor } from './TimingEditor';
 import { MotionGuide } from './MotionGuide';
+import { FilmPlayer } from './FilmPlayer';
 import { ScenePlayer } from './ScenePlayer';
 import { LineModal, SceneAmbience, ScriptImportForm, ScriptTextModal, ShotEditor, type EditableLine } from './ScriptEditor';
 
@@ -240,6 +241,7 @@ function ThreadsTab({ p, crumbs, tabs }: { p: ProjectDetail; crumbs: React.React
 // ---- script
 
 interface ScriptLine {
+  continuity_state?: 'matched' | 'ambiguous' | null;
   id: string; ord: number; kind: string; speaker: string | null; text: string; direction: string; source_ref: string | null;
   recording: { id: string; license: string; credit: string | null; duration_ms: number | null; source: string | null; created_at: string } | null;
   voice: { id: string; duration_ms: number | null; stub: boolean | null } | null;
@@ -300,6 +302,7 @@ function ScriptTab({ p }: { p: ProjectDetail }) {
                 <SceneAmbience sceneId={sc.id} ambience={sc.ambience} canEdit={canEdit} />
                 {sc.lines.map(l => (
                   <div className={`ln-wrap${wordsEditable ? ' editable' : ''}`} key={l.id}>
+                    {l.continuity_state === 'ambiguous' && <span className="chip">Multiple matches · check performance</span>}
                     <Line l={l} canEdit={canEdit} onRec={mode => setRec({ line: l, scene: sc.number, mode })} />
                     {wordsEditable && <span className="ln-acts">
                       <button className="ib sm" aria-label={`Edit line ${l.ord}`} title="Edit line" onClick={() => setLineEdit({ line: l, sceneId: sc.id, mode: 'edit' })}><Icon name="square-pen" sm /></button>
@@ -354,6 +357,7 @@ function Line({ l, canEdit, onRec }: { l: ScriptLine; canEdit: boolean; onRec: (
 // ---- storyboard
 
 interface Shot {
+  continuity_state?: 'matched' | 'ambiguous' | null;
   id: string; number: string; description: string; prompt: string; camera: { move?: string; size?: string }; duration_ms: number | null; status: string;
   keyframe_asset_id: string | null; characters: { name: string; depiction: Depiction }[]; candidates: { id: string; status: string }[]; playing: string | null; needs_recording: boolean;
 }
@@ -362,8 +366,8 @@ const SHOT_STATE: Record<string, [string, string]> = { planned: ['queued', 'Plan
 const CAM: Record<string, string> = { push: 'Push in', pull: 'Pull out', 'pan-l': 'Pan left', 'pan-r': 'Pan right', static: 'Hold', tilt: 'Tilt' };
 
 function StoryboardTab({ p }: { p: ProjectDetail }) {
-  const [tool, setTool] = useState<'timing' | 'guide' | null>(null);
-  const { data, error } = useApi<{ scene_number: number; scene_title: string; scene_slug: string; shots: Shot[] }[]>(`/api/projects/${p.id}/storyboard`);
+  const [tool, setTool] = useState<'timing' | 'guide' | 'film' | null>(null);
+  const { data, error } = useApi<{ scene_number: number; scene_title: string; scene_slug: string; scene_duration_ms: number; shots: Shot[] }[]>(`/api/projects/${p.id}/storyboard`);
   const [openId, setOpen] = useState<string | null>(null);
   const [play, setPlay] = useState<number | null>(null);
   if (error) return <ErrorBox error={error} />;
@@ -371,11 +375,11 @@ function StoryboardTab({ p }: { p: ProjectDetail }) {
   const shots = data.flatMap(s => s.shots);
   const open = shots.find(s => s.id === openId) ?? null;
   if (!shots.length) return <div className="body"><Empty>No storyboard yet. Break the script into scenes on the Script tab and Noor plans the shots.</Empty></div>;
-  const total = shots.reduce((n, s) => n + (s.duration_ms || 0), 0);
+  const total = data.reduce((n, s) => n + s.scene_duration_ms, 0);
   const n = (st: string) => shots.filter(s => s.status === st).length;
   return (
     <>
-      <div className="subbar">
+      <div className="subbar storyboard-tools">
         <span className="chip">{shots.length} shots</span><span className="chip"><Icon name="clock" sm />{duration(total / 1000)}</span>
         <span className="chip"><StateIcon state="done" />{n('approved') + n('done')} approved</span>
         {n('keyframe') > 0 && <span className="chip"><StateIcon state="review" />{n('keyframe')} to pick</span>}
@@ -385,6 +389,7 @@ function StoryboardTab({ p }: { p: ProjectDetail }) {
           <button className="btn sm" onClick={() => setTool('timing')}><Icon name="clock" sm />Cut timing</button>
           <button className="btn sm" onClick={() => setTool('guide')}><Icon name="film" sm />Motion guide</button>
         </>}
+        <button className="btn sm pri" onClick={() => setTool('film')}><Icon name="play" sm />Play film</button>
       </div>
       <div className="body">
         {data.map(sc => (
@@ -403,6 +408,7 @@ function StoryboardTab({ p }: { p: ProjectDetail }) {
                       <div className="l1"><span className="mono">{sh.number}</span><span>{CAM[sh.camera?.move || ''] || sh.camera?.move || ''}</span><span className="grow" /><span className={`nr-pill nr-pill--${st}`}>{label}</span></div>
                       <div className="nar" style={{ fontSize: 14, lineHeight: 1.45, color: 'var(--ink-1)' }}>{sh.description}</div>
                       <div className="cues">
+                        {sh.continuity_state === 'ambiguous' && <span className="cue">Multiple matches · review shot</span>}
                         {sh.needs_recording && <span className="cue rec miss"><Icon name="mic" sm />Recording needed</span>}
                         {sh.characters.map(c => <span className="cue" key={c.name} title={DEPICTION_LABEL[c.depiction]}>{c.name}{c.depiction !== 'full' ? ` · ${DEPICTION_LABEL[c.depiction].toLowerCase()}` : ''}</span>)}
                         {sh.candidates.length > 1 && <span className="cue"><Icon name="image" sm />{sh.candidates.length} candidates</span>}
@@ -415,7 +421,8 @@ function StoryboardTab({ p }: { p: ProjectDetail }) {
           </section>
         ))}
       </div>
-      {open && <ShotModal key={open.id} shot={open} canEdit={p.role !== 'viewer'} onClose={() => setOpen(null)} />}
+      {open && <ShotModal key={open.id} projectId={p.id} shot={open} canEdit={p.role !== 'viewer'} onClose={() => setOpen(null)} />}
+      {tool === 'film' && <FilmPlayer projectId={p.id} aspect={p.aspect_ratio} onClose={() => setTool(null)} />}
       {tool === 'timing' && <TimingEditor projectId={p.id} onClose={() => setTool(null)} />}
       {tool === 'guide' && <MotionGuide projectId={p.id} onClose={() => setTool(null)} />}
       {play !== null && <ScenePlayer projectId={p.id} sceneNumber={play} aspect={p.aspect_ratio} canEdit={p.role !== 'viewer'} onClose={() => setPlay(null)} />}
@@ -423,16 +430,21 @@ function StoryboardTab({ p }: { p: ProjectDetail }) {
   );
 }
 
-function ShotModal({ shot, canEdit, onClose }: { shot: Shot; canEdit: boolean; onClose: () => void }) {
+function ShotModal({ projectId, shot, canEdit, onClose }: { projectId: string; shot: Shot; canEdit: boolean; onClose: () => void }) {
   const toast = useToast();
+  const [rehearse, setRehearse] = useState(false);
   const [picked, setPicked] = useState(shot.keyframe_asset_id);
   const pick = async (id: string) => {
     setPicked(id);
     try { await post(`/api/shots/${shot.id}/keyframe`, { asset_id: id }); toast({ title: `Keyframe picked for ${shot.number}` }); invalidate(); }
     catch (e) { toast({ title: 'Could not pick', body: (e as ApiError).message, kind: 'error' }); setPicked(shot.keyframe_asset_id); }
   };
+  if (rehearse && canEdit) return <MotionGuide projectId={projectId} shotId={shot.id} onClose={() => setRehearse(false)} />;
   return (
     <Modal title={`Shot ${shot.number}`} onClose={onClose} wide>
+      {canEdit && <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => setRehearse(true)}>
+        <Icon name="film" sm />Rehearse shot
+      </button>}
       <p style={{ marginTop: 0 }}>{shot.description}</p>
       <ShotEditor shotId={shot.id} prompt={shot.prompt || shot.description} canEdit={canEdit} drawn={shot.candidates.length > 0} />
       <h2 className="t2" style={{ fontSize: 13 }}>Candidates</h2>

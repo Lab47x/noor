@@ -16,6 +16,7 @@ export interface TimingRevision {
 }
 export interface TimingSheet {
   script_id: string; revisions: TimingRevision[];
+  previous?: { script_version: number; version: number; fps: FrameRate; matched: TimedShot[] };
   shots: { id: string; number: string; description: string; duration_ms: number }[];
   conflicts: string[];
 }

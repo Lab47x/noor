@@ -277,6 +277,26 @@ if (process.env.NOOR_TEST_GUIDE) await step('direct and play a local motion guid
   await page.keyboard.press('Escape');
 });
 
+if (process.env.NOOR_TEST_GUIDE) await step('save a per-shot rehearsal, approve it, then reopen its stored clip', async () => {
+  const open = async () => {
+    await page.getByRole('button', { name: 'Shot 2.1', exact: true }).click();
+    await page.getByRole('button', { name: 'Rehearse shot' }).click();
+    return page.getByRole('dialog', { name: 'Shot rehearsal' });
+  };
+  const m = await open();
+  await m.getByRole('button', { name: 'Save rehearsal' }).click();
+  await m.getByRole('button', { name: 'Approve guide' }).click();
+  await m.getByText('Approved v1', { exact: true }).waitFor();
+  await shot('13-shot-rehearsal');
+  await page.reload();
+  await open();
+  await m.getByRole('button', { name: 'Play saved guide' }).click();
+  await page.waitForFunction(() => document.querySelector('.shot-guide video')?.currentTime > 0, null, { timeout: 8000 });
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog', { name: 'Shot 2.1', exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+});
+
 await step('play a scene: make its ambience and a cue sound, play it, and save levels', async () => {
   await page.locator('.sb-scene', { hasText: 'Morning rush' }).getByRole('button', { name: 'Play scene' }).click();
   const m = page.locator('.modal', { hasText: 'Scene 1. Morning rush' });
@@ -298,6 +318,36 @@ await step('play a scene: make its ambience and a cue sound, play it, and save l
   await m.locator('#lv-ambience').fill('-14');
   await m.getByRole('button', { name: 'Save levels' }).click();
   await toast(/Levels saved/);
+  await page.keyboard.press('Escape');
+});
+
+await step('play both scenes, loop across the cut and assign a frame note', async () => {
+  await page.getByRole('button', { name: 'Play film' }).click();
+  const m = page.getByRole('dialog', { name: 'Play film' });
+  const button = name => m.getByRole('button', { name, exact: true });
+  await m.getByLabel('Jump to scene').selectOption('1');
+  const boundary = Number(await m.getByTestId('film-frame').textContent());
+  if (!(boundary > 0)) throw new Error('scene two did not start on the timeline');
+  await button('Previous frame').click();
+  await button('Loop in').click();
+  await button('Next frame').click();
+  await button('Next frame').click();
+  await button('Loop out').click();
+  await button('Loop').click();
+  await button('Play').click();
+  await button('Pause').click({ timeout: 10000 });
+  await button('Clear').click();
+  await m.getByLabel('Film position').fill('21');
+  await button('Add frame note').click();
+  await m.getByRole('textbox', { name: 'Frame note' }).fill('Hold the doorway for one more beat.');
+  await button('Save note').click();
+  await button('Assign…').click();
+  await button('Continuity reviewer').click();
+  await m.locator('.film-note a').waitFor({ timeout: 5000 });
+  await m.getByLabel('Jump to scene').selectOption('1');
+  await m.locator('.film-note button').first().click();
+  if (await m.getByTestId('film-frame').textContent() !== '21') throw new Error('note lost its original frame');
+  await shot('14-film-review');
   await page.keyboard.press('Escape');
 });
 

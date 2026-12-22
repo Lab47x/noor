@@ -241,7 +241,7 @@ workspaces.get('/workspaces/:ws/assets', async c => {
            l.source_ref AS line_ref
     FROM assets a LEFT JOIN projects p ON p.id = a.project_id LEFT JOIN shots sh ON sh.id = a.shot_id
     LEFT JOIN lines l ON l.id = a.line_id
-    WHERE a.workspace_id = ${ws.id} ${kinds ? sql`AND a.kind = ANY (${kinds})` : sql``}
+    WHERE a.workspace_id = ${ws.id} AND a.reused_from_asset_id IS NULL ${kinds ? sql`AND a.kind = ANY (${kinds})` : sql``}
     ORDER BY a.created_at DESC LIMIT 200`);
 });
 

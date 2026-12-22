@@ -7,6 +7,7 @@
 // script back in that layout, so a creator can edit the text and import it as the next version.
 import { z } from 'zod';
 import type { Env, Sql } from './context';
+import { carryForward, type ContinuitySummary } from './continuity';
 import { runJob } from './jobs';
 import { connectedLlm } from './providers/registry';
 import { TIMING, estimateLineMs } from '../shared/timeline';
@@ -390,7 +391,7 @@ export function withShots(d: DraftScript, characters: string[]): DraftScript {
 
 // ---- saving a draft as the next script version
 
-export interface SavedScript { scriptId: string; version: number; scenes: number; lines: number; shots: number }
+export interface SavedScript { scriptId: string; version: number; scenes: number; lines: number; shots: number; continuity: ContinuitySummary | null }
 
 export async function saveDraft(sql: Sql, o: { projectId: string; workspaceId: string; language: string; draft: DraftScript; sourceRef?: string }): Promise<SavedScript> {
   const chars = await sql<{ id: string; name: string }[]>`SELECT id, name FROM characters WHERE workspace_id = ${o.workspaceId}`;
@@ -402,6 +403,7 @@ export async function saveDraft(sql: Sql, o: { projectId: string; workspaceId: s
   return sql.begin(async tx => {
     // One import at a time per project: the next version number is read under the lock.
     await tx`SELECT pg_advisory_xact_lock(hashtext(${`script:${o.projectId}`}))`;
+    const [prior] = await tx<{ id: string; language: string }[]>`SELECT id, language FROM current_scripts WHERE project_id = ${o.projectId}`;
     const [{ next }] = await tx<{ next: number }[]>`SELECT coalesce(max(version), 0) + 1 AS next FROM scripts WHERE project_id = ${o.projectId}`;
     await tx`UPDATE scripts SET status = 'superseded' WHERE project_id = ${o.projectId} AND status <> 'superseded'`;
     const [script] = await tx<{ id: string }[]>`
@@ -440,7 +442,10 @@ export async function saveDraft(sql: Sql, o: { projectId: string; workspaceId: s
         nShots++;
       }
     }
-    return { scriptId: script.id, version: next, scenes: o.draft.scenes.length, lines: nLines, shots: nShots };
+    const continuity = prior?.language === o.language
+      ? await carryForward(tx, prior.id, script.id, o.projectId, o.workspaceId, o.language)
+      : null;
+    return { scriptId: script.id, version: next, scenes: o.draft.scenes.length, lines: nLines, shots: nShots, continuity };
   }) as Promise<SavedScript>;
 }
 

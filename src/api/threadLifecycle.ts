@@ -7,7 +7,8 @@ import {
   AGENT_FOR_TYPE, THREAD_TYPE_LABEL, VIDEO_COMING_SOON, parseThreadRef, threadTypeComingSoon,
   type ThreadStatus, type ThreadType,
 } from '../shared/domain';
-import type { Query, Sql } from './context';
+import type { Query, Sql, Tx } from './context';
+import { reviewBlocker } from './reviewCut';
 import type { JobOutcome } from './jobs';
 import { loadRules } from './queries';
 import { holdScript, lockScript } from './workingScript';
@@ -53,7 +54,7 @@ export interface NewThread {
 }
 
 /** Why the project rules would not let a thread of this type start, or null. */
-async function startRefusal(sql: Sql, projectId: string, type: ThreadType): Promise<Refused | null> {
+async function startRefusal(sql: Query, projectId: string, type: ThreadType): Promise<Refused | null> {
   if (threadTypeComingSoon(type)) {
     return refuse(422, 'coming_soon', `${THREAD_TYPE_LABEL[type]} threads need video generation. ${VIDEO_COMING_SOON} The edit gives each still a slow camera move.`);
   }
@@ -72,7 +73,7 @@ async function startRefusal(sql: Sql, projectId: string, type: ThreadType): Prom
 }
 
 /** Starts a thread with its agent's model and budget, if the project rules allow one of this type. */
-export async function createThread(sql: Sql, t: NewThread): Promise<{ ok: true; id: string; number: number; ref: string } | Refused> {
+export async function createThread(sql: Query, t: NewThread): Promise<{ ok: true; id: string; number: number; ref: string } | Refused> {
   const refused = await startRefusal(sql, t.projectId, t.type);
   if (refused) return refused;
   const [p] = await sql<{ key: string }[]>`SELECT key FROM projects WHERE id = ${t.projectId}`;
@@ -89,7 +90,7 @@ export async function createThread(sql: Sql, t: NewThread): Promise<{ ok: true; 
   const by = t.startedBy;
   const started = by.kind === 'user' ? `${by.user.display_name} started this thread.` : 'Coordinator started this thread from your message in the project chat.';
   const userId = by.kind === 'user' ? by.user.id : by.userId;
-  const row = await sql.begin(async tx => {
+  const insert = async (tx: Tx) => {
     const [row] = await tx<{ id: string; number: number }[]>`
       INSERT INTO threads (project_id, type, title, brief, status, agent_id, model, budget_usd, started_by_kind, started_by_user_id)
       VALUES (${t.projectId}, ${t.type}, ${t.title}, ${t.brief ?? ''}, 'queued', ${agent?.id ?? null}, ${agent?.model ?? null},
@@ -98,7 +99,8 @@ export async function createThread(sql: Sql, t: NewThread): Promise<{ ok: true; 
     for (const d of depIds) await tx`INSERT INTO thread_dependencies (thread_id, depends_on_thread_id) VALUES (${row.id}, ${d})`;
     await postEvent(tx, row.id, 'system', started, {}, { kind: 'system' });
     return row;
-  });
+  };
+  const row = 'begin' in sql ? await sql.begin(insert) : await insert(sql);
   return { ok: true, id: row.id, number: row.number, ref: `${p.key}-${row.number}` };
 }
 
@@ -210,11 +212,25 @@ export type Work = (t: RunningThread) => Promise<PassOutcome>;
 
 const ASK_FOR = 'Ask for ';
 
+// A desktop backend owns its database. "Working" is also a resumable status (including the
+// sample threads), so guard the actual pass, including the time spent waiting on a provider.
+const inFlight = new Set<string>();
+
 /**
  * Runs one pass of a thread's work: refuses a resolved thread or one whose inputs are not resolved, keeps a video
  * thread waiting while video is coming soon, then marks it working, does the work and writes where it landed.
  */
 export async function runThread(sql: Sql, threadId: string, work: Work): Promise<{ ok: true; status: string; outcomes: JobOutcome[] } | Refused> {
+  if (inFlight.has(threadId)) return refuse(409, 'run_conflict', 'A pass is already running in this thread.');
+  inFlight.add(threadId);
+  try {
+    return await runPass(sql, threadId, work);
+  } finally {
+    inFlight.delete(threadId);
+  }
+}
+
+async function runPass(sql: Sql, threadId: string, work: Work): Promise<{ ok: true; status: string; outcomes: JobOutcome[] } | Refused> {
   const [t] = await sql<(RunningThread & { blocked: boolean })[]>`
     SELECT t.id, t.type, t.project_id, p.workspace_id, t.status, t.title, t.brief,
            EXISTS (SELECT 1 FROM thread_dependencies d JOIN threads dt ON dt.id = d.depends_on_thread_id
@@ -228,7 +244,20 @@ export async function runThread(sql: Sql, threadId: string, work: Work): Promise
     await setState(sql, t.id, { status: 'idle', checklist: [{ text: 'Wait for video generation', state: 'todo' }], progress: 0, reason: VIDEO_COMING_SOON });
     return { ok: true, status: 'idle', outcomes: [] };
   }
-  await sql`UPDATE threads SET status = 'working', progress = 10, wait_reason = '' WHERE id = ${t.id}`;
+  const claim = await sql.begin(async tx => {
+    const [current] = await tx`SELECT status FROM threads WHERE id = ${t.id} FOR UPDATE`;
+    if (!current || current.status !== t.status)
+      return refuse(409, 'run_conflict', 'This thread has already started or changed. Reload it before running.');
+    if (t.type === 'edit') {
+      const [render] = await tx`SELECT id FROM renders WHERE thread_id = ${t.id} AND status IN ('queued', 'rendering') LIMIT 1`;
+      if (render) return refuse(409, 'run_conflict', 'A render is already queued or running in this thread.');
+    }
+    const reason = await reviewBlocker(tx, t.id, t.project_id);
+    if (reason) return refuse(409, 'stale_frame_note', reason);
+    await tx`UPDATE threads SET status = 'working', progress = 10, wait_reason = '' WHERE id = ${t.id}`;
+    return null;
+  });
+  if (claim) return claim;
   let out: PassOutcome;
   try {
     out = await work(t);

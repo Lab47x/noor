@@ -143,6 +143,8 @@ export interface TimelineScene {
   missing: { voice: number; recitation: number; bed: boolean; effects: number; images: number };
 }
 export interface Timeline {
+  /** Identifies the actual picture and sound reviewed by the creator, including automatic timing. */
+  review_key?: string;
   script_id?: string;
   timing_revision?: string;
   fps?: import('./film').FrameRate;

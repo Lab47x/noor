@@ -5,8 +5,10 @@ import { stream } from 'hono/streaming';
 import { z } from 'zod';
 import { GuideSceneSchema } from '../../shared/guide';
 import { fail, json, projectAccess, type AppEnv } from '../context';
+import { shotGuides } from './shotGuides';
 
 export const guides = new Hono<AppEnv>();
+guides.route('/', shotGuides);
 const path = '/projects/:id/guide';
 const limit = bodyLimit({ maxSize: 2 * 1024 * 1024 });
 

@@ -115,16 +115,19 @@ projects.get('/projects/:id/script', async c => {
   const [{ versions }] = await sql<{ versions: number }[]>`SELECT count(*)::int AS versions FROM scripts WHERE project_id = ${p.id}`;
   const scenes = await sql`
     SELECT sc.id, sc.number, sc.title, sc.slug, sc.summary, sc.time_of_day, sc.target_duration_s, sc.ambience,
+      coalesce(scene_link.logical_id, sc.id) AS logical_id, scene_link.state AS continuity_state,
       coalesce((SELECT json_agg(json_build_object(
         'id', l.id, 'ord', l.ord, 'kind', l.kind, 'speaker', l.speaker_label, 'text', l.text, 'direction', l.direction,
+        'logical_id', coalesce(line_link.logical_id, l.id), 'continuity_state', line_link.state,
         'source_ref', l.source_ref,
         'recording', (SELECT json_build_object('id', a.id, 'license', a.license, 'credit', a.license_credit,
                                                'duration_ms', a.duration_ms, 'source', a.provenance->>'source', 'created_at', a.created_at)
                       FROM (${playingAsset(sql, { owner: 'line_id', id: sql`l.id`, kind: 'audio_recitation' })}) a),
         'voice', (SELECT json_build_object('id', a.id, 'duration_ms', a.duration_ms, 'stub', (a.provenance->>'stub')::boolean)
                   FROM (${playingAsset(sql, { owner: 'line_id', id: sql`l.id`, kind: 'audio_voice', language: script.language })}) a)
-      ) ORDER BY l.ord) FROM lines l WHERE l.scene_id = sc.id), '[]') AS lines
-    FROM scenes sc WHERE sc.script_id = ${script.id} ORDER BY sc.number`;
+      ) ORDER BY l.ord) FROM lines l LEFT JOIN script_continuity line_link ON line_link.line_id = l.id WHERE l.scene_id = sc.id), '[]') AS lines
+    FROM scenes sc LEFT JOIN script_continuity scene_link ON scene_link.scene_id = sc.id
+    WHERE sc.script_id = ${script.id} ORDER BY sc.number`;
   // How long each scene plays comes from the timeline, the same clock as Play scene and the render.
   const tl = await buildTimeline(sql, p.id, { language: script.language });
   const playMs = new Map(tl?.scenes.map(sc => [sc.id, sc.duration_ms]));
@@ -134,10 +137,11 @@ projects.get('/projects/:id/script', async c => {
 projects.get('/projects/:id/storyboard', async c => {
   const p = await projectAccess(c, c.req.param('id'));
   const sql = c.get('sql');
-  const board = await sql<{ shots: { id: string; duration_ms: number | null }[] }[]>`
-    SELECT sc.number AS scene_number, sc.title AS scene_title, sc.slug AS scene_slug,
+  const board = await sql<{ scene_id: string; shots: { id: string; duration_ms: number | null }[] }[]>`
+    SELECT sc.id AS scene_id, sc.number AS scene_number, sc.title AS scene_title, sc.slug AS scene_slug,
       coalesce((SELECT json_agg(json_build_object(
         'id', sh.id, 'number', sh.number, 'description', sh.description, 'prompt', sh.prompt, 'camera', sh.camera,
+        'logical_id', coalesce(shot_link.logical_id, sh.id), 'continuity_state', shot_link.state,
         'duration_ms', sh.duration_ms, 'status', sh.status, 'keyframe_asset_id', sh.keyframe_asset_id,
         'characters', (SELECT coalesce(json_agg(json_build_object('name', ch.name, 'depiction', ch.depiction)), '[]')
                        FROM characters ch WHERE ch.id = ANY (sh.character_ids)),
@@ -145,14 +149,16 @@ projects.get('/projects/:id/storyboard', async c => {
                        FROM assets a WHERE a.shot_id = sh.id AND a.kind = 'image' AND a.status <> 'rejected'),
         'playing', (SELECT a.id FROM (${playingAsset(sql, { owner: 'shot_id', id: sql`sh.id`, kind: 'image' })}) a),
         'needs_recording', EXISTS (SELECT 1 FROM missing_recitations(${p.id}) m WHERE m.line_id = ANY (sh.line_ids))
-      ) ORDER BY string_to_array(sh.number, '.')::int[]) FROM shots sh WHERE sh.scene_id = sc.id), '[]') AS shots
+      ) ORDER BY string_to_array(sh.number, '.')::int[]) FROM shots sh
+        LEFT JOIN script_continuity shot_link ON shot_link.shot_id = sh.id WHERE sh.scene_id = sc.id), '[]') AS shots
     FROM current_scripts cs JOIN scenes sc ON sc.script_id = cs.id
     WHERE cs.project_id = ${p.id} ORDER BY sc.number`;
   // Shot lengths from the timeline, so they follow the voiced lines like Play scene does.
   const tl = await buildTimeline(sql, p.id);
   const playMs = new Map(tl?.scenes.flatMap(sc => sc.shots.map(sh => [sh.id, sh.duration_ms] as const)));
   for (const sc of board) for (const sh of sc.shots) sh.duration_ms = playMs.get(sh.id) ?? sh.duration_ms;
-  return c.json(board);
+  const sceneMs = new Map(tl?.scenes.map(sc => [sc.id, sc.duration_ms]));
+  return c.json(board.map(sc => ({ ...sc, scene_duration_ms: sceneMs.get(sc.scene_id) ?? null })));
 });
 
 projects.post('/shots/:id/keyframe', async c => {
@@ -233,5 +239,5 @@ projects.get('/projects/:id/assets', async c => {
     SELECT a.id, a.kind, a.role, a.mime_type, a.status, a.duration_ms, a.license, a.license_credit, a.created_at,
            a.provenance->>'prompt' AS prompt, sh.number AS shot_number, l.source_ref AS line_ref
     FROM assets a LEFT JOIN shots sh ON sh.id = a.shot_id LEFT JOIN lines l ON l.id = a.line_id
-    WHERE a.project_id = ${p.id} ORDER BY a.created_at DESC LIMIT 200`);
+    WHERE a.project_id = ${p.id} AND a.reused_from_asset_id IS NULL ORDER BY a.created_at DESC LIMIT 200`);
 });

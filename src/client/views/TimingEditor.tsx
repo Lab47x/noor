@@ -16,6 +16,7 @@ function CutEditor({ current, path, onClose }: { current: TimingSheet; path: str
   // Keep the base version throughout editing, even when the background poll sees another save.
   const [initial] = useState(current);
   const head = initial.revisions[0];
+  const previous = initial.previous;
   const [fps, setFps] = useState<FrameRate>(head?.fps ?? 24);
   const [shots, setShots] = useState(() => toFrames(initial.shots, fps));
   const [busy, setBusy] = useState(false);
@@ -40,9 +41,10 @@ function CutEditor({ current, path, onClose }: { current: TimingSheet; path: str
     } catch (e) { setError((e as Error).message); setBusy(false); }
   };
 
-  function changeRate(next: FrameRate) {
+  function changeRate(next: FrameRate, reuse = false) {
     const rescaled = shots.map((s, i) => ({ ...initial.shots[i], duration_ms: s.frames * 1000 / fps }));
-    setShots(toFrames(rescaled, next));
+    const matched = new Map(reuse ? previous?.matched.map(s => [s.id, s.frames]) : []);
+    setShots(toFrames(rescaled, next).map(s => ({ ...s, frames: matched.get(s.id) ?? s.frames })));
     setFps(next);
   }
   const versions = initial.revisions.filter(r => r.fps && r.shots.length === shots.length &&
@@ -74,6 +76,13 @@ function CutEditor({ current, path, onClose }: { current: TimingSheet; path: str
         </select>
       </div>
       <p className="dim">Set shot lengths in frames. Saving fixes the picture cuts, even when a voice changes. Earlier versions stay available.</p>
+      {previous && <div className="studio-controls">
+        <span className="dim">Script v{previous.script_version} · timing v{previous.version} · {previous.matched.length} matching {previous.matched.length === 1 ? 'shot' : 'shots'}</span>
+        <span className="grow" />
+        <button className="btn sm" disabled={invalid || busy || stale} onClick={() => changeRate(previous.fps, true)}>
+          Load matched lengths at {previous.fps} fps
+        </button>
+      </div>}
       {initial.conflicts.map(msg => <p className="studio-warning" key={msg}>{msg}</p>)}
       <div className="cut-strip" aria-hidden="true">{shots.map(s => <span key={s.id} style={{ flexGrow: s.frames }} />)}</div>
       <div className="studio-controls"><strong className="t-mono">{total} frames · {(total / fps).toFixed(3)} s</strong>

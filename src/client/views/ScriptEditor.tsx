@@ -5,7 +5,10 @@ import { Icon, Modal, useToast } from '../components/ui';
 import { ApiError, del, get, invalidate, patch, post, useApi } from '../lib/api';
 import { keyName } from '../lib/platform';
 
-interface ImportResult { version: number; scenes: number; lines: number; shots: number; via: 'model' | 'layout'; model: string | null; note: string | null; recitations: number }
+interface ImportResult {
+  version: number; scenes: number; lines: number; shots: number; via: 'model' | 'layout'; model: string | null; note: string | null; recitations: number;
+  continuity: { reused_assets: number; ambiguous: number } | null;
+}
 interface ProviderLine { capability: string; provider: string; model: string; stub: boolean }
 
 export const LINE_KIND_LABEL: Record<string, string> = {
@@ -47,8 +50,13 @@ export function ScriptImportForm({ projectId, initial = '', locked, version, onD
     try {
       const r = await post<ImportResult>(`/api/projects/${projectId}/script/import`, { text, replace_locked: locked ? true : undefined });
       invalidate();
+      const { reused_assets: reused, ambiguous } = r.continuity ?? {};
       toast({ title: `Script version ${r.version}: ${r.scenes} scene${r.scenes === 1 ? '' : 's'}, ${r.lines} lines, ${r.shots} shots`,
-        body: r.note ?? (r.via === 'model' ? `Broken down by ${r.model}.` : 'Broken down by its layout.') });
+        body: [
+          r.note ?? (r.via === 'model' ? `Broken down by ${r.model}.` : 'Broken down by its layout.'),
+          reused ? `Reused ${reused} media file${reused === 1 ? '' : 's'}.` : '',
+          ambiguous ? `Review ${ambiguous} repeated item${ambiguous === 1 ? '' : 's'}. Noor left their media in the previous version.` : '',
+        ].filter(Boolean).join(' ') });
       onDone?.(r);
     } catch (e) { setErr((e as ApiError).message); } finally { setBusy(false); }
   };

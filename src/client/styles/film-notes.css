@@ -1,0 +1,5 @@
+.film-notes, .film-note { border-top: 1px solid var(--line); padding-top: 10px; }
+.film-note, .film-notes form, .film-notes details { margin-top: 10px; }
+.film-notes textarea.inp { min-height: 62px; resize: vertical; margin-bottom: 8px; }
+.film-note p { margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.film-notes summary { font-size: 12px; color: var(--ink-2); cursor: pointer; }

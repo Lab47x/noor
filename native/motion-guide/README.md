@@ -22,4 +22,8 @@ Run `npm test -- test/guide.test.ts` after building. Native tests skip if no exe
 
 The backend can serve an individual PNG without FFmpeg or pipe a complete shot to FFmpeg for a silent MP4. Requests are bounded to four simultaneous jobs, eight seconds per preview and three minutes per encode. A 24 MiB session cache holds at most 240 entries and skips MP4s larger than 8 MiB. Rendering keys include the helper version, numeric scene, frame range, frame rate, preset and encoder where applicable. Rewording a marker preserves a cached result.
 
-The guide service does not select a master, create a generation job, persist approvals or retain a project library across restarts. Callers own the returned export until they call its cleanup function. Cross-session storage, guide revision history, approval records and recovery after a hard crash need the rehearsal data model.
+The staircase study is a standalone exercise. For a project, open a shot and choose **Rehearse shot**. The [shot rehearsal routes](../../src/api/routes/shotGuides.ts) use the shot's frame count, rate and aspect ratio with a studio stand-in. The editor saves a local silent MP4, its checksum, the exact scene and the source settings. A rehearsal can have 1 to 1,800 frames and a file up to 64 MiB. Reopening a saved version verifies its bytes and plays the original clip.
+
+Only the current version with matching source and file can be approved. New timing or a different picture requires a fresh review. A uniquely matched shot can reuse a verified rehearsal after script reimport. The old approval stays with the old version. A guide approval never selects production footage or authorises spending.
+
+The native service returns a temporary export. The route owns cleanup. Recovery of unfinished renders and orphaned files after a hard crash remains open.

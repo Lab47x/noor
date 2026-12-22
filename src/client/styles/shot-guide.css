@@ -1,0 +1,20 @@
+.shot-guide .guide-screen {
+  width: auto;
+  height: auto;
+  max-height: 36vh;
+  max-width: 100%;
+  margin-inline: auto;
+  background: var(--bg-inset);
+}
+.shot-guide .guide-screen img, .shot-guide .guide-screen video {
+  object-fit: contain;
+  max-height: 36vh;
+}
+.shot-guide .guide-screen p { margin: 14px; }
+.shot-guide-compare { display: grid; align-items: center; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.shot-guide-compare .guide-screen { width: 100%; }
+.shot-guide .dim.grow { flex-basis: 55%; overflow-wrap: anywhere; }
+.shot-guide .guide-fields { margin-top: 14px; }
+.shot-guide .studio-controls label { display: inline-flex; align-items: center; gap: 8px; }
+.shot-guide .dim { font-size: 13px; line-height: 1.45; }
+.shot-guide .guide-fields output { white-space: nowrap; }

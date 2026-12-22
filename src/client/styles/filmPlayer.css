@@ -1,0 +1,14 @@
+.scrim:has(.film-player) { padding-block: 3vh; }
+.modal:has(.film-player) { max-height: 94vh; }
+.film-player .sp-stage { margin: 0 auto; }
+.film-player .sp-sub { white-space: pre-line; }
+.film-player .film-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; font-variant-numeric: tabular-nums; }
+.film-row select.inp { flex: 1; min-width: 130px; width: auto; }
+.film-row .btn[aria-pressed="true"] { border-color: var(--accent-line); background: var(--accent-soft); color: var(--ink-1); }
+.film-ruler { position: relative; padding-top: 13px; }
+.film-ruler input { width: 100%; margin: 0; cursor: pointer; }
+.film-sections { display: flex; gap: 1px; border-radius: 2px; overflow: hidden; }
+.film-sections, .film-selection { position: absolute; inset: 0 0 auto; height: 8px; pointer-events: none; }
+.film-sections span { background: var(--line); }
+.film-sections .active { background: var(--accent); }
+.film-selection { border-inline: 2px solid var(--accent); }
