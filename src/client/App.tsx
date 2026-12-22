@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { BudgetBar, budgetLevel } from './components/budget';
 import { ErrorBox, Icon, Loading, Modal, ProjectMark, ToastProvider, Tooltips, tip } from './components/ui';
 import { get, useApi } from './lib/api';
 import { usd } from './lib/format';
@@ -21,7 +22,8 @@ import { COMING_SOON, VIDEO_ENABLED } from '../shared/domain';
 
 export interface Workspace {
   id: string; slug: string; name: string; initials: string; color: string; role: string;
-  monthly_budget_usd: number; spent_this_month_usd: number;
+  /** The most Noor may spend on the person's own keys each month; null for no limit. */
+  monthly_budget_usd: number | null; spent_this_month_usd: number;
   projects: { id: string; key: string; name: string; color: string; mode: string; live: boolean }[];
   counts: { working: number; needs_you: number };
   members: { id: string; display_name: string; initials: string; color: string; role: string }[];
@@ -122,7 +124,7 @@ function Sidebar({ route, openCmdk, newThread, keys }: { route: Route; openCmdk:
     return <Link key={name} className={`nav${cur ? ' cur' : ''}${soon ? ' is-soon' : ''}`} to={`/w/${ws.slug}/${name}`} aria-current={cur ? 'page' : undefined}><span className="ico"><Icon name={icon} sm /></span><span>{label}</span>{extra}</Link>;
   };
   const curProject = route.name === 'project' ? route.key : route.name === 'thread' ? route.ref.split('-')[0] : null;
-  const pct = ws.monthly_budget_usd ? Math.min(100, Math.round(ws.spent_this_month_usd / ws.monthly_budget_usd * 100)) : 0;
+  const spent = ws.spent_this_month_usd, limit = ws.monthly_budget_usd;
   return (
     <aside className="sb" aria-label="Sidebar" onClick={e => { if ((e.target as HTMLElement).closest('a')) document.querySelector('.app')?.classList.remove('sbopen'); }}>
       <div className="sb-top">
@@ -173,8 +175,10 @@ function Sidebar({ route, openCmdk, newThread, keys }: { route: Route; openCmdk:
         );
       })}
       <div className="sb-foot">
-        {ws.monthly_budget_usd > 0 && (
-          <div className="credits" title="Spend this month across the workspace"><span>{usd(ws.spent_this_month_usd)} of {usd(ws.monthly_budget_usd)}</span><span className="bar"><i style={{ width: `${pct}%` }} /></span></div>
+        {(limit || spent > 0) && (
+          <Link className={`credits ${budgetLevel(spent, limit)}`} title="Spent on your own keys this month. Work your plans cover is not in it." to={href.page(ws.slug, 'settings/budget')}>
+            <span>{limit ? `${usd(spent)} of ${usd(limit)}` : `${usd(spent)} this month`}</span><BudgetBar spent={spent} limit={limit} label="Monthly budget" />
+          </Link>
         )}
         <div style={{ display: 'flex', gap: 2 }}>
           <Link className={`ib${route.name === 'settings' ? ' cur' : ''}`} aria-current={route.name === 'settings' ? 'page' : undefined} {...tip('Settings and accounts', ['Mod', ','])} to={href.page(ws.slug, 'settings')}><Icon name="settings" sm /></Link>
@@ -269,6 +273,7 @@ function CommandMenu({ onClose, newThread, project }: { onClose: () => void; new
       { group: 'Go to', label: 'Agents', icon: 'bot', run: go(href.page(ws.slug, 'agents')), hint: 'G A' },
       { group: 'Go to', label: 'Settings: accounts and models', icon: 'settings', run: go(href.page(ws.slug, 'settings')), hint: `${keyName('Mod')} ,` },
       { group: 'Go to', label: 'Settings: media providers (images, narration, sound)', icon: 'settings', run: go(href.page(ws.slug, 'settings/media')) },
+      { group: 'Go to', label: 'Settings: budget and spending', icon: 'circle-dollar', run: go(href.page(ws.slug, 'settings/budget')) },
       ...ws.projects.map(p => ({ group: 'Projects', label: p.name, icon: p.mode === 'animation' ? 'film' : 'image', run: go(href.project(ws.slug, p.key)), hint: p.key })),
       ...me.workspaces.filter(w => w.slug !== ws.slug).map(w => ({ group: 'Workspaces', label: `Switch to ${w.name}`, icon: 'layout-dashboard', run: go(href.inbox(w.slug)), hint: w.slug })),
     ];

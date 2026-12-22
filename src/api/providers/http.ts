@@ -1,11 +1,13 @@
 // Calls to media providers: one place for timeouts and for turning their errors into sentences a creator can act on.
 import { Buffer } from 'node:buffer';
 import { PROVIDER_LABEL, type MediaProviderId } from '../../shared/media';
+import { mayHaveCharged } from './types';
 
 export interface Endpoint { base: string; fetch: typeof fetch }
 
 export class ProviderError extends Error {
-  constructor(message: string, public status = 0) { super(message); }
+  /** `charged`: the provider may have charged for the call although it failed (it got the request and never answered). */
+  constructor(message: string, public status = 0, public charged = false) { super(message); }
 }
 
 const b64 = (data: Uint8Array) => Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString('base64');
@@ -29,7 +31,7 @@ export async function call(who: MediaProviderId, ep: Endpoint, path: string, ini
     res = await ep.fetch(ep.base + path, { ...init, signal: AbortSignal.timeout(init.timeoutMs ?? 180_000) });
   } catch (e) {
     const err = e as Error;
-    throw new ProviderError(err.name === 'TimeoutError' ? `${name} took too long to answer. Try again.` : `Could not reach ${name}. Check the internet connection. (${err.message})`);
+    throw new ProviderError(err.name === 'TimeoutError' ? `${name} took too long to answer. Try again.` : `Could not reach ${name}. Check the internet connection. (${err.message})`, 0, mayHaveCharged(e));
   }
   if (res.ok) return res;
   const text = await res.text().catch(() => '');

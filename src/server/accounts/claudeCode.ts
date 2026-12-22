@@ -7,7 +7,9 @@ import { promises as fs, constants as fsc } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { query } from '@anthropic-ai/claude-agent-sdk';
-import type { LlmRequest, Provider, ProviderResult } from '../../api/providers/types';
+import { mayHaveCharged, type LlmRequest, type Provider, type ProviderResult } from '../../api/providers/types';
+import type { Billing } from '../../shared/budget';
+import { mostItCosts } from './prices';
 
 const isWin = process.platform === 'win32';
 
@@ -20,7 +22,24 @@ export interface ClaudeCodeStatus {
   email: string | null;
   subscriptionType: string | null;
   orgName: string | null;
+  /** Where Claude Code takes an API key from, when it uses one. */
+  apiKeySource?: string | null;
+  /** The person has a sign-in of their own, so an API key in the environment is left out and never billed. */
+  ignoresEnvKey?: boolean;
   error: string | null;
+}
+
+/** Whether an apiKeySource names an API key (billed by use) rather than a plan sign-in. */
+const isKey = (source: string | null | undefined) => !!source && source !== 'none' && source !== 'oauth';
+
+/**
+ * How requests through this sign-in are paid for: a Claude plan covers them, or they are billed by use (an API key,
+ * the Claude Console, Amazon Bedrock, Google Vertex AI).
+ */
+export function claudeBilling(s: ClaudeCodeStatus): Exclude<Billing, 'free'> {
+  if (s.apiProvider && s.apiProvider !== 'firstParty') return 'paid';
+  if (isKey(s.apiKeySource)) return 'paid';
+  return /api|console|third/i.test(s.authMethod ?? '') ? 'paid' : 'plan';
 }
 
 // A Claude Code session that started Noor (for example during development) exports these. A claude we
@@ -31,10 +50,20 @@ const HOST_SESSION_VARS = [
   'CLAUDE_EFFORT', 'CLAUDE_PID', 'CLAUDE_AGENT_SDK_VERSION', 'CLAUDE_CODE_ENTRYPOINT',
 ];
 
-/** The environment for a claude process: the person's own, minus Noor's launch secret and host-session variables. */
-export function claudeEnv(base: NodeJS.ProcessEnv = process.env): Record<string, string> {
+/**
+ * Claude Code uses a key it finds here before the plan the person signed in with, and bills it, without asking when a
+ * program runs it. A key like this is often there for other tools.
+ */
+const KEY_VARS = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN'];
+
+/**
+ * The environment for a claude process: the person's own, minus Noor's launch secret and host-session variables, and
+ * minus API keys unless `keys` says the person signs in with one.
+ */
+export function claudeEnv(base: NodeJS.ProcessEnv = process.env, o: { keys?: boolean } = {}): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(base)) {
+    if (!o.keys && KEY_VARS.includes(k)) continue;
     if (v === undefined || k.startsWith('NOOR_') || k === 'AUTH_MODE' || k === 'DEV_USER_EMAIL' || k === 'ELECTRON_RUN_AS_NODE') continue;
     if (HOST_SESSION_VARS.includes(k)) continue;
     env[k] = v;
@@ -117,10 +146,10 @@ export async function findClaude(override?: string | null): Promise<string | nul
 }
 
 /** Runs claude with arguments. A cli.js (npm install) runs with node. */
-function run(program: string, args: string[], timeoutMs = 20_000): Promise<{ code: number; stdout: string; stderr: string }> {
+function run(program: string, args: string[], timeoutMs = 20_000, env = claudeEnv()): Promise<{ code: number; stdout: string; stderr: string }> {
   const [cmd, argv] = program.endsWith('.js') ? ['node', [program, ...args]] : [program, args];
   return new Promise(resolve => {
-    execFile(cmd, argv, { timeout: timeoutMs, env: claudeEnv(), windowsHide: true, maxBuffer: 1 << 20 }, (err, stdout, stderr) => {
+    execFile(cmd, argv, { timeout: timeoutMs, env, windowsHide: true, maxBuffer: 1 << 20 }, (err, stdout, stderr) => {
       const code = err ? (typeof (err as { code?: unknown }).code === 'number' ? (err as { code: number }).code : -1) : 0;
       resolve({ code, stdout: String(stdout), stderr: String(stderr) });
     });
@@ -137,9 +166,16 @@ export async function claudeCodeStatus(override?: string | null): Promise<Claude
   const version = /(\d+\.\d+\.\d+)/.exec(v.stdout)?.[1] ?? null;
   if (!version) return { ...empty, path: program, error: 'This program did not answer like Claude Code.' };
   // Exits with 1 when signed out, and still prints the JSON.
-  const s = await run(program, ['auth', 'status', '--json'], 20_000);
-  let j: Record<string, unknown>;
-  try { j = JSON.parse(s.stdout); } catch {
+  const ask = async (keys: boolean): Promise<Record<string, unknown> | null> => {
+    const s = await run(program, ['auth', 'status', '--json'], 20_000, claudeEnv(process.env, { keys }));
+    try { return JSON.parse(s.stdout); } catch { return null; }
+  };
+  // The person's own sign-in comes first. A key in the environment counts only when there is no other sign-in.
+  const hasKey = KEY_VARS.some(k => process.env[k]);
+  let j = await ask(false);
+  const own = j?.loggedIn === true;
+  if (hasKey && !own) j = await ask(true);
+  if (!j) {
     return { ...empty, path: program, version, error: 'Claude Code did not report its sign-in. Update Claude Code and try again.' };
   }
   return {
@@ -149,6 +185,8 @@ export async function claudeCodeStatus(override?: string | null): Promise<Claude
     email: str(j.email) ?? str((j.account as Record<string, unknown> | undefined)?.email),
     subscriptionType: str(j.subscriptionType),
     orgName: str(j.orgName) ?? str(j.organization),
+    apiKeySource: str(j.apiKeySource),
+    ignoresEnvKey: hasKey && own,
     error: null,
   };
 }
@@ -158,8 +196,9 @@ export function describeClaudeSignIn(s: ClaudeCodeStatus): string {
   if (s.apiProvider && s.apiProvider !== 'firstParty') return `Claude Code uses ${s.apiProvider === 'bedrock' ? 'Amazon Bedrock' : s.apiProvider === 'vertex' ? 'Google Vertex AI' : s.apiProvider} on this computer.`;
   const who = s.email ? ` as ${s.email}` : '';
   const plan = s.subscriptionType ? `, Claude ${s.subscriptionType[0].toUpperCase()}${s.subscriptionType.slice(1)} plan` : '';
-  const how = /api|console/i.test(s.authMethod ?? '') ? ', billed to an Anthropic Console account' : '';
-  return `Signed in${who}${plan}${how}.`;
+  if (isKey(s.apiKeySource) && !s.email) return `Claude Code uses an API key (${s.apiKeySource}) on this computer, billed to that account.`;
+  const how = claudeBilling(s) === 'paid' ? ', billed to an Anthropic Console account' : '';
+  return `Signed in${who}${plan}${how}.${s.ignoresEnvKey ? ' Noor leaves out the Anthropic API key set on this computer, so it is not billed.' : ''}`;
 }
 
 const quoteSh = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
@@ -227,16 +266,38 @@ function detached(cmd: string, args: string[], verbatim = false): Promise<void> 
   });
 }
 
-/** Prompts run through the person's Claude Code, with no tools, no settings files and no saved session. */
-export function claudeCodeLlm(o: { program: string; model: string | null; workDir: string; subscription: boolean }): Provider<'llm'> {
+/** What a run told about the plan it used: until when the plan's own usage is used up, and whether paid credits took over. */
+export interface PlanSpent { until: number; onCredits: boolean }
+
+const MAX_OUTPUT = 32000;
+
+/**
+ * Prompts run through the person's Claude Code, with no tools, no settings files and no saved session. `billing` is how
+ * the sign-in is paid for. On a plan, each run is watched: Noor stops one that would bill an API key instead, and
+ * reports when the plan's own usage is used up (`onPlanSpent`), so the next request can ask first.
+ */
+export function claudeCodeLlm(o: {
+  program: string; model: string | null; workDir: string; billing: Exclude<Billing, 'free'>;
+  /** The person signs in with the API key in their environment. */
+  envKey?: boolean;
+  onPlanSpent?: (p: PlanSpent) => void;
+  onSignInChanged?: () => void;
+}): Provider<'llm'> {
+  const limit = (req: LlmRequest) => Math.min(req.maxTokens ?? MAX_OUTPUT, MAX_OUTPUT);
+  const most = (req: LlmRequest) => mostItCosts('anthropic', o.model || 'claude-code-default', req, limit(req));
   return {
     id: 'claude_code',
     capability: 'llm',
     model: o.model || 'claude-code-default',
-    estimate: () => 0,
+    billing: o.billing,
+    estimate: req => (o.billing === 'paid' ? most(req) : 0),
     async run(req: LlmRequest): Promise<ProviderResult> {
       await fs.mkdir(o.workDir, { recursive: true });
       let stderr = '';
+      // Turns 'paid' when the plan's own usage runs out half way and Claude Code goes on with paid credits.
+      let billing: Billing = o.billing;
+      const env = claudeEnv(process.env, { keys: o.envKey });
+      if (o.billing === 'paid') env.CLAUDE_CODE_MAX_OUTPUT_TOKENS = String(limit(req));
       const q = query({
         prompt: req.prompt,
         options: {
@@ -248,29 +309,44 @@ export function claudeCodeLlm(o: { program: string; model: string | null; workDi
           settingSources: [],
           persistSession: false,
           cwd: o.workDir,
-          env: claudeEnv(),
+          env,
           ...(o.model ? { model: o.model } : {}),
           stderr: d => { stderr = (stderr + d).slice(-2000); },
         },
       });
+      const failed = (why: string, costUsd = 0): ProviderResult => {
+        const signedOut = SIGNED_OUT.test(why);
+        if (signedOut) o.onSignInChanged?.();
+        return { status: 'failed', error: friendlyClaudeError(why), billing, costUsd: billing === 'paid' && !signedOut ? costUsd : 0 };
+      };
       try {
         for await (const m of q) {
+          if (m.type === 'system' && m.subtype === 'init' && billing === 'plan' && isKey(m.apiKeySource)) {
+            o.onSignInChanged?.();
+            return { status: 'failed', billing, costUsd: 0, error: 'Claude Code was about to bill an API key instead of your Claude plan, so Noor stopped it. Check how Claude Code is signed in in Settings, Accounts.' };
+          }
+          if (m.type === 'rate_limit_event' && o.billing === 'plan') {
+            const r = m.rate_limit_info;
+            const onCredits = !!(r.isUsingOverage || r.overageInUse);
+            if (onCredits) billing = 'paid';
+            if (onCredits || r.status === 'rejected') o.onPlanSpent?.({ until: resetTime(r.resetsAt), onCredits });
+            continue;
+          }
           if (m.type !== 'result') continue;
+          // Claude Code reports what the run costs at API prices; a plan covers it, and paid credits or a key do not.
+          const price = m.total_cost_usd ?? 0;
           if (m.subtype === 'success' && !m.is_error) {
-            const est = m.total_cost_usd ?? 0;
             return {
-              status: 'succeeded',
-              // A Claude plan is not billed per request; an Anthropic Console sign-in is.
-              costUsd: o.subscription ? 0 : est,
-              outputs: [{ kind: 'subtitle', role: 'text', mime: 'text/plain', ext: 'txt', body: m.result, meta: { via: 'claude_code', estimated_cost_usd: est } }],
+              status: 'succeeded', billing, costUsd: billing === 'paid' ? price : 0,
+              outputs: [{ kind: 'subtitle', role: 'text', mime: 'text/plain', ext: 'txt', body: m.result, meta: { via: 'claude_code' } }],
             };
           }
           const why = ('errors' in m && m.errors?.length ? m.errors.join(' ') : '') || ('result' in m ? String(m.result) : '') || m.subtype;
-          return { status: 'failed', error: friendlyClaudeError(why) };
+          return failed(why, price);
         }
-        return { status: 'failed', error: friendlyClaudeError(stderr || 'Claude Code stopped without an answer.') };
+        return failed(stderr || 'Claude Code stopped without an answer.', most(req));
       } catch (e) {
-        return { status: 'failed', error: friendlyClaudeError(`${(e as Error).message} ${stderr}`) };
+        return failed(`${(e as Error).message} ${stderr}`, mayHaveCharged(e) ? most(req) : 0);
       } finally {
         q.close();
       }
@@ -278,8 +354,13 @@ export function claudeCodeLlm(o: { program: string; model: string | null; workDi
   };
 }
 
+/** When a plan's usage comes back: Claude Code says in seconds. An hour from now when it does not say. */
+const resetTime = (at: number | undefined) => (at ? (at < 1e12 ? at * 1000 : at) : Date.now() + 60 * 60_000);
+
+const SIGNED_OUT = /not (logged|signed) in|log ?in|authenticat|\/login|401/i;
+
 function friendlyClaudeError(text: string): string {
-  if (/not (logged|signed) in|log ?in|authenticat|\/login|401/i.test(text)) return 'Claude Code is not signed in. Sign in again in Settings, Accounts.';
+  if (SIGNED_OUT.test(text)) return 'Claude Code is not signed in. Sign in again in Settings, Accounts.';
   if (/usage limit|rate limit|429/i.test(text)) return 'Claude Code has reached a usage limit. Try again later.';
   return `Claude Code: ${text.trim().slice(0, 300)}`;
 }

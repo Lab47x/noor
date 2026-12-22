@@ -1,7 +1,7 @@
 // Images from Google Gemini ("Nano Banana") through the Interactions API. Reference images (character sheets,
 // locations) go in as image parts next to the prompt, which keeps the same faces and places across shots.
 // Docs: https://aistudio.google.com/docs/image-generation · API: https://ai.google.dev/api/interactions-api-v1
-import type { Provider, ProviderOutput } from './types';
+import { mayHaveCharged, type Provider, type ProviderOutput } from './types';
 import { b64, call, extFor, imageSize, ProviderError, unb64, type Endpoint } from './http';
 
 export const GEMINI_API_REVISION = '2026-05-20';
@@ -54,7 +54,7 @@ function textOf(j: any): string {
 export function geminiImage(o: { key: string; model: string } & Endpoint): Provider<'image'> {
   const price = (r: { width?: number; height?: number }) => PRICE[o.model]?.[sizeOf(o.model, r)] ?? 0.05;
   return {
-    id: 'gemini', capability: 'image', model: o.model,
+    id: 'gemini', capability: 'image', model: o.model, billing: 'paid',
     estimate: r => price(r) * Math.min(Math.max(r.count ?? 1, 1), 4),
     async run(r, ctx) {
       const n = Math.min(Math.max(r.count ?? 1, 1), 4);
@@ -89,8 +89,10 @@ export function geminiImage(o: { key: string; model: string } & Endpoint): Provi
       // Candidates are separate calls, made side by side.
       const settled = await Promise.allSettled(Array.from({ length: n }, one));
       const outputs = settled.flatMap(s => s.status === 'fulfilled' ? [s.value] : []);
-      if (!outputs.length) return { status: 'failed', error: (settled[0] as PromiseRejectedResult).reason?.message ?? 'Gemini failed' };
-      return { status: 'succeeded', outputs, costUsd: price(r) * outputs.length };
+      const unanswered = settled.filter(s => s.status === 'rejected' && mayHaveCharged(s.reason)).length;
+      const costUsd = price(r) * (outputs.length + unanswered);
+      if (!outputs.length) return { status: 'failed', error: (settled[0] as PromiseRejectedResult).reason?.message ?? 'Gemini failed', costUsd };
+      return { status: 'succeeded', outputs, costUsd };
     },
   };
 }

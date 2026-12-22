@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useWs } from '../App';
+import { PlanUsageLink } from '../components/budget';
 import { AudioPlayer, ErrorBox, Header, Icon, Loading, Modal, StateIcon, useToast } from '../components/ui';
 import { ApiError, del, invalidate, post, put, useApi } from '../lib/api';
 import { rel } from '../lib/format';
 import { Link, href } from '../lib/router';
+import { BudgetPage } from './Budget';
 import type { AccountsOverview, ConnectionId, ConnectionState, ConnectionStatus } from '../../api/accounts';
 import { VIDEO_COMING_SOON } from '../../shared/domain';
 import {
@@ -27,22 +29,22 @@ const STATE: Record<ConnectionState, { icon: 'done' | 'waiting' | 'working' | 'i
 
 const CONSENT_SEEN = 'noor-chatgpt-plan-notice';
 
-type Section = 'accounts' | 'media';
+type Section = 'accounts' | 'media' | 'budget';
 
 /**
  * Settings. Accounts: the model the coordinator and agents write with. Media providers: the keys and models that make
- * images, narration and sound.
+ * images, narration and sound. Budget: what Noor may spend on those keys.
  */
 export function SettingsView({ section = 'accounts' }: { section?: Section }) {
   const { ws } = useWs();
   const tabs = (
     <nav className="tabs" aria-label="Settings sections">
-      {([['accounts', 'Accounts', 'settings'], ['media', 'Media providers', 'settings/media']] as const).map(([id, label, path]) => (
+      {([['accounts', 'Accounts', 'settings'], ['media', 'Media providers', 'settings/media'], ['budget', 'Budget', 'settings/budget']] as const).map(([id, label, path]) => (
         <Link key={id} className={`tab${id === section ? ' cur' : ''}`} to={href.page(ws.slug, path)} aria-current={id === section ? 'page' : undefined}>{label}</Link>
       ))}
     </nav>
   );
-  return section === 'media' ? <MediaProvidersPage tabs={tabs} /> : <AccountsPage tabs={tabs} />;
+  return section === 'media' ? <MediaProvidersPage tabs={tabs} /> : section === 'budget' ? <BudgetPage tabs={tabs} /> : <AccountsPage tabs={tabs} />;
 }
 
 function AccountsPage({ tabs }: { tabs: React.ReactNode }) {
@@ -85,6 +87,7 @@ function AccountsPage({ tabs }: { tabs: React.ReactNode }) {
 }
 
 function InUse({ data }: { data: AccountsOverview }) {
+  const { ws } = useWs();
   const toast = useToast();
   const connected = data.connections.filter(c => c.state === 'connected');
   const set = async (id: string) => {
@@ -95,16 +98,18 @@ function InUse({ data }: { data: AccountsOverview }) {
     <div className="acct-inuse">
       <Icon name="brain" />
       <div>
-        <b>{data.active ? `The coordinator and agents use ${NAME[data.active]}` : 'No model connected'}</b>
+        <b>{data.active ? `The coordinator and agents use ${NAME[data.active]}` : data.paused ? 'Text work is paused' : 'No model connected'}</b>
         <p>{data.active
           ? 'Images, narration and sound come from the keys in Media providers. Video generation is coming soon.'
-          : 'The coordinator runs offline: it routes your asks to threads by keyword, and text work produces placeholders. Connect one below.'}</p>
+          : data.paused ?? 'The coordinator runs offline: it routes your asks to threads by keyword, and text work produces placeholders. Connect one below.'}</p>
+        {data.active && <p><PlanUsageLink id={data.active} /></p>}
+        {data.paused && <p className="plan-use"><Link to={href.page(ws.slug, 'settings/budget')}>Choose what happens when a plan runs out</Link></p>}
       </div>
       {connected.length > 1 && (
         <label className="acct-pick">
           <span className="sr">Model to use</span>
           <select className="inp" value={data.preferred} onChange={e => set(e.target.value)}>
-            <option value="auto">Automatic (first connected)</option>
+            <option value="auto">Automatic (plans first)</option>
             {connected.map(c => <option key={c.id} value={c.id}>{NAME[c.id]}</option>)}
           </select>
         </label>

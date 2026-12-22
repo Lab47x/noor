@@ -7,7 +7,7 @@ import { THREAD_TYPES, VIDEO_COMING_SOON, VIDEO_ENABLED, threadTypeComingSoon, t
 import { asksForRecitation, MUSIC_LABEL, RECITATION_RULE, type RuleSet } from '../shared/rules';
 import type { Env, Sql } from './context';
 import { outcomeMessage, runJob } from './jobs';
-import { connectedLlm } from './providers/registry';
+import { connectedLlm, pausedLlm } from './providers/registry';
 import { loadRules, memoryForPrompt, missingRecitations } from './queries';
 import { createThread, followUp } from './threadLifecycle';
 
@@ -82,6 +82,8 @@ export async function reply(sql: Sql, env: Env, projectId: string, userId: strin
     modelNote = ` (${answer.error})`;
   }
 
+  const paused = llm ? null : await pausedLlm(env);
+
   // Offline mode: route each clause of the ask to a thread type.
   const picks: { type: ThreadType; title: string; clause: string }[] = [];
   for (const clause of clauses(text)) {
@@ -92,6 +94,7 @@ export async function reply(sql: Sql, env: Env, projectId: string, userId: strin
     return {
       body: llm
         ? `I could not reach the language model${modelNote}, so I route by keywords for now. Say what to make, for example "draft narration for scene 2" or "what needs me?".`
+        : paused ? `${paused} Until then I route by keywords. Say what to make, for example "draft narration for scene 2" or "what needs me?".`
         : 'I run in offline mode until a model is connected in Settings, Accounts, so I route by keywords. Say what to make, for example "draft narration for scene 2", "keyframes for scene 3", "a soundscape for the storm" or "what needs me?".',
       refs: [], created: [], mode: 'offline',
     };
@@ -101,7 +104,7 @@ export async function reply(sql: Sql, env: Env, projectId: string, userId: strin
     ? `Started ${started.created.length === 1 ? 'a thread' : `${started.created.length} threads`}. ${started.created.length > 1 ? 'They run in parallel and ' : 'It '}read${started.created.length > 1 ? '' : 's'} the project memory first.`
     : '';
   const music = picks.some(p => p.type === 'sound') ? ` Music for this project: ${MUSIC_LABEL[rules.music].toLowerCase()}.` : '';
-  const offline = llm ? `I could not reach the language model${modelNote}, so I routed by keywords.` : '';
+  const offline = llm ? `I could not reach the language model${modelNote}, so I routed by keywords.` : paused ? `${paused} Until then I route by keywords.` : '';
   return { body: [started.passed, opening + music, ...started.notes, offline].filter(Boolean).join(' '), refs: started.refs, created: started.created, mode: 'offline' };
 }
 

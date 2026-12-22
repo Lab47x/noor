@@ -1,10 +1,11 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
+import { MAX_BUDGET_USD } from '../../shared/budget';
 import { UUID_RE } from '../../shared/domain';
 import { fail, json, projectAccess, type AppEnv, type Ctx } from '../context';
 import { threadDetail } from '../queries';
 import { runPasses } from '../runner';
-import { ACTIONS, answerDecision, followUp, runThread, transition } from '../threadLifecycle';
+import { ACTIONS, answerDecision, followUp, runThread, setThreadBudget, transition } from '../threadLifecycle';
 
 export const threads = new Hono<AppEnv>();
 
@@ -38,6 +39,13 @@ threads.post('/threads/:id/transition', async c => {
   const r = await transition(c.get('sql'), t.id, action, { user: c.get('user'), note });
   if (!r.ok) return fail(r.status, r.message, r.code);
   return c.json(r);
+});
+
+threads.put('/threads/:id/budget', async c => {
+  const t = await threadAccess(c, c.req.param('id'), 'editor');
+  const { budget_usd } = await json(c, z.object({ budget_usd: z.number().min(0).max(MAX_BUDGET_USD).nullable() }));
+  await setThreadBudget(c.get('sql'), t.id, budget_usd, c.get('user'));
+  return c.json({ ok: true });
 });
 
 threads.post('/threads/:id/run', async c => {

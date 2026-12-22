@@ -31,7 +31,7 @@ export function wordTimings(a: { characters?: string[]; character_start_times_se
 
 export function elevenSpeech(o: { key: string; model: string; defaultVoice: () => Promise<{ id: string; name: string } | null> } & Endpoint): Provider<'speech'> {
   return {
-    id: 'elevenlabs', capability: 'speech', model: o.model,
+    id: 'elevenlabs', capability: 'speech', model: o.model, billing: 'paid',
     estimate: r => speechCost(o.model, r.text),
     async run(r) {
       const text = r.text.trim();
@@ -64,7 +64,7 @@ export function elevenSpeech(o: { key: string; model: string; defaultVoice: () =
 export function elevenSfx(o: { key: string; model: string } & Endpoint): Provider<'sfx'> {
   const seconds = (ms: number) => Math.min(30, Math.max(0.5, Math.round(ms / 100) / 10));
   return {
-    id: 'elevenlabs', capability: 'sfx', model: o.model,
+    id: 'elevenlabs', capability: 'sfx', model: o.model, billing: 'paid',
     estimate: r => Math.round(seconds(r.durationMs) / 60 * SFX_PER_MINUTE * 10000) / 10000,
     async run(r) {
       const dur = seconds(r.durationMs);

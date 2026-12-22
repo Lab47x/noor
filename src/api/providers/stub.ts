@@ -1,5 +1,6 @@
 // Stub providers: deterministic placeholder output with the same shape real providers return.
-// Every output is marked as stub in its metadata so nothing is mistaken for a real generation.
+// Every output is marked as stub in its metadata so nothing is mistaken for a real generation. They are free, so they
+// cost nothing and no budget stops them.
 import { WORDS_PER_MINUTE } from '../../shared/timeline';
 import type { Provider, ProviderResult } from './types';
 import { chordPad, noiseBed, wordTones } from './wav';
@@ -34,12 +35,12 @@ export function placeholderSvg(prompt: string, seed: number, w: number, h: numbe
 </svg>`;
 }
 
-const ok = (outputs: Extract<ProviderResult, { status: 'succeeded' }>['outputs'], costUsd: number): ProviderResult =>
-  ({ status: 'succeeded', outputs, costUsd, externalId: 'stub_' + crypto.randomUUID() });
+const ok = (outputs: Extract<ProviderResult, { status: 'succeeded' }>['outputs']): ProviderResult =>
+  ({ status: 'succeeded', outputs, costUsd: 0, externalId: 'stub_' + crypto.randomUUID() });
 
 export const stubImage: Provider<'image'> = {
   id: 'stub', capability: 'image', model: 'stub-image-v1',
-  estimate: r => 0.04 * (r.count ?? 1),
+  billing: 'free', estimate: () => 0,
   async run(r) {
     const w = r.width ?? 1280, h = r.height ?? 720, n = Math.min(r.count ?? 1, 8);
     const base = r.seed ?? (hash(r.prompt) % 1000);
@@ -47,67 +48,64 @@ export const stubImage: Provider<'image'> = {
       kind: 'image' as const, role: 'keyframe', mime: 'image/svg+xml', ext: 'svg',
       body: placeholderSvg(r.prompt, base + i * 8, w, h, r.label), width: w, height: h,
       meta: { stub: true, seed: base + i * 8 },
-    })), 0.04 * n);
+    })));
   },
 };
 
 /** Video stub: a motion manifest (camera move over the keyframe) rather than encoded frames. */
 export const stubVideo: Provider<'video'> = {
   id: 'stub', capability: 'video', model: 'stub-video-v1',
-  estimate: r => 0.1 * Math.ceil(r.durationMs / 1000),
+  billing: 'free', estimate: () => 0,
   async run(r) {
     const manifest = { stub: true, type: r.motion || 'ken_burns', keyframe_asset_id: r.keyframeAssetId ?? null, duration_ms: r.durationMs, prompt: r.prompt };
-    return ok([{ kind: 'video', role: 'clip', mime: 'application/json', ext: 'json', body: JSON.stringify(manifest, null, 2), durationMs: r.durationMs, meta: { stub: true } }],
-      0.1 * Math.ceil(r.durationMs / 1000));
+    return ok([{ kind: 'video', role: 'clip', mime: 'application/json', ext: 'json', body: JSON.stringify(manifest, null, 2), durationMs: r.durationMs, meta: { stub: true } }]);
   },
 };
 
 export const stubSpeech: Provider<'speech'> = {
   id: 'stub', capability: 'speech', model: 'stub-speech-v1',
-  estimate: r => Math.max(0.01, r.text.length * 0.00018),
+  billing: 'free', estimate: () => 0,
   async run(r) {
     const words = r.text.split(/\s+/).filter(Boolean);
     if (!words.length) return { status: 'failed', error: 'Nothing to voice' };
     const { audio, durationMs, timings } = wordTones(words, r.wordsPerMinute ?? WORDS_PER_MINUTE);
-    return ok([{ kind: 'audio_voice', role: 'narration', mime: 'audio/wav', ext: 'wav', body: audio, durationMs, meta: { stub: true, timings, voice: r.voiceId ?? null } }],
-      Math.max(0.01, r.text.length * 0.00018));
+    return ok([{ kind: 'audio_voice', role: 'narration', mime: 'audio/wav', ext: 'wav', body: audio, durationMs, meta: { stub: true, timings, voice: r.voiceId ?? null } }]);
   },
 };
 
 export const stubSfx: Provider<'sfx'> = {
   id: 'stub', capability: 'sfx', model: 'stub-sfx-v1',
-  estimate: () => 0.02,
+  billing: 'free', estimate: () => 0,
   async run(r) {
     const ms = Math.min(r.durationMs, 30000);
     return ok([{ kind: 'audio_sfx', role: r.loop === false || (r.loop === undefined && ms <= 6000) ? 'effect' : 'ambience', mime: 'audio/wav', ext: 'wav',
-      body: noiseBed(ms, hash(r.prompt) % 97), durationMs: ms, meta: { stub: true, loop: !!r.loop } }], 0.02);
+      body: noiseBed(ms, hash(r.prompt) % 97), durationMs: ms, meta: { stub: true, loop: !!r.loop } }]);
   },
 };
 
 export const stubMusic: Provider<'music'> = {
   id: 'stub', capability: 'music', model: 'stub-music-v1',
-  estimate: r => 0.05 * Math.ceil(r.durationMs / 10000),
+  billing: 'free', estimate: () => 0,
   async run(r) {
     const ms = Math.min(r.durationMs, 30000);
-    return ok([{ kind: 'audio_music', role: 'score', mime: 'audio/wav', ext: 'wav', body: chordPad(ms, hash(r.prompt) % 4), durationMs: ms, meta: { stub: true } }],
-      0.05 * Math.ceil(r.durationMs / 10000));
+    return ok([{ kind: 'audio_music', role: 'score', mime: 'audio/wav', ext: 'wav', body: chordPad(ms, hash(r.prompt) % 4), durationMs: ms, meta: { stub: true } }]);
   },
 };
 
 export const stubLlm: Provider<'llm'> = {
   id: 'stub', capability: 'llm', model: 'stub-llm-v1',
-  estimate: () => 0,
+  billing: 'free', estimate: () => 0,
   async run(r) {
-    return ok([{ kind: 'subtitle', role: 'text', mime: 'text/plain', ext: 'txt', body: `[stub model] ${r.prompt.slice(0, 200)}`, meta: { stub: true } }], 0);
+    return ok([{ kind: 'subtitle', role: 'text', mime: 'text/plain', ext: 'txt', body: `[stub model] ${r.prompt.slice(0, 200)}`, meta: { stub: true } }]);
   },
 };
 
 /** Render stub: writes the edit decision list the FFmpeg container will consume. */
 export const stubRender: Provider<'render'> = {
   id: 'stub', capability: 'render', model: 'stub-render-v1',
-  estimate: () => 0.13,
+  billing: 'free', estimate: () => 0,
   async run(r) {
     const edl = { stub: true, language: r.language, width: r.width, height: r.height, timeline: r.timeline };
-    return ok([{ kind: 'render', role: 'render', mime: 'application/json', ext: 'json', body: JSON.stringify(edl, null, 2), meta: { stub: true } }], 0.13);
+    return ok([{ kind: 'render', role: 'render', mime: 'application/json', ext: 'json', body: JSON.stringify(edl, null, 2), meta: { stub: true } }]);
   },
 };

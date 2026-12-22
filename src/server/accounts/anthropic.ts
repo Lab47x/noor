@@ -2,15 +2,14 @@
 // (an explicit apiKey and baseURL, so nothing in the environment changes where requests go).
 import Anthropic from '@anthropic-ai/sdk';
 import { AccountError, type ModelChoice } from '../../api/accounts';
-import type { LlmRequest, Provider, ProviderResult } from '../../api/providers/types';
+import { mayHaveCharged, type LlmRequest, type Provider, type ProviderResult } from '../../api/providers/types';
+import { costOf, mostItCosts } from './prices';
 
 export const DEFAULT_CLAUDE_MODEL = 'claude-opus-5-5';
 const API = 'https://api.anthropic.com';
 
-// USD per million tokens, for budgets. Unknown models record no cost but keep their token counts.
-const PRICES: Record<string, { input: number; output: number }> = {
-  'claude-opus-5-5': { input: 4, output: 20 },
-};
+const MAX_OUTPUT = 16000;
+const outputLimit = (req: LlmRequest) => Math.min(req.maxTokens ?? MAX_OUTPUT, MAX_OUTPUT);
 
 const client = (key: string, baseURL?: string) => new Anthropic({ apiKey: key, baseURL: baseURL ?? API, maxRetries: 1, timeout: 10 * 60_000 });
 
@@ -44,32 +43,34 @@ export function anthropicLlm(o: { key: string; model: string | null; baseURL?: s
     id: 'anthropic',
     capability: 'llm',
     model,
-    estimate: () => (PRICES[model] ? 0.15 : 0),
+    billing: 'paid',
+    estimate: req => mostItCosts('anthropic', model, req, outputLimit(req)),
     async run(req: LlmRequest): Promise<ProviderResult> {
       try {
         // Server-side fallback: if a safety classifier declines, the API re-runs the request on
         // Anthropic's recommended fallback model inside the same call. Effort is set explicitly.
         const res = await client(o.key, o.baseURL).beta.messages.create({
           model,
-          max_tokens: Math.min(req.maxTokens ?? 16000, 16000),
+          max_tokens: outputLimit(req),
           betas: ['server-side-fallback-2026-07-01'],
           fallbacks: 'default',
           output_config: { effort: 'medium' },
           ...(req.system ? { system: req.system } : {}),
           messages: [{ role: 'user', content: req.prompt }],
         });
-        if (res.stop_reason === 'refusal') return { status: 'failed', error: 'Claude declined this request.' };
+        const costUsd = costOf('anthropic', res.model || model, { input: res.usage.input_tokens, output: res.usage.output_tokens });
+        if (res.stop_reason === 'refusal') return { status: 'failed', error: 'Claude declined this request.', costUsd };
         const text = res.content.flatMap(b => (b.type === 'text' ? [b.text] : [])).join('');
-        const price = PRICES[res.model] ?? PRICES[model];
-        const cost = price ? (res.usage.input_tokens * price.input + res.usage.output_tokens * price.output) / 1e6 : 0;
         return {
           status: 'succeeded',
-          costUsd: Math.round(cost * 10000) / 10000,
+          costUsd,
           outputs: [{ kind: 'subtitle', role: 'text', mime: 'text/plain', ext: 'txt', body: text,
             meta: { via: 'anthropic_key', served_by: res.model, input_tokens: res.usage.input_tokens, output_tokens: res.usage.output_tokens } }],
         };
       } catch (e) {
-        return { status: 'failed', error: explain(e).message };
+        // An error Anthropic answered with costs nothing; no answer at all may.
+        const answered = e instanceof Anthropic.APIError && e.status !== undefined;
+        return { status: 'failed', error: explain(e).message, costUsd: !answered && mayHaveCharged(e) ? mostItCosts('anthropic', model, req, outputLimit(req)) : 0 };
       }
     },
   };

@@ -7,6 +7,8 @@ import { b64, call, imageSize, unb64, type Endpoint } from './http';
 /** Token prices for the GPT Image 2.6 models (USD per token), and a per-image estimate at medium quality. */
 const PER_TOKEN = { text_in: 2.5e-6, image_in: 4e-6, image_out: 15e-6 };
 const ESTIMATE = 0.045;
+/** What one reference image may add: at most about 5,000 input tokens. */
+const ESTIMATE_REF = 0.02;
 
 /** OpenAI's fixed sizes: landscape, portrait or square, nearest to the project's frame. The edit crops to fit. */
 export function openaiSize(r: { aspect?: string; width?: number; height?: number }): string {
@@ -17,8 +19,8 @@ export function openaiSize(r: { aspect?: string; width?: number; height?: number
 
 export function openaiImage(o: { key: string; model: string } & Endpoint): Provider<'image'> {
   return {
-    id: 'openai', capability: 'image', model: o.model,
-    estimate: r => ESTIMATE * Math.min(Math.max(r.count ?? 1, 1), 4),
+    id: 'openai', capability: 'image', model: o.model, billing: 'paid',
+    estimate: r => ESTIMATE * Math.min(Math.max(r.count ?? 1, 1), 4) + ESTIMATE_REF * Math.min(r.refs?.length ?? 0, 16),
     async run(r, ctx) {
       const n = Math.min(Math.max(r.count ?? 1, 1), 4);
       const refs = (ctx?.refs ?? []).slice(0, 16);
@@ -40,12 +42,13 @@ export function openaiImage(o: { key: string; model: string } & Endpoint): Provi
           meta: { refs: refs.length, size: common.size, quality: common.quality, ...(d.revised_prompt ? { revised_prompt: d.revised_prompt } : {}) },
         };
       });
-      if (!outputs.length) return { status: 'failed', error: 'OpenAI returned no image. Try rewording the prompt.' };
       const u = j.usage;
       const cost = u
         ? (u.input_tokens_details?.text_tokens ?? u.input_tokens ?? 0) * PER_TOKEN.text_in + (u.input_tokens_details?.image_tokens ?? 0) * PER_TOKEN.image_in + (u.output_tokens ?? 0) * PER_TOKEN.image_out
         : ESTIMATE * outputs.length;
-      return { status: 'succeeded', outputs, costUsd: Math.round(cost * 10000) / 10000 };
+      const costUsd = Math.round(cost * 1e6) / 1e6;
+      if (!outputs.length) return { status: 'failed', error: 'OpenAI returned no image. Try rewording the prompt.', costUsd };
+      return { status: 'succeeded', outputs, costUsd };
     },
   };
 }

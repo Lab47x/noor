@@ -155,12 +155,12 @@ describe('job layer', () => {
     expect(a.provenance.timings).toHaveLength(7);
   });
 
-  it('stops a thread at its budget', async () => {
+  it('placeholders are free, so no budget stops them (test/budget.test.ts has the rest)', async () => {
     const [t] = await sql`SELECT id FROM threads WHERE project_id = ${cave.id} AND number = 15`;
-    await sql`UPDATE threads SET budget_usd = 0.01 WHERE id = ${t.id}`;
+    await sql`UPDATE threads SET budget_usd = 0 WHERE id = ${t.id}`;
     const r = await api(env, 'POST', '/api/jobs', { project_id: cave.id, thread_id: t.id, capability: 'image', request: { prompt: 'x', count: 4 } });
-    expect(r.status).toBe(422);
-    expect(r.data.code).toBe('over_budget');
+    expect(r.status).toBe(201);
+    expect(r.data.costUsd).toBe(0);
     await sql`UPDATE threads SET budget_usd = 5 WHERE id = ${t.id}`;
   });
 });

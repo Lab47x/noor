@@ -22,6 +22,8 @@ export interface ProviderPick<C extends Capability = Capability> {
   label: string;
   /** Why a placeholder answers, in a sentence; null when a real provider does. */
   placeholder: string | null;
+  /** The person's plan can't be used and nothing may cost money unasked: work waits instead of using the placeholder. */
+  paused?: boolean;
 }
 
 export interface ProviderSource {
@@ -93,7 +95,9 @@ export function keyedProviders(o: { ACCOUNTS?: AccountsService; MEDIA_KEYS?: Med
       if (capability === 'llm') {
         await o.ACCOUNTS?.whenReady?.();
         const llm = o.ACCOUNTS?.activeLlm() ?? null;
-        return llm ? real(llm as Provider<C>) : placeholder(capability, NO_MODEL);
+        if (llm) return real(llm as Provider<C>);
+        const paused = o.ACCOUNTS?.llmPaused?.() ?? null;
+        return { ...placeholder(capability, paused ?? NO_MODEL), paused: !!paused };
       }
       if (isMedia(capability)) {
         if (!o.MEDIA_KEYS) return placeholder(capability, mediaReason(capability, settings));
@@ -116,13 +120,19 @@ export async function connectedLlm(env?: Env): Promise<Provider<'llm'> | null> {
   return p.placeholder ? null : p.provider;
 }
 
+/** Why text work waits for the person (their plan is used up or signed out), or null. */
+export async function pausedLlm(env?: Env): Promise<string | null> {
+  const p = await providersOf(env).pick('llm');
+  return p.paused ? p.placeholder : null;
+}
+
 /** One status line per capability, for Settings and the project overview. */
 export async function providerStatus(env?: Env, settings?: MediaSettings) {
   const source = providersOf(env);
   return Promise.all((Object.keys(STUBS) as Capability[]).map(async cap => {
-    const { provider: p, label, placeholder: why } = await source.pick(cap, settings);
+    const { provider: p, label, placeholder: why, paused } = await source.pick(cap, settings);
     return {
-      capability: cap, provider: p.id, model: p.model, label, stub: p.id === 'stub',
+      capability: cap, provider: p.id, model: p.model, label, stub: p.id === 'stub', billing: p.billing ?? 'paid', paused: !!paused,
       coming_soon: cap === 'video' && !VIDEO_ENABLED,
       ...(isMedia(cap) ? { reason: why } : {}),
     };

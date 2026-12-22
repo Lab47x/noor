@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
+import { MAX_BUDGET_USD } from '../../shared/budget';
 import { PROJECT_STATUSES, THREAD_TYPES, UUID_RE } from '../../shared/domain';
 import { RuleOverridesSchema, RuleSetSchema, effectiveRules } from '../../shared/rules';
 import { playingAsset, selectAsset } from '../assets';
@@ -47,7 +48,7 @@ const ProjectPatch = z.object({
   description: z.string().max(2000),
   status: z.enum(PROJECT_STATUSES),
   instructions: z.string().max(16000),
-  budget_usd: z.number().min(0).max(1_000_000),
+  budget_usd: z.number().min(0).max(MAX_BUDGET_USD).nullable(),
   rule_preset_id: z.string().regex(UUID_RE),
   rule_overrides: RuleOverridesSchema,
 }).partial().strict();
@@ -91,7 +92,7 @@ const NewThread = z.object({
   type: z.enum(THREAD_TYPES).default('general'),
   brief: z.string().max(8000).default(''),
   depends_on: z.array(z.string()).max(20).default([]),
-  budget_usd: z.number().min(0).max(10_000).optional(),
+  budget_usd: z.number().min(0).max(MAX_BUDGET_USD).nullable().optional(),
 });
 
 projects.post('/projects/:id/threads', async c => {
