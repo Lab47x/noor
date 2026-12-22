@@ -1,7 +1,7 @@
 // Run both suites against a local build without resetting the developer's workspace.
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
@@ -18,6 +18,21 @@ async function suite(file, ...args) {
   const child = spawn(process.execPath, ['test/e2e/' + file + '.mjs', ...args], { stdio: 'inherit', windowsHide: true, env });
   const [code] = await once(child, 'exit');
   if (code !== 0) process.exitCode = 1;
+}
+
+async function desktop() {
+  // Exercise only the local development build. Keep even Electron's startup files
+  // and subprocess scratch space separate from the developer's profile.
+  mkdirSync('test-output', { recursive: true });
+  const profile = mkdtempSync(path.resolve('test-output', 'studio-'));
+  try {
+    delete env.NOOR_APP_EXECUTABLE;
+    env.TMPDIR = env.TEMP = env.TMP = profile;
+    if (process.platform === 'win32') env.APPDATA = env.LOCALAPPDATA = profile;
+    await suite('app');
+  } finally {
+    rmSync(profile, { recursive: true, force: true, maxRetries: 4 });
+  }
 }
 
 async function browser() {
@@ -55,4 +70,4 @@ async function browser() {
 const [mode, ...extra] = process.argv.slice(2);
 if (extra.length || (mode && !['--desktop-only', '--browser-only'].includes(mode))) throw new Error('Expected --desktop-only or --browser-only');
 try { if (mode !== '--desktop-only') await browser(); }
-finally { if (mode !== '--browser-only') await suite('app'); }
+finally { if (mode !== '--browser-only') await desktop(); }
