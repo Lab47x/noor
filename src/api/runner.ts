@@ -2,7 +2,8 @@
 // the language model connected in Settings, Accounts; media providers are placeholders until their keys arrive.
 // Each pass returns where the thread landed (a PassOutcome); the Thread lifecycle writes it. The agent runtime
 // replaces these passes; the lifecycle, the job layer and the rules stay the same.
-import { RECITATION_RULE } from '../shared/rules';
+import { SPOKEN_KINDS } from '../shared/domain';
+import { rulesForPrompt } from '../shared/rules';
 import type { MediaCapability, MediaSettings } from '../shared/media';
 import { WORDS_PER_MINUTE, frameFor } from '../shared/timeline';
 import { playingAsset } from './assets';
@@ -33,12 +34,15 @@ const DEPICTION_PROMPT: Record<string, string> = {
   offscreen: 'is never shown',
 };
 
-/** A shot's cast: depiction rules in words, and their picked reference images (up to 4) to keep faces and wardrobe consistent. */
+/** A shot's cast: each one's depiction and own depiction rules in words, and their picked reference images (up to 4) to keep faces and wardrobe consistent. */
 async function shotCast(sql: Sql, ids: string[]): Promise<{ rules: string[]; refs: string[] }> {
   if (!ids?.length) return { rules: [], refs: [] };
-  const cast = await sql<{ id: string; name: string; depiction: string; visual_description: string }[]>`
-    SELECT id, name, depiction, visual_description FROM characters WHERE id = ANY (${ids}::uuid[])`;
-  const rules = cast.map(c => DEPICTION_PROMPT[c.depiction] ? `${c.name} ${DEPICTION_PROMPT[c.depiction]}.` : c.visual_description ? `${c.name}: ${c.visual_description}` : '').filter(Boolean);
+  const cast = await sql<{ id: string; name: string; depiction: string; depiction_rules: string[]; visual_description: string }[]>`
+    SELECT id, name, depiction, depiction_rules, visual_description FROM characters WHERE id = ANY (${ids}::uuid[])`;
+  const rules = cast.flatMap(c => [
+    DEPICTION_PROMPT[c.depiction] ? `${c.name} ${DEPICTION_PROMPT[c.depiction]}.` : c.visual_description ? `${c.name}: ${c.visual_description}` : '',
+    c.depiction_rules.length ? `Rules for ${c.name}: ${c.depiction_rules.join(' ')}` : '',
+  ]).filter(Boolean);
   const refs = await sql<{ id: string }[]>`
     SELECT a.id FROM assets a JOIN characters c ON c.id = a.character_id
     WHERE a.character_id = ANY (${ids}::uuid[]) AND a.kind = 'image' AND a.status = 'selected' AND c.depiction IN ('full', 'no_face', 'silhouette')
@@ -48,12 +52,14 @@ async function shotCast(sql: Sql, ids: string[]): Promise<{ rules: string[]; ref
 
 const candidateWords = (n: number) => n === 1 ? 'one candidate' : `${['', 'one', 'two', 'three', 'four'][n] ?? n} candidates`;
 
-/** Draws keyframe candidates for one shot: its prompt with the project's style, its cast's depiction rules and references. */
+/** Draws keyframe candidates for one shot: its prompt with the project's style, its written rules, its cast's depiction rules and references. */
 export async function drawShot(sql: Sql, env: Env, sh: { id: string; number: string; prompt: string; description: string; character_ids: string[] },
   o: { workspaceId: string; projectId: string; threadId?: string; userId: string; count: number }): Promise<JobOutcome> {
   const look = await projectLook(sql, o.projectId);
   const cast = await shotCast(sql, sh.character_ids);
-  const prompt = [sh.prompt || sh.description, look.style, ...cast.rules].filter(Boolean).join('\n');
+  const { custom } = await loadRules(sql, o.projectId);
+  const written = custom.length ? `Follow the creator's rules wherever they apply to this picture:\n${custom.map(r => `- ${r}`).join('\n')}` : '';
+  const prompt = [sh.prompt || sh.description, look.style, ...cast.rules, written].filter(Boolean).join('\n');
   const out = await runJob(sql, env, { workspaceId: o.workspaceId, projectId: o.projectId, threadId: o.threadId, userId: o.userId, shotId: sh.id, capability: 'image',
     request: { prompt, count: o.count, label: sh.number, aspect: look.aspect, ...frameFor(look.aspect).draw, refs: cast.refs } });
   if (out.status === 'succeeded') await sql`UPDATE shots SET status = 'keyframe' WHERE id = ${sh.id} AND status IN ('planned', 'keyframe')`;
@@ -110,32 +116,43 @@ const drawPass: Pass = async ({ sql, env, t, base, media }) => {
   return { status: 'ready_for_review', checklist, outcomes };
 };
 
-/** Voice and localization threads: narration and dialogue lines with nothing playing get voiced; recitation waits for a person. */
+/**
+ * Voice and localization threads: spoken lines with nothing playing get voiced. Where the project takes recordings only
+ * for recitation, those lines wait for a person instead.
+ */
 const voicePass: Pass = async ({ sql, env, t, base, media }) => {
   const outcomes: JobOutcome[] = [];
+  const recorded = (await loadRules(sql, t.project_id)).recitation === 'recorded';
+  const kinds = SPOKEN_KINDS.filter(k => !recorded || k !== 'recitation');
   const missing = await missingRecitations(sql, t.project_id);
   const lines = await sql<{ id: string; text: string; prev: string | null; next: string | null }[]>`
     SELECT l.id, l.text,
-           (SELECT p.text FROM lines p WHERE p.scene_id = l.scene_id AND p.ord < l.ord AND p.kind IN ('narration','dialogue') ORDER BY p.ord DESC LIMIT 1) AS prev,
-           (SELECT q.text FROM lines q WHERE q.scene_id = l.scene_id AND q.ord > l.ord AND q.kind IN ('narration','dialogue') ORDER BY q.ord LIMIT 1) AS next
+           (SELECT p.text FROM lines p WHERE p.scene_id = l.scene_id AND p.ord < l.ord AND p.kind = ANY (${kinds}) ORDER BY p.ord DESC LIMIT 1) AS prev,
+           (SELECT q.text FROM lines q WHERE q.scene_id = l.scene_id AND q.ord > l.ord AND q.kind = ANY (${kinds}) ORDER BY q.ord LIMIT 1) AS next
     FROM lines l JOIN scenes sc ON sc.id = l.scene_id
     JOIN current_scripts cs ON cs.id = sc.script_id
-    WHERE cs.project_id = ${t.project_id} AND l.kind IN ('narration','dialogue') AND btrim(l.text) <> ''
-      AND NOT EXISTS (${playingAsset(sql, { owner: 'line_id', id: sql`l.id`, kind: 'audio_voice' })})
+    WHERE cs.project_id = ${t.project_id} AND l.kind = ANY (${kinds}) AND btrim(l.text) <> ''
+      AND NOT EXISTS (${playingAsset(sql, { owner: 'line_id', id: sql`l.id`, kind: sql`CASE l.kind WHEN 'recitation' THEN 'audio_recitation' ELSE 'audio_voice' END` })})
     ORDER BY sc.number, l.ord LIMIT 40`;
   for (const l of lines) {
     // previous and next text keep the narrator's delivery continuous from line to line.
     outcomes.push(await runJob(sql, env, { ...base, lineId: l.id, capability: 'speech',
       request: { text: l.text, wordsPerMinute: WORDS_PER_MINUTE, voiceId: media.narrator_voice?.id, previousText: l.prev ?? undefined, nextText: l.next ?? undefined } }));
   }
-  return {
-    status: 'ready_for_review', outcomes,
-    checklist: [
-      { text: `Voice ${lines.length} narration and dialogue line${lines.length === 1 ? '' : 's'}`, state: 'done' },
-      { text: 'Check every recitation line for a recording', state: 'done' },
-    ],
-    recordings: missing.map(m => ({ lineId: m.line_id, ref: m.source_ref })),
-  };
+  const voiced: Check = [{ text: `Voice ${lines.length} ${recorded ? 'narration and dialogue' : 'spoken'} line${lines.length === 1 ? '' : 's'}`, state: 'done' }];
+  if (recorded) {
+    return {
+      status: 'ready_for_review', outcomes, checklist: [...voiced, { text: 'Check every recitation line for a recording', state: 'done' }],
+      recordings: missing.map(m => ({ lineId: m.line_id, ref: m.source_ref })),
+    };
+  }
+  // A recitation line that has only a reference gives the voice nothing to read.
+  const wordless = missing.filter(m => !lines.some(l => l.id === m.line_id));
+  if (wordless.length) {
+    const n = wordless.length;
+    await postEvent(sql, t.id, 'message', `${wordless.map(m => m.source_ref).join(' and ')} ${n === 1 ? 'has' : 'have'} no words to voice. Add the text in the Script view, or record or upload ${n === 1 ? 'it' : 'them'} there.`);
+  }
+  return { status: 'ready_for_review', outcomes, checklist: voiced };
 };
 
 /** Sound threads: a looping ambience bed per scene, then a spot effect for each of its sound cues. */
@@ -218,7 +235,7 @@ export const runPasses = (sql: Sql, env: Env, userId: string): Work => async t =
   return pass({ sql, env, t, userId, media, base: { workspaceId: t.workspace_id, projectId: t.project_id, threadId: t.id, userId } });
 };
 
-/** The agent's instructions, the project, its memory, its rules and the fixed recitation rule, for a text pass. */
+/** The agent's instructions, the project, its memory and its rules, for a text pass. */
 async function threadSystemPrompt(sql: Sql, t: RunningThread): Promise<string> {
   const [ctx] = await sql<{ project: string; description: string; instructions: string; agent: string | null; agent_prompt: string | null; memory_access: string | null }[]>`
     SELECT p.name AS project, p.description, p.instructions, a.name AS agent, a.system_prompt AS agent_prompt, a.memory_access
@@ -236,8 +253,7 @@ async function threadSystemPrompt(sql: Sql, t: RunningThread): Promise<string> {
     ctx.instructions && `The creator's instructions for this project:\n${ctx.instructions.slice(0, 4000)}`,
     memory,
     scenes.length ? `Scenes in the working script: ${scenes.map(s => `${s.number}. ${s.title}`).join('; ')}.` : '',
-    rules.depiction_notes.length ? `Depiction rules: ${rules.depiction_notes.join(' ')}` : '',
-    `A fixed rule you never break: ${RECITATION_RULE} Never write out Quran verses for recitation, in Arabic or in translation. Refer to a verse by its reference (for example 18:10); a person records or imports the recitation.`,
+    rulesForPrompt(rules),
     'Write the work itself, ready for the creator to review. Use plain prose; short headings are fine.',
   ].filter(Boolean).join('\n\n');
 }

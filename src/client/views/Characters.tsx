@@ -5,6 +5,7 @@ import { ApiError, invalidate, patch, post, useApi } from '../lib/api';
 import { rel } from '../lib/format';
 import { Link, href } from '../lib/router';
 import { DEPICTIONS, DEPICTION_LABEL, type Depiction } from '../../shared/domain';
+import type { RuleSet } from '../../shared/rules';
 
 interface Character {
   id: string; slug: string; name: string; name_native: string; role: string; visual_description: string; wardrobe: string[]; depiction: Depiction;
@@ -27,6 +28,8 @@ function Swatch({ c }: { c: Character }) {
 export function CharactersView() {
   const { ws } = useWs();
   const { data, error } = useApi<Character[]>(`/api/workspaces/${ws.slug}/characters`);
+  const presets = useApi<{ is_default: boolean; rules: RuleSet }[]>(`/api/workspaces/${ws.slug}/presets`);
+  const startAs = presets.data?.find(p => p.is_default)?.rules.depiction_default ?? 'full';
   const [edit, setEdit] = useState<Character | 'new' | null>(null);
   return (
     <>
@@ -49,17 +52,17 @@ export function CharactersView() {
           </div>
         )}
       </div>
-      {edit && <CharacterModal c={edit === 'new' ? null : edit} onClose={() => setEdit(null)} />}
+      {edit && <CharacterModal c={edit === 'new' ? null : edit} startAs={startAs} onClose={() => setEdit(null)} />}
     </>
   );
 }
 
-function CharacterModal({ c, onClose }: { c: Character | null; onClose: () => void }) {
+function CharacterModal({ c, startAs, onClose }: { c: Character | null; startAs: Depiction; onClose: () => void }) {
   const { ws } = useWs();
   const toast = useToast();
   const [f, setF] = useState({
     name: c?.name || '', name_native: c?.name_native || '', role: c?.role || '', visual_description: c?.visual_description || '',
-    depiction: (c?.depiction || 'full') as Depiction, token: c?.token || '', depiction_rules: (c?.depiction_rules || []).join('\n'), do_not_change: (c?.do_not_change || []).join('\n'),
+    depiction: c?.depiction || startAs, token: c?.token || '', depiction_rules: (c?.depiction_rules || []).join('\n'), do_not_change: (c?.do_not_change || []).join('\n'),
   });
   const [err, setErr] = useState('');
   const lines = (s: string) => s.split('\n').map(x => x.trim()).filter(Boolean);
@@ -84,7 +87,7 @@ function CharacterModal({ c, onClose }: { c: Character | null; onClose: () => vo
         </div>
         <div className="field"><label htmlFor="ch-dep">Depiction</label>
           <div className="seg" role="radiogroup" aria-label="Depiction" id="ch-dep" style={{ flexWrap: 'wrap' }}>{DEPICTIONS.map(d => <button key={d} type="button" role="radio" aria-checked={f.depiction === d} className={f.depiction === d ? 'on' : ''} onClick={() => setF(x => ({ ...x, depiction: d }))}>{DEPICTION_LABEL[d]}</button>)}</div>
-          <small className="dimmer" style={{ fontSize: 12 }}>Image and video jobs for this character follow this setting. The project's preset sets the default for new characters.</small></div>
+          <small className="dimmer" style={{ fontSize: 12 }}>Image and video jobs for this character follow this setting. The workspace's default preset sets what a new character starts with.</small></div>
         <div className="field"><label htmlFor="ch-vis">Look</label><textarea id="ch-vis" className="inp" value={f.visual_description} onChange={set('visual_description')} /></div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
           <div className="field"><label htmlFor="ch-rules">Depiction rules, one per line</label><textarea id="ch-rules" className="inp" value={f.depiction_rules} onChange={set('depiction_rules')} /></div>

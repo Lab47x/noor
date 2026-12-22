@@ -235,9 +235,13 @@ describe('rendering a story', () => {
     expect(list.data.renderer).toMatchObject({ ok: true });
   }, 120_000);
 
-  it('a recitation line without a recording blocks the render', async () => {
+  it('a recitation line without a recording blocks the render only where the project takes recordings only', async () => {
     const [sc] = await sql<{ id: string }[]>`SELECT sc.id FROM scenes sc JOIN current_scripts cs ON cs.id = sc.script_id WHERE cs.project_id = ${projectId} ORDER BY sc.number LIMIT 1`;
     await api(env, 'POST', `/api/scenes/${sc.id}/lines`, { kind: 'recitation', source_ref: '18:25' });
+    const open = (await api(env, 'GET', `/api/projects/${projectId}/readiness`)).data;
+    expect(open.blockers).toEqual([]);
+    expect(JSON.stringify(open.warnings)).toMatch(/18:25/);
+    await api(env, 'PATCH', `/api/projects/${projectId}`, { rule_overrides: { recitation: 'recorded' } });
     const r = await api(env, 'POST', `/api/projects/${projectId}/renders`, {});
     expect(r.status).toBe(409);
     expect(r.data.status).toBe('blocked');

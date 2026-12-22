@@ -1,8 +1,8 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { DEPICTIONS, PROJECT_MODES, UUID_RE, VIDEO_COMING_SOON, modeComingSoon, parseThreadRef } from '../../shared/domain';
-import { RuleSetSchema } from '../../shared/rules';
-import { fail, json, workspaceAccess, type AppEnv } from '../context';
+import { NO_RULES, RuleSetSchema } from '../../shared/rules';
+import { fail, json, workspaceAccess, type AppEnv, type Ctx } from '../context';
 import { listThreads, threadDetail } from '../queries';
 
 export const workspaces = new Hono<AppEnv>();
@@ -208,23 +208,66 @@ workspaces.get('/workspaces/:ws/presets', async c => {
     FROM rule_presets rp WHERE rp.workspace_id = ${ws.id} ORDER BY rp.is_default DESC, rp.created_at`);
 });
 
-const PresetPatch = z.object({
-  name: z.string().min(1).max(80).optional(),
-  description: z.string().max(500).optional(),
-  rules: RuleSetSchema.optional(),
-}).strict();
+const PresetFields = {
+  name: z.string().trim().min(1).max(80),
+  description: z.string().trim().max(500),
+  rules: RuleSetSchema,
+};
 
-workspaces.patch('/presets/:id', async c => {
-  const id = c.req.param('id');
-  if (!UUID_RE.test(id)) fail(404, 'Preset not found');
+/** A new preset: empty unless rules are sent (a copy of another preset). */
+workspaces.post('/workspaces/:ws/presets', async c => {
+  const ws = await workspaceAccess(c, c.req.param('ws'), 'admin');
+  const b = await json(c, z.object({ name: PresetFields.name, description: PresetFields.description.default(''), rules: PresetFields.rules.default(NO_RULES) }).strict());
   const sql = c.get('sql');
-  const [rp] = await sql<{ workspace_id: string }[]>`SELECT workspace_id FROM rule_presets WHERE id = ${id}`;
+  const base = b.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'rules';
+  const taken = new Set((await sql<{ slug: string }[]>`SELECT slug FROM rule_presets WHERE workspace_id = ${ws.id}`).map(r => r.slug));
+  let slug = base;
+  for (let i = 2; taken.has(slug); i++) slug = `${base}-${i}`;
+  const [row] = await sql<{ id: string }[]>`
+    INSERT INTO rule_presets (workspace_id, slug, name, description, rules, is_default)
+    VALUES (${ws.id}, ${slug}, ${b.name}, ${b.description}, ${sql.json(b.rules as never)}, ${taken.size === 0}) RETURNING id`;
+  return c.json({ id: row.id }, 201);
+});
+
+/** A preset an admin of its workspace may change. */
+async function editablePreset(c: Ctx) {
+  const id = c.req.param('id') ?? '';
+  if (!UUID_RE.test(id)) fail(404, 'Preset not found');
+  const [rp] = await c.get('sql')<{ id: string; workspace_id: string; name: string; is_default: boolean }[]>`
+    SELECT id, workspace_id, name, is_default FROM rule_presets WHERE id = ${id}`;
   if (!rp) fail(404, 'Preset not found');
   await workspaceAccess(c, rp.workspace_id, 'admin');
-  const b = await json(c, PresetPatch);
-  if (b.name !== undefined) await sql`UPDATE rule_presets SET name = ${b.name} WHERE id = ${id}`;
-  if (b.description !== undefined) await sql`UPDATE rule_presets SET description = ${b.description} WHERE id = ${id}`;
-  if (b.rules) await sql`UPDATE rule_presets SET rules = ${sql.json(b.rules as never)} WHERE id = ${id}`;
+  return rp;
+}
+
+workspaces.patch('/presets/:id', async c => {
+  const rp = await editablePreset(c);
+  const b = await json(c, z.object({ ...PresetFields, is_default: z.literal(true) }).partial().strict());
+  await c.get('sql').begin(async tx => {
+    if (b.name !== undefined) await tx`UPDATE rule_presets SET name = ${b.name} WHERE id = ${rp.id}`;
+    if (b.description !== undefined) await tx`UPDATE rule_presets SET description = ${b.description} WHERE id = ${rp.id}`;
+    if (b.rules) await tx`UPDATE rule_presets SET rules = ${tx.json(b.rules as never)} WHERE id = ${rp.id}`;
+    if (b.is_default) {
+      await tx`UPDATE rule_presets SET is_default = false WHERE workspace_id = ${rp.workspace_id} AND is_default AND id <> ${rp.id}`;
+      await tx`UPDATE rule_presets SET is_default = true WHERE id = ${rp.id}`;
+    }
+  });
+  return c.json({ ok: true });
+});
+
+/** Deletes a preset no project uses. A workspace keeps at least one, since every project follows a preset. */
+workspaces.delete('/presets/:id', async c => {
+  const rp = await editablePreset(c);
+  const sql = c.get('sql');
+  const [{ used }] = await sql<{ used: number }[]>`SELECT count(*)::int AS used FROM projects WHERE rule_preset_id = ${rp.id}`;
+  if (used) fail(409, `${used} project${used === 1 ? ' uses' : 's use'} ${rp.name}. Move ${used === 1 ? 'it' : 'them'} to another preset first.`, 'preset_in_use');
+  const [next] = await sql<{ id: string }[]>`
+    SELECT id FROM rule_presets WHERE workspace_id = ${rp.workspace_id} AND id <> ${rp.id} ORDER BY created_at LIMIT 1`;
+  if (!next) fail(409, 'A workspace keeps at least one preset. You can clear the rules in this one instead.', 'last_preset');
+  await sql.begin(async tx => {
+    await tx`DELETE FROM rule_presets WHERE id = ${rp.id}`;
+    if (rp.is_default) await tx`UPDATE rule_presets SET is_default = true WHERE id = ${next.id}`;
+  });
   return c.json({ ok: true });
 });
 

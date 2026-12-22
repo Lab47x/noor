@@ -24,10 +24,14 @@ export interface SceneIn {
   bed: { id: string; duration_ms: number | null; license: string; credit: string | null } | null;
 }
 
-/** Lays out one scene from its start: lines, shots, effects and when someone is speaking. Pure, for tests. */
 export interface PictureClock { fps: FrameRate; start: number; frames: Map<string, number> }
 
-export function layoutScene(sc: SceneIn, lines: LineIn[], shots: ShotIn[], levels: Levels, clock?: PictureClock): Omit<TimelineScene, 'start_ms'> {
+/**
+ * Lays out one scene from its start: lines, shots, effects and when someone is speaking. Pure, for tests.
+ * With `quietRecitation` (a project rule) the other sounds fall silent around recitation; otherwise they dip, as under any voice.
+ */
+export function layoutScene(sc: SceneIn, lines: LineIn[], shots: ShotIn[], levels: Levels, o: { quietRecitation?: boolean } & (PictureClock | { fps?: undefined }) = {}): Omit<TimelineScene, 'start_ms'> {
+  const clock = o.fps ? o : undefined;
   const sorted = [...lines].sort((a, b) => a.ord - b.ord);
   // Each line belongs to a shot: the shot that lists it, or else the shot of the line before it (lines added by hand).
   const owner = new Map<string, number>();
@@ -90,8 +94,7 @@ export function layoutScene(sc: SceneIn, lines: LineIn[], shots: ShotIn[], level
         start_ms: lt, duration_ms: d, asset_id: l.asset_id, estimated: voiced === null, gain_db: isRec ? levels.recitation : levels.narration,
       });
       speech.push([lt, lt + d]);
-      // Nothing sits under a recitation line: the other sounds fall silent around it.
-      if (isRec) hush.push([Math.max(0, lt - TIMING.recitationQuiet), lt + d + TIMING.recitationQuiet]);
+      if (isRec && o.quietRecitation) hush.push([Math.max(0, lt - TIMING.recitationQuiet), lt + d + TIMING.recitationQuiet]);
       lt += d + TIMING.air;
       free = lt;
     }
@@ -126,8 +129,8 @@ export function layoutScene(sc: SceneIn, lines: LineIn[], shots: ShotIn[], level
 
 /** The whole story's timeline in one language, from the working script and the media chosen for it. */
 export async function buildTimeline(sql: Query, projectId: string, o: { language?: string } = {}): Promise<Timeline | null> {
-  const [p] = await sql<{ source_language: string; music: string | null }[]>`
-    SELECT pr.source_language, r.rules->>'music' AS music FROM projects pr LEFT JOIN project_effective_rules r ON r.project_id = pr.id WHERE pr.id = ${projectId}`;
+  const [p] = await sql<{ source_language: string; music: string | null; quiet: boolean | null }[]>`
+    SELECT pr.source_language, r.rules->>'music' AS music, (r.rules->>'recitation_quiet')::boolean AS quiet FROM projects pr LEFT JOIN project_effective_rules r ON r.project_id = pr.id WHERE pr.id = ${projectId}`;
   if (!p) return null;
   const language = o.language || p.source_language;
   const [tl] = await sql<{ levels: unknown }[]>`SELECT levels FROM timelines WHERE project_id = ${projectId} AND language = ${language}`;
@@ -179,7 +182,7 @@ export async function buildTimeline(sql: Query, projectId: string, o: { language
     const laid = layoutScene(
       { ...sc, bed: sc.bed_id ? { id: sc.bed_id, duration_ms: sc.bed_ms, license: sc.bed_license ?? 'generated', credit: sc.bed_credit } : null },
       lines.filter(l => l.scene_id === sc.id), sceneShots, levels,
-      base.fps ? { fps: base.fps, start: frame, frames: byId } : undefined);
+      base.fps ? { fps: base.fps, start: frame, frames: byId, quietRecitation: !!p.quiet } : { quietRecitation: !!p.quiet });
     if (laid.overflow_ms) (base.conflicts ??= []).push(`Scene ${sc.number} needs ${laid.overflow_ms} ms more picture for sound or text. Extend the cut before export.`);
     if (base.fps) frame += sceneShots.length
       ? sceneShots.reduce((n, s) => n + byId.get(s.id)!, 0) : byId.get(sc.id)!;

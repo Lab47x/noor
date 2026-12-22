@@ -17,7 +17,7 @@ A new project starts with `MEMORY.md`, the index. Other files are added as the p
 | File | What's in it |
 | --- | --- |
 | `MEMORY.md` | The index: what each file holds. |
-| `rules.md` | The preset and any overrides, in words. |
+| `rules.md` | The project's rules, in words. |
 | `style.md` | The look: palette, light, camera, the style token. |
 | `characters/<name>.md` | One file per character: look, clothing, and what must never change. |
 | `continuity.md` | What must match from shot to shot. |

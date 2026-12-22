@@ -24,7 +24,7 @@ Open a project and choose the **Storyboard** tab.
 
 The bar at the top shows the number of shots, the total length, and how many are approved, waiting for you to pick a picture, or still planned.
 
-Each shot card shows its picture (or **No keyframe yet**), its number and length, the camera move, its state and its description. Underneath, small tags list the characters in the shot, how many candidates there are to pick from, and **Recording needed** if a recitation line under the shot has no recording.
+Each shot card shows its picture (or **No keyframe yet**), its number and length, the camera move, its state and its description. Underneath, small tags list the characters in the shot, how many candidates there are to pick from, and **Recording needed** if the project takes recordings only and a recitation line under the shot has none.
 
 | State | Meaning |
 | --- | --- |

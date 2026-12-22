@@ -29,7 +29,7 @@ const sceneAssets = (sc: TimelineScene, music: Timeline['music']) => [
 
 /**
  * One Web Audio graph per player: a gain per layer, a ducking gain under ambience and music, and a hush gain that
- * silences ambience, effects and music around recitation.
+ * silences ambience, effects and music around recitation where the project asks for it.
  */
 class Mixer {
   ctx = new AudioContext();
@@ -225,7 +225,7 @@ export function ScenePlayer({ projectId, sceneNumber, aspect, canEdit, onClose }
   const notes = [
     ...(tl.conflicts ?? []),
     m.voice ? `${m.voice} line${m.voice === 1 ? ' is' : 's are'} not voiced yet: ${m.voice === 1 ? 'it shows' : 'they show'} as text, timed from the word count.` : '',
-    m.recitation ? `${m.recitation} recitation line${m.recitation === 1 ? ' has' : 's have'} no recording yet: the preview holds ${m.recitation === 1 ? 'it' : 'each'} for 8 seconds of quiet.` : '',
+    m.recitation ? `${m.recitation} recitation line${m.recitation === 1 ? ' has' : 's have'} no voice or recording yet: the preview holds ${m.recitation === 1 ? 'it' : 'each'} for 8 seconds.` : '',
     m.bed ? 'No ambience bed yet. Make one below, or import your own.' : '',
     m.effects ? `${m.effects} sound cue${m.effects === 1 ? ' has' : 's have'} no sound yet.` : '',
     m.images ? `${m.images} shot${m.images === 1 ? ' has' : 's have'} no image yet.` : '',

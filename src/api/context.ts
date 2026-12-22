@@ -161,7 +161,7 @@ export async function json<T>(c: Ctx, schema: { parse: (v: unknown) => T }): Pro
 /** Postgres raises our guard triggers with these prefixes; turn them into clean API errors. */
 export function dbRuleError(e: unknown): { status: 409 | 422; code: string; message: string } | null {
   const msg = (e as { message?: string })?.message || '';
-  const m = /^(recitation_never_generated|music_not_enabled|render_blocked)\b:?\s*(.*)$/.exec(msg);
+  const m = /^(recordings_only|music_not_enabled|render_blocked)\b:?\s*(.*)$/.exec(msg);
   if (!m) return null;
   return { status: m[1] === 'render_blocked' ? 409 : 422, code: m[1], message: m[2] || msg };
 }

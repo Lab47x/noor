@@ -1,5 +1,5 @@
-// Recitation recordings. AI never generates recitation: a person records the line in the browser or
-// uploads a recording they have the right to use. The server checks the line kind and the licence again.
+// Recitation recordings: a person records the line in the browser or uploads a recording they have the right to use.
+// The server checks the line kind and the licence again.
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, invalidate, request } from '../lib/api';
 import { AudioPlayer, Icon, Modal, StateIcon, useToast } from './ui';
@@ -63,7 +63,7 @@ export function RecordModal({ line, mode: initial, onClose }: { line: { id: stri
   const can = mode === 'record' ? !!blob && rec === 'done' : !!file && !!credit.trim() && rights;
   return (
     <Modal title={`Recitation ${line.source_ref}${line.label ? ` · ${line.label}` : ''}`} onClose={onClose}
-      footer={<><span className="dimmer" style={{ fontSize: 12, marginRight: 'auto' }}>Only a person can add a recitation recording.</span><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn pri" disabled={!can || saving} onClick={save}>{saving ? 'Saving…' : 'Save recording'}</button></>}>
+      footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn pri" disabled={!can || saving} onClick={save}>{saving ? 'Saving…' : 'Save recording'}</button></>}>
       <div className="seg" role="tablist" style={{ marginBottom: 12 }}>
         <button role="tab" aria-selected={mode === 'record'} className={mode === 'record' ? 'on' : ''} onClick={() => setMode('record')}><Icon name="mic" sm />Record</button>
         <button role="tab" aria-selected={mode === 'upload'} className={mode === 'upload' ? 'on' : ''} onClick={() => setMode('upload')}><Icon name="upload" sm />Upload</button>
@@ -93,7 +93,7 @@ export function RecordModal({ line, mode: initial, onClose }: { line: { id: stri
   );
 }
 
-/** The "Recording needed" request: every recitation line in the working script that has no recording. */
+/** The "Recording needed" request, in a project that takes recordings only: every recitation line without one. */
 export function RecNeed({ missing, total }: { missing: MissingLine[]; total?: number }) {
   const [open, setOpen] = useState<{ line: MissingLine; mode: 'record' | 'upload' } | null>(null);
   const left = missing.length;
@@ -108,7 +108,7 @@ export function RecNeed({ missing, total }: { missing: MissingLine[]; total?: nu
           <button className="btn sm" onClick={() => setOpen({ line: m, mode: 'upload' })}><Icon name="upload" sm />Upload</button>
         </div>
       ))}
-      <div className="dimmer rn-f">AI never generates Quran recitation. Record the line here, or upload a recording you have the right to use.</div>
+      <div className="dimmer rn-f">This project's rules take recordings only for recitation. Record the line here, or upload a recording you have the right to use.</div>
       {open && <RecordModal line={{ id: open.line.line_id, source_ref: open.line.source_ref }} mode={open.mode} onClose={() => setOpen(null)} />}
     </div>
   );

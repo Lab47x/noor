@@ -15,6 +15,3 @@ Today, Noor makes a whole story from **still pictures, a narrator's voice and sc
 | **Lip sync** | Speaking characters' mouths move with their lines, in projects that allow it. |
 
 Everything built for video stays in the app, marked **Coming soon**, so your projects are ready when it arrives.
-
-> [!RULE] Some things will never come
-> AI will never generate recitation in Noor, in any release. Recitation always comes from a recording a person makes or imports. See [Recitation recordings](/docs/sound/recitation/).

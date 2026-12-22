@@ -65,7 +65,7 @@ export function NewWorkspaceModal({ onClose }: { onClose: () => void }) {
     setBusy(true); setErr('');
     try {
       const r = await post<{ slug: string }>('/api/workspaces', { name: name.trim() });
-      toast({ title: `Created ${name.trim()}`, body: 'It starts with the built-in rule presets. Add a project to begin.' });
+      toast({ title: `Created ${name.trim()}`, body: 'It has no rules until you set some. Add a project to begin.' });
       invalidate(); onClose(); navigate(href.projects(r.slug));
     } catch (e) { setErr((e as ApiError).message); setBusy(false); }
   };

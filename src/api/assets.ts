@@ -63,8 +63,8 @@ const inTransaction = <T>(sql: Query, fn: (tx: Query) => Promise<T>): Promise<T>
   ('begin' in sql ? sql.begin(tx => fn(tx)) : fn(sql)) as Promise<T>;
 
 /**
- * Keeps a file in the library and records it as an Asset. The database guards still apply on insert: a recitation
- * Asset is only ever a person's recording or a licensed import.
+ * Keeps a file in the library and records it as an Asset. The database guards still apply on insert: where a project
+ * takes recordings only, a recitation Asset is a person's recording or a licensed import.
  */
 export async function keepAsset(sql: Query, media: MediaBucket, a: KeepAsset): Promise<{ id: string; key: string; bytes: number }> {
   const id = crypto.randomUUID();
@@ -112,15 +112,17 @@ export async function setAside(sql: Query, assetId: string) {
   await sql`UPDATE assets SET status = 'rejected' WHERE id = ${assetId}`;
 }
 
-/** Sets aside every Asset of a kind on a line (narration voiced from words that changed). Returns how many. */
-export async function setAsideFor(sql: Query, o: { lineId: string; kind: AssetKind }): Promise<number> {
-  const r = await sql`UPDATE assets SET status = 'rejected' WHERE line_id = ${o.lineId} AND kind = ${o.kind} AND status <> 'rejected'`;
+/** Sets aside the Assets of a kind on a line, or only its generated ones (a line voiced from words that changed). Returns how many. */
+export async function setAsideFor(sql: Query, o: { lineId: string; kind: AssetKind; generatedOnly?: boolean }): Promise<number> {
+  const r = await sql`UPDATE assets SET status = 'rejected' WHERE line_id = ${o.lineId} AND kind = ${o.kind} AND status <> 'rejected'
+    ${o.generatedOnly ? sql`AND license = 'generated'` : sql``}`;
   return r.count;
 }
 
-/** Stops the selected Asset of a kind on a line from playing, keeping it as a candidate (a recitation whose reference changed). */
+/** Stops the recording a person chose for a line from playing, keeping it as a candidate (a recitation whose reference changed). */
 export async function holdBack(sql: Query, o: { lineId: string; kind: AssetKind }): Promise<number> {
-  const r = await sql`UPDATE assets SET status = 'candidate' WHERE line_id = ${o.lineId} AND kind = ${o.kind} AND status = 'selected'`;
+  const r = await sql`UPDATE assets SET status = 'candidate' WHERE line_id = ${o.lineId} AND kind = ${o.kind} AND status = 'selected'
+    AND license <> 'generated'`;
   return r.count;
 }
 
@@ -129,8 +131,8 @@ type Fragment = ReturnType<Query>;
 /**
  * The Asset that plays for a line, scene, shot or project, as a subquery (one row, all asset columns) to join
  * LATERAL or select from: the selected one, else the newest not set aside (a tie in time breaks the same way every
- * time, so every reader picks the same one). A recitation plays only a selected
- * recording; a voice plays only in its language (or one with none).
+ * time, so every reader picks the same one). A recitation plays only when selected, and an AI voice there only while
+ * the project allows one; a voice plays only in its language (or one with none).
  */
 export function playingAsset(sql: Query, o: {
   owner: 'line_id' | 'scene_id' | 'shot_id' | 'project_id';
@@ -145,7 +147,7 @@ export function playingAsset(sql: Query, o: {
   return sql`
     SELECT x.* FROM assets x
     WHERE x.${sql(o.owner)} = ${o.id} AND x.kind = ${o.kind} AND x.status <> 'rejected'
-      AND (x.kind <> 'audio_recitation' OR x.status = 'selected')
+      AND (x.kind <> 'audio_recitation' OR (x.status = 'selected' AND (x.license <> 'generated' OR NOT noor_recordings_only(x.project_id))))
       ${o.language ? sql`AND (x.kind <> 'audio_voice' OR x.language IS NULL OR x.language = ${o.language})` : sql``}
       ${o.where ?? sql``}
     ORDER BY (x.status = 'selected') DESC, x.created_at DESC, x.id DESC LIMIT 1`;

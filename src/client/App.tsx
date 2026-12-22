@@ -265,7 +265,7 @@ function CommandMenu({ onClose, newThread, project }: { onClose: () => void; new
       { group: 'Go to', label: 'Running threads', icon: 'layers', run: go(href.running(ws.slug)), hint: 'G R' },
       { group: 'Go to', label: 'Projects', icon: 'folder-kanban', run: go(href.projects(ws.slug)), hint: 'G P' },
       { group: 'Go to', label: 'Characters', icon: 'users', run: go(href.page(ws.slug, 'characters')), hint: 'G C' },
-      { group: 'Go to', label: 'Rules and presets', icon: 'sliders-horizontal', run: go(href.page(ws.slug, 'rules')), hint: 'G U' },
+      { group: 'Go to', label: 'Rules', icon: 'sliders-horizontal', run: go(href.page(ws.slug, 'rules')), hint: 'G U' },
       { group: 'Go to', label: 'Agents', icon: 'bot', run: go(href.page(ws.slug, 'agents')), hint: 'G A' },
       { group: 'Go to', label: 'Settings: accounts and models', icon: 'settings', run: go(href.page(ws.slug, 'settings')), hint: `${keyName('Mod')} ,` },
       { group: 'Go to', label: 'Settings: media providers (images, narration, sound)', icon: 'settings', run: go(href.page(ws.slug, 'settings/media')) },

@@ -114,7 +114,7 @@ function NewProjectModal({ onClose }: { onClose: () => void }) {
         <div className="field"><label htmlFor="np-lang">Source language</label><select id="np-lang" className="inp" value={f.source_language} onChange={e => set('source_language', e.target.value)}>{[['en', 'English'], ['ar', 'Arabic'], ['ur', 'Urdu'], ['id', 'Indonesian'], ['tr', 'Turkish'], ['fr', 'French'], ['es', 'Spanish']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
         <div className="field"><label htmlFor="np-budget">Budget (USD)</label><input id="np-budget" className="inp" type="number" min={0} value={f.budget_usd} onChange={e => set('budget_usd', e.target.value)} /></div>
       </div>
-      <p className="dimmer" style={{ fontSize: 12.5, marginBottom: 0 }}>Depiction, music, source review and approval gates come from the preset. You can override them per project later. AI never generates Quran recitation in any project.</p>
+      <p className="dimmer" style={{ fontSize: 12.5, marginBottom: 0 }}>The project follows the rules in this preset. You can change any of them for the project later.</p>
       {err && <div className="flag" style={{ marginTop: 12 }}><Icon name="triangle-alert" sm /><div>{err}</div></div>}
     </Modal>
   );

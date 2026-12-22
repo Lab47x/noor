@@ -15,7 +15,7 @@ description: Noor runs on your own computer, on macOS and Windows. Download the 
 
 ## Where to download Noor
 
-Every version of Noor is on the [Noor releases page](https://github.com/musabshahab/noor/releases), newest first. Noor is in beta, so each version there is marked **Pre-release**. Open the newest one and find its files under **Assets**.
+Every version of Noor is on the [Noor releases page](https://github.com/Lab47x/noor/releases), newest first. Noor is in beta, so each version there is marked **Pre-release**. Open the newest one and find its files under **Assets**.
 
 > [!NOTE] The first time you open it
 > The beta installers aren't signed yet, so your Mac or PC asks you to confirm the first time you open Noor. The steps below show where.
@@ -25,7 +25,7 @@ Every version of Noor is on the [Noor releases page](https://github.com/musabsha
 :::steps
 ### Pick the right download
 
-On the [releases page](https://github.com/musabshahab/noor/releases), download the installer that matches your Mac:
+On the [releases page](https://github.com/Lab47x/noor/releases), download the installer that matches your Mac:
 
 | Your Mac | File |
 | --- | --- |
@@ -57,7 +57,7 @@ You only do this once. After that, Noor opens like any other app.
 :::steps
 ### Download the installer
 
-On the [releases page](https://github.com/musabshahab/noor/releases), download `Noor-<version>-windows-x64.exe`, for example `Noor-0.1.0-beta.1-windows-x64.exe`.
+On the [releases page](https://github.com/Lab47x/noor/releases), download `Noor-<version>-windows-x64.exe`, for example `Noor-0.1.0-beta.1-windows-x64.exe`.
 
 ### Run the installer
 

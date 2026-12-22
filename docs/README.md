@@ -31,7 +31,7 @@ npm run build    # write dist/ and check every link and anchor (fails on a broke
 - Plain words and short sentences. Say what the reader does, in the order they do it.
 - Name buttons and menus exactly as the app does, in bold: **Ask for changes**, **Settings › Accounts**.
 - Describe what is built. Mark anything not built yet with `{soon}` and say what arrives with the first release. Never promise dates.
-- AI never generates recitation. Never describe a way around that rule.
+- Noor has no content rules of its own. Describe rules as something the reader sets, and never suggest which ones they should pick.
 - Screenshots show the sample data's owner as "Sam". No real names, keys or private paths.
 
 ### Extras on top of Markdown

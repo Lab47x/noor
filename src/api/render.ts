@@ -34,7 +34,8 @@ export type Blocker = Awaited<ReturnType<typeof readiness>>['blockers'][number];
 export type RequestedRender = { status: 'queued'; id: string } | { status: 'blocked'; id: string | null; blockers: Blocker[]; message: string };
 
 /**
- * Asks for a render of the project in one language. While a recitation line has no recording the render is blocked
+ * Asks for a render of the project in one language. Where the project takes recordings only for recitation, the render
+ * is blocked while a recitation line has none
  * (and the attempt is kept, with its blockers); otherwise it is queued behind any running render.
  */
 export async function requestRender(sql: Sql, env: Env, o: { projectId: string; language: string; userId: string | null; threadId?: string | null }): Promise<RequestedRender> {

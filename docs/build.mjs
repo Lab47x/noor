@@ -103,7 +103,7 @@ let manifest = {};
 const loadManifest = () => { manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/img/manifest.json'), 'utf8')); };
 const CALLOUT = {
   NOTE: ['note', 'info', 'Note'], TIP: ['tip', 'lightbulb', 'Tip'], WARNING: ['warning', 'triangle-alert', 'Important'],
-  RULE: ['rule', 'lock', 'Platform rule'], SOON: ['soon', 'clock', 'Coming soon'],
+  RULE: ['rule', 'lock', 'Rule'], SOON: ['soon', 'clock', 'Coming soon'],
 };
 
 function makeMarked(page) {
@@ -364,7 +364,7 @@ function build() {
 
   copyDir(path.join(ROOT, 'public'), DIST);
   fs.writeFileSync(path.join(DIST, 'favicon.svg'), LOGO.replace('class="logo" ', 'xmlns="http://www.w3.org/2000/svg" '));
-  fs.copyFileSync(path.join(APP, 'LICENSE-lucide.txt'), path.join(DIST, 'assets/LICENSE-lucide.txt'));
+  fs.copyFileSync(path.join(APP, 'licenses/lucide.txt'), path.join(DIST, 'assets/LICENSE-lucide.txt'));
 
   // Render every page first (the sidebar needs each page's badge), then write them.
   const list = collectPages();

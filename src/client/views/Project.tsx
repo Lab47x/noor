@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { useWs } from '../App';
 import { RecNeed, RecordModal, type MissingLine } from '../components/Recording';
+import { RuleFields, type SetRule } from '../components/RuleFields';
 import { AssetTile } from '../components/thread';
 import { AgentAvatar, AudioPlayer, DepictionBadge, Empty, ErrorBox, Header, Icon, Loading, Markdown, Modal, ProjectMark, StateIcon, ThreadBoard, ThreadList, Counts, UserAvatar, useToast, type ThreadRowData } from '../components/ui';
-import { ApiError, invalidate, mediaUrl, patch, post, put, request, useApi } from '../lib/api';
+import { ApiError, invalidate, mediaUrl, patch, post, put, request, useApi, useSaved } from '../lib/api';
 import { duration, lang, ms, rel, usd } from '../lib/format';
 import { Link, href } from '../lib/router';
 import { COMING_SOON, DEPICTION_LABEL, MODE_LABEL, PROJECT_STATUS_LABEL, VIDEO_COMING_SOON, modeComingSoon, uiState, type Depiction, type ProjectMode, type ProjectStatus, type ThreadStatus } from '../../shared/domain';
-import { GATES, GATE_LABEL, MUSIC_LABEL, MUSIC_SETTINGS, type Gate, type MusicSetting, type RuleOverrides, type RuleSet } from '../../shared/rules';
+import { MUSIC_LABEL, type Gate, type RuleOverrides, type RuleSet } from '../../shared/rules';
 import { Seg, useView } from './Lists';
 import { RendersPanel } from './Renders';
 import { Spend } from './Spend';
@@ -276,6 +277,7 @@ function ScriptTab({ p }: { p: ProjectDetail }) {
   const wordsEditable = canEdit && s.status !== 'locked';
   const recLines = data.scenes.flatMap(sc => sc.lines.filter(l => l.kind === 'recitation'));
   const missing = recLines.filter(l => !l.recording).length;
+  const recordedOnly = p.rules.recitation === 'recorded';
   const statusPill = ({ locked: 'done', in_review: 'review', draft: 'working' } as Record<string, string>)[s.status] || 'queued';
   return (
     <>
@@ -284,7 +286,7 @@ function ScriptTab({ p }: { p: ProjectDetail }) {
         <span className="chip"><Icon name="file-text" sm />{s.title} · v{s.version}</span>
         {s.source_ref && <span className="chip"><Icon name="book-open" sm />{s.source_ref}</span>}
         <span className="chip"><Icon name="languages" sm />{lang(s.language)}</span>
-        {recLines.length > 0 && <span className="chip"><Icon name="mic" sm />{recLines.length - missing} of {recLines.length} recitations recorded</span>}
+        {recLines.length > 0 && <span className="chip"><Icon name="mic" sm />{recLines.length - missing} of {recLines.length} recitations {recordedOnly ? 'recorded' : 'have sound'}</span>}
         <span className="grow" />
         {s.locked_at ? <span className="dimmer hide-sm" style={{ fontSize: 12.5 }}>Locked by {s.locked_by} · {rel(s.locked_at)}</span> : <span className="dimmer hide-sm" style={{ fontSize: 12.5 }}>A person locks the script through the script-lock gate</span>}
         {canEdit && <button className="btn sm" onClick={() => setAsText(true)}><Icon name="file-text" sm />Edit as text</button>}
@@ -303,7 +305,7 @@ function ScriptTab({ p }: { p: ProjectDetail }) {
                 {sc.lines.map(l => (
                   <div className={`ln-wrap${wordsEditable ? ' editable' : ''}`} key={l.id}>
                     {l.continuity_state === 'ambiguous' && <span className="chip">Multiple matches · check performance</span>}
-                    <Line l={l} canEdit={canEdit} onRec={mode => setRec({ line: l, scene: sc.number, mode })} />
+                    <Line l={l} canEdit={canEdit} recordedOnly={recordedOnly} onRec={mode => setRec({ line: l, scene: sc.number, mode })} />
                     {wordsEditable && <span className="ln-acts">
                       <button className="ib sm" aria-label={`Edit line ${l.ord}`} title="Edit line" onClick={() => setLineEdit({ line: l, sceneId: sc.id, mode: 'edit' })}><Icon name="square-pen" sm /></button>
                       <button className="ib sm" aria-label={`Add a line after line ${l.ord}`} title="Add a line after this one" onClick={() => setLineEdit({ line: l, sceneId: sc.id, mode: 'add' })}><Icon name="plus" sm /></button>
@@ -324,19 +326,20 @@ function ScriptTab({ p }: { p: ProjectDetail }) {
   );
 }
 
-function Line({ l, canEdit, onRec }: { l: ScriptLine; canEdit: boolean; onRec: (m: 'record' | 'upload') => void }) {
+function Line({ l, canEdit, recordedOnly, onRec }: { l: ScriptLine; canEdit: boolean; recordedOnly: boolean; onRec: (m: 'record' | 'upload') => void }) {
   if (l.kind === 'recitation') {
     const r = l.recording;
     return (
-      <div className={`rc${r ? '' : ' miss'}`}>
+      <div className={`rc${r ? '' : recordedOnly ? ' miss' : ' open'}`}>
         <Icon name="book-open" sm /><b style={{ fontWeight: 500 }}>Recitation {l.source_ref}</b>
         {r ? <>
-          <span className="nr-pill nr-pill--done">{r.license === 'user_recording' ? 'Recorded in Noor' : 'Licensed recording'}</span>
+          <span className="nr-pill nr-pill--done">{r.license === 'user_recording' ? 'Recorded in Noor' : r.license === 'generated' ? 'AI voice' : 'Licensed recording'}</span>
           <span className="dimmer nr-truncate rc-credit" title={r.credit || ''}>{r.credit}</span>
           <span className="rc-play"><AudioPlayer src={mediaUrl(r.id)} durationMs={r.duration_ms} label={`recitation ${l.source_ref}`} />
-            {canEdit && <button className="btn sm ghost" onClick={() => onRec('record')}>Replace</button>}</span>
+            {canEdit && <button className="btn sm ghost" onClick={() => onRec('record')}>{r.license === 'generated' ? 'Record instead' : 'Replace'}</button>}</span>
         </> : <>
-          <span className="nr-pill nr-pill--input">Recording needed</span>
+          {recordedOnly ? <span className="nr-pill nr-pill--input">Recording needed</span>
+            : <span className="nr-pill nr-pill--queued" title={l.text.trim() ? 'The next voice thread voices this line, or add a recording' : 'Add the words so a voice thread can read them, or add a recording'}>No voice yet</span>}
           {canEdit && <><button className="btn sm" onClick={() => onRec('record')}><Icon name="mic" sm />Record</button><button className="btn sm" onClick={() => onRec('upload')}><Icon name="upload" sm />Upload</button></>}
         </>}
       </div>
@@ -409,7 +412,7 @@ function StoryboardTab({ p }: { p: ProjectDetail }) {
                       <div className="nar" style={{ fontSize: 14, lineHeight: 1.45, color: 'var(--ink-1)' }}>{sh.description}</div>
                       <div className="cues">
                         {sh.continuity_state === 'ambiguous' && <span className="cue">Multiple matches · review shot</span>}
-                        {sh.needs_recording && <span className="cue rec miss"><Icon name="mic" sm />Recording needed</span>}
+                        {sh.needs_recording && p.rules.recitation === 'recorded' && <span className="cue rec miss"><Icon name="mic" sm />Recording needed</span>}
                         {sh.characters.map(c => <span className="cue" key={c.name} title={DEPICTION_LABEL[c.depiction]}>{c.name}{c.depiction !== 'full' ? ` · ${DEPICTION_LABEL[c.depiction].toLowerCase()}` : ''}</span>)}
                         {sh.candidates.length > 1 && <span className="cue"><Icon name="image" sm />{sh.candidates.length} candidates</span>}
                       </div>
@@ -523,78 +526,53 @@ function NewMemFile({ onClose, onSave }: { onClose: () => void; onSave: (path: s
   );
 }
 
-// ---- rules: preset, overrides and the fixed platform rule
+// ---- rules: the preset the project follows, and what it changes for itself
 
 export function RulesSection({ p }: { p: ProjectDetail }) {
   const { ws } = useWs();
   const toast = useToast();
   const presets = useApi<{ id: string; name: string; description: string }[]>(`/api/workspaces/${ws.slug}/presets`);
-  const [approver, setApprover] = useState('');
-  const [busy, setBusy] = useState(false);
   const music = useRef<HTMLInputElement>(null);
   const [musicCredit, setMusicCredit] = useState<File | null>(null);
-  const r = p.rules, ov = p.rule_overrides || {};
   const canEdit = p.role !== 'viewer';
-  const save = async (body: Record<string, unknown>) => {
-    setBusy(true);
-    try { await patch(`/api/projects/${p.id}`, body); invalidate(); }
-    catch (e) { toast({ title: 'Rules not changed', body: (e as ApiError).message, kind: 'error' }); }
-    finally { setBusy(false); }
+  const failed = (e: ApiError) => toast({ title: 'Rules not changed', body: e.message, kind: 'error' });
+  const [ov, setOverrides] = useSaved<RuleOverrides>(p.rule_overrides ?? {}, v => patch(`/api/projects/${p.id}`, { rule_overrides: v }), failed);
+  const r: RuleSet = { ...p.preset_rules, ...ov };
+  const pickPreset = async (id: string) => {
+    try { await patch(`/api/projects/${p.id}`, { rule_preset_id: id }); invalidate(); } catch (e) { failed(e as ApiError); }
   };
+  const without = (k: keyof RuleSet) => { const next = { ...ov }; delete next[k]; return next; };
   // An override equal to the preset value is dropped, so the project follows the preset again.
-  const setOv = (key: keyof RuleSet, value: unknown) => {
-    const next: Record<string, unknown> = { ...ov, [key]: value };
-    if (JSON.stringify(p.preset_rules[key]) === JSON.stringify(value)) delete next[key];
-    save({ rule_overrides: next });
-  };
-  const badge = (k: keyof RuleSet) => k in ov ? <span className="ovr">Override<button aria-label={`Use the preset value for ${k}`} title="Use the preset value" onClick={() => { const n = { ...ov }; delete (n as Record<string, unknown>)[k]; save({ rule_overrides: n }); }} disabled={!canEdit}><Icon name="x" sm /></button></span> : null;
-  const sr = r.source_review;
+  const set: SetRule = (k, v) => setOverrides(JSON.stringify(p.preset_rules[k]) === JSON.stringify(v) ? without(k) : { ...ov, [k]: v });
+  const badge = (k: keyof RuleSet) => k in ov ? <span className="ovr">Override<button type="button" aria-label={`Use the preset value for ${k.replace(/_/g, ' ')}`} title="Use the preset value" onClick={() => setOverrides(without(k))} disabled={!canEdit}><Icon name="x" sm /></button></span> : null;
   const nOv = Object.keys(ov).length;
+  const waiting = p.readiness.blockers.length;
   return (
     <>
       <h2 className="t2" style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 0 }}>Rules <span className="dimmer" style={{ fontWeight: 400 }}>{nOv ? `${nOv} override${nOv === 1 ? '' : 's'}` : 'from the preset'}</span>
         <Link className="btn ghost sm" style={{ marginLeft: 'auto' }} to={href.page(ws.slug, 'rules')}>All presets</Link></h2>
-      <fieldset disabled={!canEdit || busy} style={{ border: 0, padding: 0, margin: 0 }}>
+      <fieldset disabled={!canEdit} style={{ border: 0, padding: 0, margin: 0 }}>
         <div className="setbox">
-          <div className="setrow"><div className="grow"><b><Icon name="sliders-horizontal" sm />Preset</b><small>{(presets.data || []).find(x => x.id === p.preset_id)?.description || p.preset_name}</small></div>
-            <select className="inp" aria-label="Rule preset" value={p.preset_id} onChange={e => save({ rule_preset_id: e.target.value })}>{(presets.data || [{ id: p.preset_id, name: p.preset_name }]).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></div>
-          <div className="setrow"><div className="grow"><b><Icon name="users" sm />Depiction</b><small>Set per character. New characters start as {DEPICTION_LABEL[r.depiction_default].toLowerCase()}. {r.depiction_notes.join(' ')}</small></div>
-            <Link className="btn sm" to={href.page(ws.slug, 'characters')}>Characters</Link></div>
-          <div className="setrow"><div className="grow"><b><Icon name="music" sm />Music {badge('music')}</b>
-            <small>{r.music === 'none' ? 'No music. Voice and ambience only.' : r.music === 'imported' ? 'Only tracks you import, such as vocal-only nasheeds. Nothing is generated.' : 'The Composer may generate music for this project.'}</small></div>
-            <div className="seg" role="radiogroup" aria-label="Music setting">{MUSIC_SETTINGS.map(v => <button key={v} role="radio" aria-checked={r.music === v} className={r.music === v ? 'on' : ''} onClick={() => setOv('music', v)}>{MUSIC_LABEL[v as MusicSetting]}</button>)}</div></div>
-          {r.music === 'imported' && (
-            <div className="setrow sub"><div className="grow">
-              {p.imported_music.length ? p.imported_music.map(m => <div className="trk-line" key={m.id}><Icon name="audio-lines" sm /><span className="mono nr-truncate">{m.license_credit}</span><AudioPlayer src={mediaUrl(m.id)} durationMs={m.duration_ms} label={m.license_credit || 'track'} /></div>) : <span className="dimmer" style={{ fontSize: 12.5 }}>No track imported yet.</span>}
-            </div>
-              <input ref={music} type="file" accept="audio/*" hidden onChange={e => setMusicCredit(e.target.files?.[0] || null)} />
-              <button className="btn sm" onClick={() => music.current?.click()}><Icon name="upload" sm />Import a track</button></div>
-          )}
-          <div className="setrow"><div className="grow"><b><Icon name="book-open" sm />Source review {badge('source_review')}</b>
-            <small>{sr.enabled ? `On. ${sr.approvers.length ? sr.approvers.join(' and ') : 'Nobody yet'} ${sr.approvers.length === 1 ? 'approves' : 'approve'} sources, and the Researcher checks every line.` : 'Off. The Researcher does not run and scripts go straight to you.'}</small></div>
-            <div className="seg" role="radiogroup" aria-label="Source review">{([['on', 'On'], ['off', 'Off']] as const).map(([v, l]) => <button key={v} role="radio" aria-checked={(v === 'on') === sr.enabled} className={(v === 'on') === sr.enabled ? 'on' : ''} onClick={() => setOv('source_review', { ...sr, enabled: v === 'on' })}>{l}</button>)}</div></div>
-          {sr.enabled && (
-            <div className="setrow sub"><div className="grow" style={{ display: 'flex', flexDirection: 'row', gap: 6, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-start' }}>
-              <span className="dimmer" style={{ fontSize: 12.5 }}>Approvers</span>
-              {sr.approvers.map(a => <span className="chip" key={a}>{a}<button className="ib sm" aria-label={`Remove ${a}`} onClick={() => setOv('source_review', { ...sr, approvers: sr.approvers.filter(x => x !== a) })}><Icon name="x" sm /></button></span>)}
-            </div>
-              <form style={{ display: 'flex', gap: 6 }} onSubmit={e => { e.preventDefault(); const a = approver.trim(); if (a && !sr.approvers.includes(a)) { setOv('source_review', { ...sr, approvers: [...sr.approvers, a] }); setApprover(''); } }}>
-                <input className="inp" style={{ width: 180 }} placeholder="Name and role" aria-label="Add an approver" value={approver} onChange={e => setApprover(e.target.value)} /><button className="btn" type="submit" disabled={!approver.trim()}>Add</button></form></div>
-          )}
-          <div className="setrow"><div className="grow"><b><Icon name="check" sm />Approval gates {badge('gates')}</b><small>A person approves before work moves past each gate that is on.</small></div>
-            <div className="gates">{GATES.map(g => {
-              const on = r.gates.includes(g), dis = g === 'sources' && !sr.enabled;
-              const state = p.gates.find(x => x.gate === g);
-              return <button key={g} className={`chip btnish${on && !dis ? ' on' : ''}`} aria-pressed={on && !dis} disabled={dis} title={dis ? 'Turn on source review first' : state?.answered_by ? `Answered by ${state.answered_by}` : undefined}
-                onClick={() => setOv('gates', on ? r.gates.filter(x => x !== g) : [...r.gates, g])}>{on && !dis && <Icon name="check" sm />}{GATE_LABEL[g]}</button>;
-            })}</div></div>
-          <div className="setrow"><div className="grow"><b><Icon name="audio-lines" sm />Narration only {badge('narration_only')}</b><small>{r.narration_only ? 'A narrator tells everything. Nobody speaks on screen.' : 'Characters may speak their own lines.'}</small></div>
-            <div className="seg" role="radiogroup" aria-label="Narration only">{([true, false] as const).map(v => <button key={String(v)} role="radio" aria-checked={r.narration_only === v} className={r.narration_only === v ? 'on' : ''} onClick={() => setOv('narration_only', v)}>{v ? 'On' : 'Off'}</button>)}</div></div>
-          <div className="setrow"><div className="grow"><b><Icon name="user-round" sm />Lip sync {badge('lip_sync')}</b><small>{r.lip_sync ? 'Speaking characters get lip sync in animation.' : 'No lip sync.'}</small></div>
-            <div className="seg" role="radiogroup" aria-label="Lip sync">{([true, false] as const).map(v => <button key={String(v)} role="radio" aria-checked={r.lip_sync === v} className={r.lip_sync === v ? 'on' : ''} onClick={() => setOv('lip_sync', v)}>{v ? 'On' : 'Off'}</button>)}</div></div>
-          <div className="setrow fixed"><div className="grow"><b><Icon name="mic" sm />Recitation <span className="lockp"><Icon name="lock" sm />Platform rule</span></b>
-            <small>AI never generates Quran recitation. Lines take a recording made in the app or uploaded. {p.readiness.blockers.length ? `${p.readiness.blockers.length} line${p.readiness.blockers.length === 1 ? '' : 's'} still need${p.readiness.blockers.length === 1 ? 's' : ''} one, and the render waits.` : ''}</small></div>
-            {p.readiness.blockers.length ? <Link className="btn sm warnbtn" to={href.project(ws.slug, p.key, 'script')}><Icon name="mic" sm />Add {p.readiness.blockers.length} recording{p.readiness.blockers.length === 1 ? '' : 's'}</Link> : <span className="nr-pill nr-pill--done"><StateIcon state="done" label={false} />Complete</span>}</div>
+          <div className="setrow"><div className="grow"><b><Icon name="sliders-horizontal" sm />Preset</b><small>{(presets.data || []).find(x => x.id === p.preset_id)?.description || 'This project follows it, except for the rules you change below.'}</small></div>
+            <select className="inp" aria-label="Rule preset" value={p.preset_id} onChange={e => pickPreset(e.target.value)}>{(presets.data || [{ id: p.preset_id, name: p.preset_name }]).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></div>
+          <RuleFields rules={r} set={set} canEdit={canEdit} badge={badge}
+            gateNote={g => { const by = p.gates.find(x => x.gate === g)?.answered_by; return by ? `Answered by ${by}` : undefined; }}
+            depiction={
+              <div className="setrow"><div className="grow"><b><Icon name="users" sm />Depiction</b><small>Set on each character.</small></div>
+                <Link className="btn sm" to={href.page(ws.slug, 'characters')}>Characters</Link></div>}
+            slots={{
+              music: r.music !== 'imported' ? null : (
+                <div className="setrow sub"><div className="grow">
+                  {p.imported_music.length ? p.imported_music.map(m => <div className="trk-line" key={m.id}><Icon name="audio-lines" sm /><span className="mono nr-truncate">{m.license_credit}</span><AudioPlayer src={mediaUrl(m.id)} durationMs={m.duration_ms} label={m.license_credit || 'track'} /></div>) : <span className="dimmer" style={{ fontSize: 12.5 }}>No track imported yet.</span>}
+                </div>
+                  <input ref={music} type="file" accept="audio/*" hidden onChange={e => setMusicCredit(e.target.files?.[0] || null)} />
+                  <button className="btn sm" type="button" onClick={() => music.current?.click()}><Icon name="upload" sm />Import a track</button></div>
+              ),
+              recitation: r.recitation === 'recorded' && waiting > 0 ? (
+                <div className="setrow sub"><div className="grow"><small>{waiting} line{waiting === 1 ? ' still needs a recording' : 's still need a recording'}.</small></div>
+                  <Link className="btn sm warnbtn" to={href.project(ws.slug, p.key, 'script')}><Icon name="mic" sm />Add {waiting} recording{waiting === 1 ? '' : 's'}</Link></div>
+              ) : null,
+            }} />
         </div>
       </fieldset>
       {musicCredit && <MusicImport p={p} file={musicCredit} onClose={() => { setMusicCredit(null); if (music.current) music.current.value = ''; }} />}

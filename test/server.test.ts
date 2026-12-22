@@ -59,7 +59,7 @@ describe('database', () => {
     else expect(fs.statSync(path.dirname(database.socket)).mode & 0o777).toBe(0o700);
   });
 
-  it('keeps the recitation guard', async () => {
+  it('holds a project to its own rules: recordings only for recitation', async () => {
     const [line] = await database.sql<{ id: string }[]>`
       SELECT l.id FROM lines l JOIN scenes sc ON sc.id = l.scene_id JOIN current_scripts cs ON cs.id = sc.script_id
       JOIN projects p ON p.id = cs.project_id WHERE p.key = 'CAVE' AND l.kind = 'recitation' LIMIT 1`;
@@ -67,7 +67,7 @@ describe('database', () => {
     await expect(database.sql`
       INSERT INTO assets (workspace_id, project_id, kind, line_id, license)
       VALUES (${ws.workspace_id}, ${ws.id}, 'audio_recitation', ${line.id}, 'generated')`)
-      .rejects.toThrow(/recitation_never_generated/);
+      .rejects.toThrow(/recordings_only/);
   });
 });
 
